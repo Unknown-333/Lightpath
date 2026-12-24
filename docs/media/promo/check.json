@@ -12,7 +12,7 @@
   },
   "files": {
     "lightpath-promo-16x9.mp4": {
-      "bytes": 2075618,
+      "bytes": 2077546,
       "mb": 1.98,
       "codec": "h264",
       "width": 1920,
@@ -21,7 +21,7 @@
       "seconds": 28.8
     },
     "lightpath-promo-1x1.mp4": {
-      "bytes": 1663457,
+      "bytes": 1664858,
       "mb": 1.59,
       "codec": "h264",
       "width": 1080,
@@ -30,7 +30,7 @@
       "seconds": 28.8
     },
     "lightpath-promo-9x16.mp4": {
-      "bytes": 1828911,
+      "bytes": 1829512,
       "mb": 1.74,
       "codec": "h264",
       "width": 1080,
@@ -39,8 +39,8 @@
       "seconds": 28.8
     },
     "lightpath-promo.gif": {
-      "bytes": 4855951,
-      "mb": 4.63,
+      "bytes": 4830867,
+      "mb": 4.61,
       "codec": "gif",
       "width": 960,
       "height": 540,

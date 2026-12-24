@@ -6,7 +6,7 @@ await page.getByRole('row', { name: 'Mira Health finance@' }).getByRole('button'
 - Page URL: http://localhost:5174/
 - Page Title: Harbor Billing
 ### Snapshot r2
-- [Snapshot](.playwright-mcp\page-2026-12-24T10-09-54-631Z.yml)
+- [Snapshot](.playwright-mcp\page-2026-12-24T10-14-36-542Z.yml)
 ### Snapshot changes since r1
 ```diff
   - generic [ref=e3]:
