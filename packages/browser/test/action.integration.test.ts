@@ -1,6 +1,9 @@
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startDaemon } from '@lightpath-dev/daemon';
 import { describeActionResult } from '@lightpath-dev/mcp';
 import {
@@ -51,7 +54,7 @@ export function apply() {
 }
 document.getElementById('apply').addEventListener('click', apply);
 export function slow() {
-  return fetch('/api/slow').then((r) => r.text());
+  return fetch('/api/slow?token=abc123').then((r) => r.text());
 }
 document.getElementById('slow').addEventListener('click', slow);
 // Hides itself on press, so the release lands elsewhere and the click goes to an ancestor.
@@ -161,7 +164,13 @@ const action = (target: string, extra: Partial<ActionRequest> = {}): ActionReque
 /** Starts a collector on the test page, runs `act`, and returns what it sent and logged. */
 async function withCollector<T>(
   act: (c: BrowserCollector, page: NonNullable<BrowserCollector['page']>) => Promise<T>,
-  opts: { pressBudgetMs?: number; path?: string; ready?: string; send?: (m: IngestMessage) => void } = {},
+  opts: {
+    pressBudgetMs?: number;
+    path?: string;
+    ready?: string;
+    send?: (m: IngestMessage) => void;
+    profileDir?: string;
+  } = {},
 ) {
   const messages: IngestMessage[] = [];
   const logs: string[] = [];
@@ -170,6 +179,7 @@ async function withCollector<T>(
     headless: true,
     settleMs: 200,
     pressBudgetMs: opts.pressBudgetMs ?? 10_000,
+    ...(opts.profileDir ? { profileDir: opts.profileDir } : {}),
     send: (m) => {
       messages.push(m);
       opts.send?.(m);
@@ -497,7 +507,7 @@ describe.skipIf(!enabled)('run_action on a real browser', () => {
   }, 30_000);
 
   it('marks a trace that hit the settle cap, and a press whose click went elsewhere', async () => {
-    const { result } = await withCollector(async (c) => ({
+    const { result, messages } = await withCollector(async (c) => ({
       slow: await c.runAction(action('button "Slow"', { timeoutMs: 500 })),
       jumpy: await c.runAction(action('button "Jumpy"')),
     }));
@@ -505,7 +515,50 @@ describe.skipIf(!enabled)('run_action on a real browser', () => {
     if (result.slow.ok) expect(result.slow.warnings.map((w) => w.code)).toEqual(['timeout']);
     expect(result.jumpy).toMatchObject({ ok: true });
     if (result.jumpy.ok) expect(result.jumpy.warnings.map((w) => w.code)).toEqual(['click_lost']);
+    // D-159: the timeout names what was still running, without the query; a quiet end names nothing.
+    const ends = messages.flatMap((m) => (m.type === 'traceEnd' ? [m] : []));
+    expect(ends[0]?.settleTimeout).toEqual({
+      afterMs: 500,
+      inFlight: [{ method: 'GET', path: '/api/slow' }],
+      total: 1,
+    });
+    expect(ends[1]?.settleTimeout).toBeUndefined();
   }, 30_000);
+
+  it('keeps a cookie in the saved profile across a daemon restart, and not without it (D-158)', async () => {
+    const profileDir = join(mkdtempSync(join(tmpdir(), 'lightpath-saved-')), 'profile');
+    const run = async (profile: string | undefined, set: boolean) => {
+      const daemon = await startDaemon({ workspaceRoots: [process.cwd()], writeDiscoveryFile: false });
+      try {
+        const { result } = await withCollector(
+          async (c, page) => {
+            daemon.setActionRunner((r) => c.runAction(r));
+            if (set) {
+              const expires = Math.floor(Date.now() / 1000) + 3600;
+              await page.context().addCookies([{ name: 'lp_session', value: 'kept', url: origin, expires }]);
+            }
+            const reply = await postAction(daemon.port, daemon.token, action('button "Checkout"'));
+            return { cookie: await page.evaluate(() => document.cookie), ok: reply.ok };
+          },
+          {
+            send: (m) => daemon.correlator.ingest('browser', m),
+            ...(profile ? { profileDir: profile } : {}),
+          },
+        );
+        return result;
+      } finally {
+        daemon.setActionRunner(undefined);
+        await daemon.close();
+      }
+    };
+    try {
+      expect(await run(profileDir, true)).toEqual({ cookie: 'lp_session=kept', ok: true });
+      expect(await run(profileDir, false)).toEqual({ cookie: 'lp_session=kept', ok: true });
+      expect(await run(undefined, false)).toEqual({ cookie: '', ok: true });
+    } finally {
+      rmSync(join(profileDir, '..'), { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it('reads coverage once before the first of three tagged requests, and not before the others (D-128)', async () => {
     const { result, messages, logs, starts } = await withCollector(async (c) =>

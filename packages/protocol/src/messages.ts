@@ -6,6 +6,7 @@ import {
   RequestInfo,
   ScriptCoverage,
   ScriptInfo,
+  SettleTimeout,
   Trace,
   TraceId,
   TraceSummary,
@@ -69,6 +70,8 @@ export const TraceEndMessage = z.object({
   traceId: TraceId,
   at: epochMs,
   settled: z.enum(['quiet', 'timeout']),
+  /** With `settled: 'timeout'`: the cap and the requests still running (D-159). */
+  settleTimeout: SettleTimeout.optional(),
 });
 
 // ── Ingest envelope (HTTP POST /v1/ingest) ──────────────────────────────────

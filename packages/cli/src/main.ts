@@ -7,6 +7,7 @@ import { dev } from './dev.js';
 import { doctor } from './doctor.js';
 import { INIT_AGENTS, type InitAgent, init } from './init.js';
 import { serverToolNames, warmNpx } from './mcp-probe.js';
+import { profileCommand, profileDir, projectDirOf } from './profile.js';
 
 /** This package's version, read from package.json (one folder up from both src/ and dist/). */
 export const VERSION = (
@@ -67,6 +68,7 @@ export async function main(argv: string[]): Promise<number> {
           maxSettleMs: config.maxSettleMs,
           browser: noBrowser ? false : config.browser,
           headless: options.headless === true ? true : config.headless,
+          profileDir: config.profile ? profileDir(projectDirOf(process.cwd(), loaded?.path)) : undefined,
           debug: options.debug as boolean | undefined,
         });
       })();
@@ -128,6 +130,14 @@ export async function main(argv: string[]): Promise<number> {
     .option('--config <file>', `Config file to check (default: ${CONFIG_FILE})`)
     .action((options: Record<string, unknown>) => {
       result = doctor(process.cwd(), options.config as string | undefined);
+    });
+
+  cli
+    .command('profile [action]', 'clear: delete the browser profile saved with "profile": true')
+    .option('--config <file>', `Config file (default: ${CONFIG_FILE})`)
+    .example('lightpath profile clear')
+    .action((action: string | undefined, options: Record<string, unknown>) => {
+      result = profileCommand(process.cwd(), action, options.config as string | undefined);
     });
 
   cli.help();
