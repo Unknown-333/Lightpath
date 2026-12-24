@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchBrowser } from '@lightpath-dev/browser';
+import { heldLock, launchBrowser, PROFILE_META } from '@lightpath-dev/browser';
 import { findDiscovery } from '@lightpath-dev/daemon';
 import { registerUrl } from '@lightpath-dev/node-agent';
 import { DISCOVERY_FILE } from '@lightpath-dev/protocol';
@@ -31,6 +31,7 @@ import {
   type WarmResult,
   warmNpx,
 } from './mcp-probe.js';
+import { profileDir, projectDirOf } from './profile.js';
 
 export interface Check {
   name: string;
@@ -81,6 +82,32 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
           if (err instanceof ConfigError) return { ok: false, detail: err.message };
           throw err;
         }
+      },
+    },
+    {
+      name: 'Saved browser profile',
+      run: async () => {
+        let loaded: Awaited<ReturnType<typeof loadConfig>>;
+        try {
+          loaded = await loadConfig(cwd, configFile);
+        } catch {
+          return { ok: true, detail: 'not checked (see Config file)' };
+        }
+        if (!loaded?.config.profile) return { ok: true, detail: 'off (a fresh browser profile each run)' };
+        const dir = profileDir(projectDirOf(cwd, loaded.path));
+        const meta = await readFile(join(dir, PROFILE_META), 'utf8')
+          .then((t) => (JSON.parse(t) as { channel?: string }).channel)
+          .catch(() => undefined);
+        const lock = meta ? await heldLock(dir) : undefined;
+        const state = meta
+          ? `made with ${meta}${lock ? ', locked now (a browser has it open, or one crashed)' : ''}`
+          : 'not made yet';
+        return {
+          ok: true,
+          detail:
+            `${dir} (${state}). It keeps the cookies of every site you sign in to there; use a test account. ` +
+            'On macOS and Linux the browser encrypts them only weakly. Delete it with: lightpath profile clear',
+        };
       },
     },
     {

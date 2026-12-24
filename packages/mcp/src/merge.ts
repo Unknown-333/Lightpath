@@ -23,6 +23,9 @@ export function mergeTraces(traces: readonly Trace[]): Trace {
     problems: [...(first.problems ?? [])],
     problemsDropped: first.problemsDropped ?? 0,
   };
+  // The last run that hit its cap says which requests were still running (D-159).
+  const timedOut = traces.findLast((t) => t.settleTimeout)?.settleTimeout;
+  if (timedOut) out.settleTimeout = timedOut;
   const phases = out.phases as TracePhase[];
   const functions = out.functions as FunctionHit[];
   const fnIndex = new Map(functions.map((f, i) => [fnKey(f), i]));

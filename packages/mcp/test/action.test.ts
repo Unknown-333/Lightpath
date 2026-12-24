@@ -1,6 +1,7 @@
 import type { ActionResult, Trace } from '@lightpath-dev/protocol';
 import { describe, expect, it } from 'vitest';
 import { describeAction, describeActionResult } from '../src/format.js';
+import { mergeTraces } from '../src/merge.js';
 import { redactFillValues } from '../src/redact.js';
 import { RUN_ACTION_DESCRIPTION } from '../src/server.js';
 
@@ -98,6 +99,45 @@ describe('describeActionResult (design section 4.5)', () => {
       'warning (timeout): timed out after 500 ms',
       'warning (backend_partial): No backend lines for POST /api/x',
     ]);
+  });
+
+  it('names the requests still in flight at a settle timeout, once, redacted and capped at 5 (D-159)', () => {
+    const inFlight = [
+      { method: 'GET', path: '/api/slow' },
+      { method: 'GET', path: '/api/reset/token=zq9x77' },
+      { method: 'GET', path: '/api/q?session=s3cr3t' },
+      { method: 'POST', path: '/api/c' },
+      { method: 'GET', path: '/api/d' },
+    ];
+    const timedOut: Trace = { ...trace, settleTimeout: { afterMs: 500, inFlight, total: 7 } };
+    const text = describeActionResult(
+      { target: 'button "Slow"' },
+      ok({
+        trace: timedOut,
+        settled: 'timeout',
+        warnings: [{ code: 'timeout', message: 'timed out after 500 ms' }],
+      }),
+    );
+    const line =
+      'timeout: the trace closed at 500 ms with 7 requests still in flight: GET /api/slow, ' +
+      'GET /api/reset/token=[redacted], GET /api/q, POST /api/c, GET /api/d, 2 more. ' +
+      'Lines marked "not run" may only be not run yet.';
+    expect(text.split('\n')).toContain(line);
+    expect(text).not.toContain('warning (timeout)');
+    expect(text).not.toContain('zq9x77');
+    expect(text).not.toContain('s3cr3t');
+    // A quiet trace has no such line.
+    expect(describeActionResult({ target: 'button "Checkout"' }, ok())).not.toContain('timeout:');
+  });
+
+  it('keeps one timeout line after `times` runs: the last run that hit the cap (D-159)', () => {
+    const late = (path: string): Trace => ({
+      ...trace,
+      settleTimeout: { afterMs: 500, inFlight: [{ method: 'GET', path }], total: 1 },
+    });
+    const merged = mergeTraces([late('/api/one'), trace, late('/api/two')]);
+    expect(merged.settleTimeout?.inFlight).toEqual([{ method: 'GET', path: '/api/two' }]);
+    expect(mergeTraces([trace, trace]).settleTimeout).toBeUndefined();
   });
 
   it('shows the outcome and candidates when nothing was recorded', () => {

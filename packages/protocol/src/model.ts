@@ -157,6 +157,23 @@ export const TraceProblem = z.object({
 });
 export type TraceProblem = z.infer<typeof TraceProblem>;
 
+/** Most in-flight requests a settle timeout names; the rest are counted in `total`. */
+export const MAX_IN_FLIGHT = 5;
+
+/**
+ * A browser action whose window ended at its cap (`maxSettleMs`, or run_action's `timeoutMs`)
+ * with requests still running (D-159). Their code may run after the trace closed.
+ */
+export const SettleTimeout = z.object({
+  /** The cap that ended the window. */
+  afterMs: z.number().int().nonnegative(),
+  /** The first requests still running then: method and path, never the query. */
+  inFlight: z.array(z.object({ method: z.string(), path: z.string() })).max(MAX_IN_FLIGHT),
+  /** How many were running, named or not. */
+  total: z.number().int().nonnegative(),
+});
+export type SettleTimeout = z.infer<typeof SettleTimeout>;
+
 /** Most problems kept per trace; more are counted in `problemsDropped`. */
 export const MAX_TRACE_PROBLEMS = 50;
 
@@ -175,6 +192,8 @@ export const Trace = z.object({
   /** At most MAX_TRACE_PROBLEMS (D-121). */
   problems: z.array(TraceProblem).optional(),
   problemsDropped: z.number().int().nonnegative().optional(),
+  /** Set when the browser window ended at its cap, not when it went quiet (D-159). */
+  settleTimeout: SettleTimeout.optional(),
 });
 export type Trace = z.infer<typeof Trace>;
 

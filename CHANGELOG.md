@@ -5,6 +5,8 @@ All notable changes to Lightpath are listed here. Versions follow [Semantic Vers
 ## [Unreleased]
 
 - README top: Glama badge, Blog link, pitch line and star line. A root `Dockerfile`, `.dockerignore` and `glama.json` let Glama build the published `@lightpath-dev/cli` 0.1.4 and check that `lightpath mcp` answers `initialize` and `tools/list` over stdio, with no Chrome and no app.
+- `"profile": true` in `lightpath.config.json` keeps the browser's cookies and sign-ins between `lightpath dev` runs, in a per-project folder in your user cache, outside the project. Off by default; use a test account. The folder stays with the browser that made it, a held lock gets the commands that clear it, and `lightpath profile clear` deletes it (D-158).
+- When a click's trace closes at `maxSettleMs` (or `run_action`'s `timeoutMs`) with requests still running, the answer names up to 5 of them (method and path, no query, redacted) and says lines marked "not run" may only be not run yet (D-159).
 - Agent texts: the AGENTS.md block, the server instructions and the `run_action` description make `run_action` the first call when the user says "I click X and Y happens", one call per step through X, and say not to use Lightpath for type errors, CSS or layout, or build errors (D-160).
 
 ## [0.1.4] - 2026-11-05

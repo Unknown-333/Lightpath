@@ -121,7 +121,10 @@ export function describeActionResult(
       `action: ${describeAction(input)} (boundary ${result.boundary}, settled ${result.settled})`,
       `page: ${result.pageUrl}`,
       ...notes,
-      ...result.warnings.map((w) => `warning (${w.code}): ${w.message}`),
+      // With settleTimeout, the summary's own timeout line names the requests (D-159).
+      ...result.warnings
+        .filter((w) => !(w.code === 'timeout' && result.trace.settleTimeout))
+        .map((w) => `warning (${w.code}): ${w.message}`),
     ],
     max,
   );
