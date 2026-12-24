@@ -269,17 +269,17 @@ Flags are enough for most apps. To save them, or to hide generated code, put a `
 }
 ```
 
-| Key                       | What it does                                                                     |
-| ------------------------- | -------------------------------------------------------------------------------- |
-| `command`                 | Your dev command. A string runs in a shell; a list runs as is                    |
-| `autoStart`               | Lets `lightpath mcp` start `lightpath dev` the first time a tool needs it        |
-| `url`                     | Your app's URL, if Lightpath can't find it in the command's output               |
-| `webRoot`                 | The folder your dev server serves from, if it isn't this one                     |
-| `backend`                 | Remote API origins to link to clicks. Local ones on any port are linked already  |
-| `roots`                   | Folders whose files show in traces (default: this one)                           |
-| `ignore`                  | Globs for files to leave out of traces                                           |
-| `settleMs`, `maxSettleMs` | How long a click waits for quiet (300 ms) and at most (5,000 ms)                 |
-| `browser`, `headless`     | `browser: false` traces backend requests only; `headless: true` hides the window |
+| Key                       | What it does                                                                                                                                                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`                 | Your dev command. A string runs in a shell; a list runs as is                                                                                                                                                                                                                                            |
+| `autoStart`               | Lets `lightpath mcp` start `lightpath dev` the first time a tool needs it                                                                                                                                                                                                                                |
+| `url`                     | Your app's URL, if Lightpath can't find it in the command's output                                                                                                                                                                                                                                       |
+| `webRoot`                 | The folder your dev server serves from, if it isn't this one                                                                                                                                                                                                                                             |
+| `backend`                 | Remote API origins to link to clicks. Local ones on any port are linked already                                                                                                                                                                                                                          |
+| `roots`                   | Folders whose files show in traces (default: this one)                                                                                                                                                                                                                                                   |
+| `ignore`                  | Globs for files to leave out of traces                                                                                                                                                                                                                                                                   |
+| `settleMs`, `maxSettleMs` | How long a click waits for quiet (300 ms) and at most (5,000 ms)                                                                                                                                                                                                                                         |
+| `browser`, `headless`     | `browser: false` traces backend requests only; `headless: true` hides the window                                                                                                                                                                                                                         |
 | `profile`                 | `true` keeps the browser's cookies and sign-ins between runs (off by default). They are saved in your user cache folder, outside the project, for whatever sites you sign in to; on macOS and Linux the browser encrypts them only weakly, so use a test account. `lightpath profile clear` deletes them |
 
 A flag on the command line wins over the file. Unknown keys are errors, so typos don't pass silently.
