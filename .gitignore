@@ -34,3 +34,6 @@ project-ideas-research.md
 # Skill files read for the landing page, pinned in site/skills.lock.json; never run, not redistributed here
 site/.skills/
 brand/promo/.peek/
+# promo film v3: made by brand/promo/prepare.mjs and sound.mjs on each build
+brand/promo/public/
+brand/promo/src/story.json

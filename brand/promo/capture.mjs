@@ -9,13 +9,17 @@
 //   3. Playwright MCP's browser_click on "Mark as paid" in the
 //      "Mira Health" row, then Lightpath's find_code_for_action       -> real/3-playwright-click.txt,
 //                                                                        real/3-lightpath.txt
-// plus screenshots of the app's page at each step (real/app-*.png) and real/capture.json.
+//   4. run_action on "Export CSV" with follow "/api/exports/"         -> real/4-follow.txt
+//   5. the CLI's --help (its lightpath login line)                     -> real/5-help.txt
+// plus `lightpath open last` after step 1 as a screenshot (real/open-page.png), screenshots of the
+// app's page at each step (real/app-*.png) and real/capture.json. The app runs in Lightpath's
+// own brand look (VITE_THEME=hero) with its export job (VITE_EXAMPLE_JOBS=1); both are off by default.
 // ledger.ts is put back as it was at the end, whatever happens.
 import { execSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
@@ -93,6 +97,9 @@ try {
     cwd: app,
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: process.platform !== 'win32',
+    // the app in Lightpath's own brand look (theme-hero.css) and with its export job, both flags
+    // that are off by default
+    env: { ...process.env, VITE_THEME: 'hero', VITE_EXAMPLE_JOBS: '1' },
   });
   for (const s of [dev.stdout, dev.stderr]) s.on('data', (d) => log.push(String(d)));
   must(
@@ -151,6 +158,30 @@ try {
   await shot('1-bug', { kestrelRow: kestrel });
   meta.steps.push({ file: '1-run_action.txt', trace: /^Trace (t_[a-z0-9]{12})/m.exec(m1)?.[1] });
 
+  // 1b. `lightpath open last`: the same trace as a self-contained HTML page, screenshotted.
+  const htmlFile = execSync(
+    `"${process.execPath}" "${join(repo, 'packages', 'cli', 'dist', 'bin.js')}" open last --no-open`,
+    {
+      cwd: app,
+      encoding: 'utf8',
+    },
+  ).trim();
+  must(existsSync(htmlFile) && htmlFile.endsWith('.html'), `lightpath open wrote ${htmlFile}`);
+  {
+    const viewer = await chromium.launch({ channel: 'chrome' });
+    const vp = await (await viewer.newContext({ viewport: VIEW, deviceScaleFactor: 2 })).newPage();
+    await vp.goto(pathToFileURL(htmlFile).href);
+    const row = vp.locator('[data-path="server/services/ledger.ts"]');
+    if (await row.count()) await row.first().scrollIntoViewIfNeeded();
+    await vp.screenshot({ path: join(out, 'open-page.png') });
+    meta.openPage = {
+      file: 'open-page.png',
+      ...VIEW,
+      from: htmlFile.slice(app.length + 1).replace(/\\/g, '/'),
+    };
+    await viewer.close();
+  }
+
   // 2. The fix. tsx watch restarts the server and the invoices come back; one load fills the cache
   // again, as a page view would (see scripts/e2e-invoices-fix.mjs).
   writeFileSync(ledgerPath, lf);
@@ -205,6 +236,23 @@ try {
   await toast('INV-2043');
   await shot('3-playwright');
   meta.steps.push({ file: '3-lightpath.txt', trace: /^Trace (t_[a-z0-9]{12})/m.exec(m3)?.[1] });
+
+  // 4. follow (D-164): the export job's progress polls join the click's trace.
+  const m4 = await lightpath.call('run_action', { target: 'button "Export CSV"', follow: '/api/exports/' });
+  writeFileSync(join(out, '4-follow.txt'), m4);
+  must(
+    /\nfollow: \d+ requests to paths containing "\/api\/exports\/"/.test(m4),
+    'the follow line is in the answer',
+  );
+  meta.steps.push({ file: '4-follow.txt', trace: /^Trace (t_[a-z0-9]{12})/m.exec(m4)?.[1] });
+
+  // 5. `lightpath login` (D-163): its line in the CLI's own help.
+  const help = execSync(`"${process.execPath}" "${join(repo, 'packages', 'cli', 'dist', 'bin.js')}" --help`, {
+    cwd: app,
+    encoding: 'utf8',
+  });
+  writeFileSync(join(out, '5-help.txt'), help);
+  must(/^\s+login \[url\]\s+Open the browser/m.test(help), 'the help lists lightpath login');
   meta.ok = true;
 } finally {
   await browser?.close().catch(() => {});
@@ -216,6 +264,7 @@ try {
   }
   writeFileSync(ledgerPath, original);
   rmSync(config, { force: true });
+  rmSync(join(app, '.lightpath', 'html'), { recursive: true, force: true });
   const devLog = join(app, '.lightpath', 'dev.log');
   if (existsSync(devLog)) rmSync(devLog, { force: true });
   meta.ledgerRestored = readFileSync(ledgerPath, 'utf8') === original;

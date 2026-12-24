@@ -1,0 +1,7 @@
+# The promo film is its own small project, kept out of the main workspace so its tools
+# (Remotion, React) never reach the published packages or the root lockfile.
+packages: []
+
+# esbuild verifies its platform binary (Remotion's bundler uses it).
+allowBuilds:
+  esbuild: true

@@ -1,0 +1,26 @@
+lightpath/0.1.6
+
+Usage:
+  $ lightpath <command> [options]
+
+Commands:
+  dev               Run your dev command with Lightpath, open your app, and print the code each click ran
+  mcp               Run the MCP server over stdio for coding agents (reads .lightpath/daemon.json)
+  init              Set up your coding agent: its MCP config and the AGENTS.md block
+  doctor            Check that Lightpath can run here
+  login [url]       Open the browser on the saved profile so you sign in once (use a test account)
+  profile [action]  clear: delete the browser profile saved with "profile": true
+  open [trace]      Write one trace as a self-contained HTML file and open it (trace id or "last")
+
+For more info, run any command with the `--help` flag:
+  $ lightpath dev --help
+  $ lightpath mcp --help
+  $ lightpath init --help
+  $ lightpath doctor --help
+  $ lightpath login --help
+  $ lightpath profile --help
+  $ lightpath open --help
+
+Options:
+  -h, --help     Display this message 
+  -v, --version  Display version number 

@@ -1,5 +1,5 @@
-Trace t_57l6pgie8egj: button: Mark as paid
-request: POST /api/invoices/INV-2043/pay → 200 (node, 5 ms)
+Trace t_q4jz79elek62: button: Mark as paid
+request: POST /api/invoices/INV-2043/pay → 200 (node, 4 ms)
 
 before POST /api/invoices/INV-2043/pay [browser]
   src/api.ts
@@ -20,7 +20,7 @@ before POST /api/invoices/INV-2043/pay [browser]
     onClick 54 ×1
   src/SummaryCards.tsx
     SummaryCards 4-28 ×2
-POST /api/invoices/INV-2043/pay → 200 [node, 5 ms]
+POST /api/invoices/INV-2043/pay → 200 [node, 4 ms]
   server/data.ts
     findInvoice 85-87 ×1
     (anonymous) 86 ×3

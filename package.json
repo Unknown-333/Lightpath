@@ -28,7 +28,7 @@
     "shop": "pnpm --filter shop dev",
     "brand:build": "node brand/build.mjs",
     "brand:logo": "node brand/logo/build.mjs",
-    "promo:build": "node brand/promo/build.mjs",
+    "promo:build": "pnpm --dir brand/promo install --frozen-lockfile && node brand/promo/build.mjs",
     "promo:capture": "node brand/promo/capture.mjs",
     "site:build": "node site/build.mjs",
     "site:check": "node site/build.mjs && node site/check.mjs"

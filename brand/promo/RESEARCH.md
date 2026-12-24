@@ -1,4 +1,108 @@
-# Promo film v2: research and choices
+# Promo film: research and choices
+
+## v4 (2026-12-24): point of view, hero style
+
+The owner found v3 (a cartoon agent in an anime style) "not bad" and asked for a promotion that makes people try Lightpath: no character, a point of view where a real mouse pointer does every click, the 2D style and colours of the Lightpath hero, a hook, smooth motion with strong contrast and transitions, nothing that looks like AI slop. He named two references, and the lead added rulings while the film was built:
+
+- **Palette.** The site hero's colours and type: marshmallow paper, violet and indigo inks, pink for light. Space is an accent only (a soft violet starfield and glow on the night scenes), never a black background.
+- **Transitions.** Every scene change is a beam of light that joins the two shots, with a whoosh ("shoom") on the cut. Bloom, flare and motion blur go on the beam only.
+- **The light is the metaphor.** Lit lines are the code that ran, dim lines what it missed. At least once the beam lands on the code and becomes the ran-line highlight. The film does this in the first two seconds.
+- **Our own example only.** examples/invoices, dressed in the hero look behind a flag, recorded by real runs.
+- **Claims.** No speed, efficiency or fix-rate claim. In the measured trial the agent fixed 3 of 9 bugs with Lightpath and 4 of 9 without, so the film says what Lightpath shows, never that it fixes more or works quicker. The lines are taken from the lead's list: "Built for debugging.", "Show your agent what actually ran.", "And what it missed.", "No more 'click it and tell me what you see'." (split into the ask and "No more."), "Debug with the code that ran, not the code you read."
+
+Both references were studied from their thumbnails, pages and write-ups only; neither film was downloaded or reused. Content was rephrased for compliance with licensing restrictions.
+
+### Reference 1: Apple, MacBook Air "Stickers" (2014)
+
+[The ad on YouTube](https://www.youtube.com/watch?v=HxeBdPfVZ4E). Made by TBWA\Media Arts Lab, 30 seconds, set to Hudson Mohawke's "Chimes". ([creativepool](https://creativepool.com/magazine/leaders/tbwamedia-arts-lab-defy-expectations-with-new-macbook-air-stickers-spot-for-apple.3230), [Chimes on Wikipedia](https://en.wikipedia.org/wiki/Chimes_(song)))
+
+- **Pacing.** It flashes through a great many sticker-covered lids, each on screen for a moment, cut tight to the track. ([OS X Daily](https://osxdaily.com/2014/07/21/apple-stickers-ad-macbook-air-decals/), [Campaign](https://www.campaignlive.com/article/apples-macbook-air-stickers-tv-spot-celebrates-love-customisation/1304866))
+- **Pop on, pop off.** Stickers appear whole, without fades, partly in stop motion. One object stays fixed (the lid) while what is on it changes.
+- **Type and contrast.** No words until the end line, "The notebook people love." Flat, saturated stickers on plain aluminium give high contrast with no glow. ([MacRumors](https://www.macrumors.com/2014/07/21/apple-new-macbook-air-ad/), [MacStories](https://www.macstories.net/news/stickers-are-front-and-center-in-apples-new-macbook-air-ad/))
+- **Music sync.** Every change lands on the music. The track became the most Shazamed ad song in the UK that week. ([The Drum](https://www.thedrum.com/news/2014/08/05/uk-top-shazamed-ads-apple-steals-top-spot-chimes-hudson-mohawke))
+- **Length and ending.** 30 s, one line and the logo, nothing else on the end card. Reviewers noted it felt unlike other Apple ads, closer to something its users made. ([Macworld](https://www.macworld.com/article/223838/with-stickers-commercial-apple-wants-us-to-connect-with-our-devices.html), [Fast Company](https://www.fastcompany.com/3033410/apple-shows-a-more-human-side-with-an-ad-depicting-sticker-strewn-product))
+
+**Taken from Apple:** labels that pop on whole and leave without fades, one fixed object (the code panel) whose state changes, flat high-contrast colour, every cut and pop on the beat of a 120 BPM score, a montage of about one second a shot, and a short end card.
+
+### Reference 2: SpeakoFlow, "Open-Source Dictation and Voice Assistant"
+
+[The film on YouTube](https://www.youtube.com/watch?v=S5YW-IImnlk), with its [site](https://speakoflow.com) and [repository](https://github.com/AbhishekBarali/SpeakoFlow) (MIT).
+
+- **The product working, for real.** The page and film show the real app typing into a long row of everyday apps, one after another, instead of describing it.
+- **One sentence of what it does.** The site leads with the action itself (hold a key and talk) before any feature list.
+- **Open source as the pitch.** "Free", "open source" and "works offline" sit together as one line, next to two plain calls to action: download, and star on GitHub.
+
+**Taken from SpeakoFlow:** every product moment is a real capture (the app, the tool answers, the `lightpath open` page), the payoff is one sentence ("See the exact lines one click ran."), and the end card is the install command, the GitHub address and "free · local · MIT".
+
+### Choices for v4
+
+| Choice        | Decision                                                                                                                                                                                                | Why                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Hook          | Frame 0 already says "Your agent clicks." over the real app; the pointer clicks Mark as paid at 0.5 s and the beam lands on the code: lines 14-15 and 28 light, 16-27 go dim, "not run: 16-27" by 1.1 s | The payoff first, inside the first 1.5 s; the thumbnail carries the line.          |
+| Story         | One bug from start to end: the click, the total that does not move, the trace (16-27 never ran, an early return), the one-line fix, run again and they run                                              | One story a viewer can follow muted.                                               |
+| Contrast      | The old habit after the hook, in a single 2 s night shot: files piling up, the ask, "No more."                                                                                                          | The viewer sees what Lightpath replaces after seeing what it does.                 |
+| Point of view | No character. A real-looking pointer moves on eased paths, presses (scale down) and leaves a ripple                                                                                                     | Owner's ruling; the viewer is the one clicking.                                    |
+| Transitions   | A pink beam crosses the frame and reveals the next shot behind it: bloom, a lens flare with an anamorphic streak, four fading copies as motion blur; a band-pass noise sweep ("shoom") peaks on the cut | Lead's ruling; light is the metaphor, so the transition is the product's own idea. |
+| Look          | The hero palette and IBM Plex; paper scenes and violet night scenes alternate for contrast; a still grain on the video cuts only                                                                        | Lead's ruling; the film reads as Lightpath's own.                                  |
+| Montage       | Four 1 s shots: `lightpath open` (the trace as a page), `follow` (job polls), Playwright MCP clicking with Lightpath tracing it, `lightpath login`                                                      | Breadth without a feature list; each is a real answer.                             |
+| Phones        | On 9:16 code is at least 40 px and panels fill at least 90% of the width; terminals are sized to their longest line                                                                                     | Read on a phone without zooming.                                                   |
+| Length        | 24.5 s at 60 fps                                                                                                                                                                                        | Inside the 20-30 s brief, under the 30 s line.                                     |
+
+### Skills used
+
+Found with the crew's skill search (`skill_search`, `skill_discover`) and read before building:
+
+- `living-ui` (local): rules for how motion feels and where the eye goes in the first second; used for one focal point per shot, the pointer's eased paths, the press and the pop springs.
+- `remotion-dev/skills/remotion-best-practices` (fetched with `skill_fetch`): only its index file was available, not its rule files; used for the composition, `Sequence` and asset layout.
+
+### Grades
+
+The pre-steering v4 draft (stickers, no beams) had one fresh-eyes grade, C+; its notes on frame 0, repeated layouts and 9:16 type sizes shaped this rebuild. The rebuild had one fresh grade and one round of fixes, recorded in the pull request.
+
+## v3 (2026-12-24): fully animated
+
+The owner found v1 (anime drawn in code, PR #84) and v2 (Apple-style still cards, PR #86) weak, and asked for a fully animated film with the energy of a top anime opening (MAPPA, ufotable), made to a high standard and not looking like AI slop. The story spine stays: the old habit first, no logo intro; the name and one payoff line; real working moments with short captions; one audience; one next step. The lead ruled that glow, light flares and motion blur are allowed in the film (the riso and no-blur rules were for the landing page), that code and trace text stay crisp, and that a real open-source app should carry a moment. Findings below are paraphrased; each links its source. Content was rephrased for compliance with licensing restrictions.
+
+### What the sources say
+
+**Anime opening editing**
+
+- **Cut to the music, not the story.** A TV opening is cut to its song: about a cut per bar in a verse and per half bar in a chorus reads as "on the music". Motion retimed to 12 or 8 drawings a second (on twos or threes) is what gives it the hand-drawn look. ([ScreenWeaver guide](https://www.screenweaver.ai/blog/how-to-make-an-anime-opening-with-ai))
+- **Impact frames** are monochrome or colour-stylised drawings that flash for a fraction of a second inside a sequence to give a hit extra force. ([Sakugabooru glossary](https://blog.sakugabooru.com/glossary/impact-frames/))
+- **Smears** are deliberately distorted in-between drawings, one or two frames long, that carry extreme speed or impact between two key poses. ([Animation Cel glossary](https://animation-cel.com/fr/glossaire/smear-frame))
+- **Anticipation** is short for small actions (2-4 frames) and longer for big beats, about one part anticipation to two or three parts action. ([animation principles skill on LobeHub](https://lobehub.com/skills/dylantarre-animation-principles-anticipation-mastery))
+
+**What makes a launch film look made, not generated**
+
+- **One world, one signature move.** Pick one visual idea grown from what the project is, a world with its own camera, instead of a sequence of panels; build it as a flat world under a moving camera with depth from parallax, scale and light. A shot described as "a card appears" gets redesigned. Picture and score read one timing source so hits land on hits; synthesizing the music in code keeps that lock exact. Review rendered frames with a fresh-eyes reviewer who has not seen the plan. ([dzhng/skills launch-video](https://github.com/dzhng/skills/blob/main/skills/graphics/launch-video/SKILL.md))
+- **Motion that looks "AI".** The common mistakes are easing to a stop at every key, everything moving in lockstep, settling too fast, scaling linearly (big scale changes should move in log space), and easing in at the start of a shot instead of cutting in on motion. ([per-simmons/launch-video-clone, motion-feel.md](https://github.com/per-simmons/launch-video-clone/blob/main/references/motion-feel.md))
+- **Measured pro motion.** Across 53 frame-measured professional moments: the median move is about 10 frames at 30 fps; landings decelerate and exits accelerate; overshoot is rare (under 9%) and late; things arrive from larger than life rather than growing from zero; elements arrive by moving far more often than by fading; cuts happen on motion. The loudest slop tells are page chrome (corner labels, counters), held left headlines beside a card, letter-by-letter typed headlines and fades everywhere. ([motionmaxxing](https://github.com/Tejashmakwana/motionmaxxing))
+
+**Toolchain**
+
+- **Remotion** renders React components frame by frame into video, with springs, interpolation with easing, a motion-blur package and audio. It is free for individuals and companies of up to 3 people, with all features; bigger companies need a Company License. It is source-available, not open source, and server-side rendering has no automatic telemetry. ([pricing](https://www.remotion.dev/docs/license/pricing), [licence FAQ](https://www.remotion.dev/docs/license/faq))
+- **Motion Canvas** is MIT and made for vector explainer animation in TypeScript, but it renders from its editor in the browser, which is harder to run as one headless build command. ([motion-canvas on GitHub](https://github.com/motion-canvas/motion-canvas), [docs](https://motioncanvas.io/docs/quickstart/))
+
+### Choices for v3
+
+| Choice   | Decision                                                                                                                                                                                                                                                                     | Why                                                                                                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool     | Remotion 4.0.551, in its own small pnpm project under `brand/promo` (not in the main workspace), 60 fps                                                                                                                                                                      | One headless command renders all three cuts, stills and sound; the owner is an individual, so the Free License covers him. The licence limit is in README.md. |
+| World    | A night world in the brand's indigo overprints; one character (your agent); one signature move: the pink light running the path a click took, browser to server, through code                                                                                                | The logo is that path; the product's job is showing it. One idea carried through every shot.                                                                  |
+| Real app | tududi (MIT) carries moment 1 from the committed real run in `docs/media/tududi-run/` (no new capture, no new credits); examples/invoices keeps moments 2 and 3, whose runs are also real (`real/`)                                                                          | The owner's rule: demos use a real polished open-source app. The invoices runs show the early return and the Playwright duo, which the tududi run does not.   |
+| Timing   | 120 BPM; every shot and hit is placed on the grid in `src/timeline.js`; the score is synthesized from the same file                                                                                                                                                          | Cut and hit on the beat; the lock is exact.                                                                                                                   |
+| Motion   | Characters and effects on twos (12 drawings a second), the camera on every frame and always moving; anticipation before the click and the turn; impact frames on the hits; speed lines and smear copies on fast moves; titles rise from a mask or land from larger than life | The anime opening and pro-motion findings above.                                                                                                              |
+| Text     | Burned in; code and tool text flat and crisp, never under glow or grain; at least about 30 px on 1080 wide                                                                                                                                                                   | Muted autoplay and phone reading (v2 findings below).                                                                                                         |
+| Sound    | Synthesized in code: a 120 BPM A minor track and the sound effects, trimmed to -14 LUFS by measurement                                                                                                                                                                       | Licence-clear by construction; loudness checked by meter, since it cannot be checked by ear here.                                                             |
+| Length   | 29.5 s                                                                                                                                                                                                                                                                       | Under the 30 s line where X completion drops (v2 findings).                                                                                                   |
+
+### What a coded film cannot reach
+
+MAPPA- or ufotable-level animation is hand-drawn key animation by teams of animators. This film is drawn in code: its character is a vector puppet whose poses change, not drawings made frame by frame. Reaching that level would need a hired animator, which costs money and is the owner's call.
+
+---
+
+## v2 (2026-12-24): research and choices
 
 Research done on 2026-12-24 for the second Lightpath film. The owner's brief: open on the old habit, name the product with a one-sentence payoff, show 2 or 3 real moments of it working, narrow to one audience, end on one next step, and make it feel like an Apple product film. Findings are paraphrased; each one links its source.
 
