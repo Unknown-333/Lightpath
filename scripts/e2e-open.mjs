@@ -89,7 +89,10 @@ const checkPage = (name, file, id) => {
     leaked.length === 0,
     `${name}: no fake secret in the page (${leaked.map(([k]) => k).join(', ') || 'none'})`,
   );
-  check(html.includes("e2eKeys = { apiKey: '[redacted]'"), `${name}: the page shows the key as [redacted]`);
+  check(
+    html.includes('e2eKeys = { apiKey: &#39;[redacted]&#39;'),
+    `${name}: the page shows the key as [redacted]`,
+  );
   check(
     html.includes(`content="default-src 'none'; style-src 'unsafe-inline'`) && !/<script/i.test(html),
     `${name}: the page loads nothing (CSP default-src 'none') and has no script`,
@@ -120,7 +123,7 @@ try {
 
   // 1. Clean code.
   const clean = await call('run_action', { target: 'button "Mark as paid"', within: 'Oakline Coffee' });
-  const cleanId = /\nTrace (t_[a-z0-9]{12}): button: Mark as paid/.exec(clean)?.[1];
+  const cleanId = /(?:^|\n)Trace (t_[a-z0-9]{12}): button: Mark as paid/.exec(clean)?.[1];
   check(Boolean(cleanId), 'run_action traces "Mark as paid" on Oakline Coffee (clean code)');
   const cleanPage = checkPage('clean', open('last'), cleanId);
   const cleanRows = ledgerRows(cleanPage);
@@ -148,7 +151,7 @@ try {
   }
   check(restarted, 'the API restarted after the edit and the cache was filled again');
   const bug = await call('run_action', { target: 'button "Mark as paid"', within: 'Kestrel Labs' });
-  const bugId = /\nTrace (t_[a-z0-9]{12}): button: Mark as paid/.exec(bug)?.[1];
+  const bugId = /(?:^|\n)Trace (t_[a-z0-9]{12}): button: Mark as paid/.exec(bug)?.[1];
   check(Boolean(bugId), 'run_action traces "Mark as paid" on Kestrel Labs with the bug planted');
   const bugPage = checkPage('bug', open('last'), bugId);
   const bugRows = ledgerRows(bugPage);

@@ -214,7 +214,9 @@ export function renderTraceHtml(trace: Trace, options: HtmlOptions): string {
     }
     used += source.text.length;
     // Hard-coded keys and tokens never come back (D-145); line numbers stay the same.
-    srcOf.set(v.path, redactSource(source.text).split(/\r?\n/));
+    const lines = redactSource(source.text).split(/\r?\n/);
+    if (lines.length > 1 && lines.at(-1) === '') lines.pop(); // the file's last newline
+    srcOf.set(v.path, lines);
     if (source.mtimeMs > trace.startedAt) changed.push(v.path);
   }
 
@@ -281,7 +283,7 @@ export function renderTraceHtml(trace: Trace, options: HtmlOptions): string {
     problems.push(`<p class="warn"><strong>Timeout.</strong> ${t(timeout.replace(/^timeout: /, ''))}</p>`);
 
   const requests = trace.requests.length
-    ? `<table class="req"><caption>Requests (${trace.requests.length})</caption><thead><tr><th scope="col">#</th><th scope="col">Request</th></tr></thead><tbody>${trace.requests
+    ? `<table class="req"><thead><tr><th scope="col">#</th><th scope="col">Request</th></tr></thead><tbody>${trace.requests
         .slice(0, MAX_REQUEST_ROWS)
         .map((r, i) => `<tr><td>${i + 1}</td><td><code>${t(requestLine(r))}</code></td></tr>`)
         .join(
@@ -335,9 +337,6 @@ export function renderTraceHtml(trace: Trace, options: HtmlOptions): string {
   const duration =
     trace.endedAt !== undefined ? `${Math.max(0, trace.endedAt - trace.startedAt)} ms` : 'still open';
   const title = `Lightpath trace: ${redact(trace.label)}`;
-  const nav = groups
-    .map((g) => `<li>${g.title}<ul>${g.files.map((v) => `<li>${fileLink(v.path)}</li>`).join('')}</ul></li>`)
-    .join('');
   const code = groups
     .map(
       (g) =>
@@ -345,7 +344,7 @@ export function renderTraceHtml(trace: Trace, options: HtmlOptions): string {
     )
     .join('');
 
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -380,24 +379,22 @@ export function renderTraceHtml(trace: Trace, options: HtmlOptions): string {
 </dl>
 ${problems.length ? `<section class="problems" aria-label="Problems">${problems.join('')}</section>` : ''}
 ${notes.length ? `<section class="notes" aria-labelledby="notes-h"><h2 id="notes-h">Left out</h2><ul>${notes.map((n) => `<li>${n}</li>`).join('')}</ul></section>` : ''}
-<section aria-labelledby="legend-h" class="legend"><h2 id="legend-h">How to read this</h2>
-<ul>
-<li class="s-ran"><span class="st"><span aria-hidden="true">●</span> ran ×N</span> the line ran N times in this action.</li>
-<li class="s-nr"><span class="st"><span aria-hidden="true">○</span> not run</span> the line is in a function that ran, and it did not run.</li>
-<li class="s-unk"><span class="st"><span aria-hidden="true">?</span> unknown</span> no count: a call threw before it, and its catch ran.</li>
-<li class="s-plain"><span class="st">no mark</span> no data for this action: blank, comments, types, or code outside the functions that ran.</li>
-</ul>
-<p>Secrets are hidden as <code>[redacted]</code>, by the same rules as Lightpath's MCP answers. Values typed with <code>fill</code> are not stored in the trace, so they cannot be hidden here by value.</p>
-</section>
-<section aria-labelledby="req-h"><h2 id="req-h">Requests</h2>${requests}</section>
+<section aria-labelledby="req-h"><h2 id="req-h">Requests (${trace.requests.length})</h2>${requests}</section>
 <section aria-labelledby="order-h"><h2 id="order-h">What ran, in order</h2>${steps.length ? `<ol class="steps">${steps.join('')}</ol>` : '<p>No workspace code ran.</p>'}</section>
-${groups.length ? `<nav aria-labelledby="nav-h"><h2 id="nav-h">Files</h2><ul>${nav}</ul></nav>` : ''}
 <div id="code" tabindex="-1">
+<section class="legend" aria-labelledby="legend-h"><h2 id="legend-h">How to read the code</h2>
+<ul>
+<li class="s-ran"><span class="st"><span aria-hidden="true">●</span> ran ×N</span> ran N times in this action</li>
+<li class="s-nr"><span class="st"><span aria-hidden="true">○</span> not run</span> in a function that ran, but did not run</li>
+<li class="s-unk"><span class="st"><span aria-hidden="true">?</span> unknown</span> no count: a call threw before it</li>
+<li class="s-plain"><span class="st">no mark</span> no data: blank, comments, types, or outside the functions that ran</li>
+</ul>
 <p class="toggle"><label><input type="checkbox" id="only-marked"> Hide lines with no mark</label></p>
+</section>
 ${code || '<p>No workspace code ran.</p>'}
 </div>
 </main>
-<footer><p>Made by <code>lightpath open</code> (Lightpath ${escapeHtml(options.version)}). This file loads nothing from the network.</p></footer>
+<footer><p>Made by <code>lightpath open</code> (Lightpath ${escapeHtml(options.version)}). This file loads nothing from the network. Secrets are hidden as <code>[redacted]</code> by the same rules as Lightpath's MCP answers; values typed with <code>fill</code> are not kept in the trace, so they cannot be hidden by value.</p></footer>
 </body>
 </html>
 `;
@@ -423,10 +420,10 @@ a{color:var(--indigo)}a:focus-visible,summary:focus-visible,input:focus-visible,
 h1{font-size:26px;margin:20px 0 8px;color:var(--indigo);overflow-wrap:anywhere}
 h2{font-size:19px;margin:28px 0 8px;color:var(--indigo)}h3{font-size:15px;margin:0;display:inline}
 .facts{display:flex;flex-wrap:wrap;gap:6px 28px;margin:0}.facts div{display:flex;gap:6px}.facts dt{color:var(--muted)}.facts dd{margin:0}
-.problems,.notes,.legend{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 16px 8px;margin-top:20px}
+.problems,.notes,.legend{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 16px;margin-top:20px}.problems h2,.notes h2,.legend h2,.problems h3{margin:4px 0 6px}
 .problems h3{display:block;margin-top:12px}.warn{color:var(--warn)}.tag{font-size:12px;border:1px solid var(--line);border-radius:3px;padding:0 4px}
-.legend ul{list-style:none;padding:0;display:grid;gap:4px}.legend li{padding:2px 8px;border-left:4px solid transparent}
-.legend .st{display:inline-block;min-width:7.5em;font-weight:600}
+.legend ul{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px 10px}.legend li{padding:2px 8px;border-left:4px solid transparent;font-size:14px}
+.legend .st{font-weight:600;margin-right:6px}
 ul,ol{padding-left:22px}.steps>li{margin:6px 0}.steps ul{margin:2px 0}
 table{border-collapse:collapse;width:100%}caption{text-align:left;color:var(--muted);padding:4px 0}
 .req td,.req th{text-align:left;padding:3px 8px;border-bottom:1px solid var(--line)}
@@ -444,7 +441,7 @@ table{border-collapse:collapse;width:100%}caption{text-align:left;color:var(--mu
 .s-unk{background:var(--unk-bg)}.s-unk>td:first-child,.legend .s-unk{border-left:4px dotted var(--unk-edge)}.legend .s-unk{background:var(--unk-bg)}
 .s-plain>td:first-child{border-left:4px solid transparent}.s-plain .code{color:var(--muted)}
 .skip td{color:var(--muted);font-style:italic;padding:2px 8px;border-left:4px solid transparent}
-.toggle{margin:20px 0 0}
+.toggle{margin:10px 0 0}
 body:has(#only-marked:checked) .src tr.s-plain{display:none}
 footer{margin-top:40px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
 @media print{.toggle,.skip-link{display:none}details>summary{list-style:none}}
