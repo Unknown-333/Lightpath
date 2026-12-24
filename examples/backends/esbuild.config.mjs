@@ -13,7 +13,9 @@ export const options = {
   sourcemap: true,
   logLevel: 'warning',
   // Fastify is CommonJS; its require() calls need a real require inside an ESM bundle.
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  banner: {
+    js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+  },
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await build(options);
