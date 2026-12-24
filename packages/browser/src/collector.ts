@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { newTraceId, webpackModulePath } from '@lightpath-dev/core';
 import {
   type ActionError,
@@ -39,6 +43,11 @@ export interface CollectorOptions {
    * Unset: a fresh profile each run.
    */
   profileDir?: string;
+  /**
+   * Open Chrome's debugging port on 127.0.0.1 at this port, so a CDP client such as Playwright MCP
+   * can drive Lightpath's page, and its clicks are traced (D-161). Unset: no port.
+   */
+  cdpPort?: number;
   /**
    * Coverage reads slower than this move the click boundary from pointer press to release
    * (default 20 ms). Tests set 0 to force the release boundary.
@@ -188,6 +197,8 @@ export class BrowserCollector {
   #browser: Browser | undefined;
   #context: BrowserContext | undefined;
   #page: Page | undefined;
+  /** The fresh profile folder a debugging port's run made (D-161), removed on stop. */
+  #tempProfile: string | undefined;
   #cdp: CDPSession | undefined;
   #active: TraceId | undefined;
   #warnedNoWebpackMaps = false;
@@ -258,8 +269,20 @@ export class BrowserCollector {
     // Service workers are blocked (D-089): a worker that answers the app's fetches sends them from
     // its own context, where page.route never sees them, so no API call would join the click.
     // A saved profile (D-158) is one persistent context, set the same way in launchPersistent.
-    if (this.#opts.profileDir) {
-      this.#context = await launchPersistent(this.#opts.profileDir, launch);
+    // With a debugging port (D-161) the context is persistent too, on a fresh folder when there is
+    // no saved profile: a CDP client such as Playwright MCP drives `browser.contexts()[0]`, the
+    // browser's default context, and a persistent context is that one, so its first page is ours.
+    const cdpPort = this.#opts.cdpPort;
+    if (cdpPort !== undefined) await assertPortFree(cdpPort);
+    if (this.#opts.profileDir || cdpPort !== undefined) {
+      const dir = this.#opts.profileDir ?? (await mkdtemp(join(tmpdir(), 'lightpath-cdp-')));
+      if (!this.#opts.profileDir) this.#tempProfile = dir;
+      this.#context = await launchPersistent(dir, {
+        ...launch,
+        ...(cdpPort !== undefined
+          ? { args: [`--remote-debugging-port=${cdpPort}`, '--remote-debugging-address=127.0.0.1'] }
+          : {}),
+      });
     } else {
       this.#browser = await launchBrowser(launch);
       this.#context = await this.#browser.newContext({ viewport: null, serviceWorkers: 'block' });
@@ -380,8 +403,31 @@ export class BrowserCollector {
       this.#afterLoad();
     });
 
+    if (cdpPort !== undefined) await this.#openDebugPort(cdpPort);
     await this.#openFirstPage(page);
     this.#log(`browser open at ${this.#opts.url}`);
+  }
+
+  /**
+   * D-161: clicks start at the mouse release from the first page on. Another CDP client's click
+   * (Playwright MCP's `browser_click`) sends its release without waiting for the press pause, and
+   * Chrome drops a release that lands in it (ADR 0003, 0 of 20 right at the press boundary,
+   * ADR 0007); a pause at the release loses nothing. Then checks that the port answers.
+   */
+  async #openDebugPort(port: number): Promise<void> {
+    this.#release = true;
+    await this.#setReleaseFlag();
+    const answers = await fetch(`http://127.0.0.1:${port}/json/version`, {
+      signal: AbortSignal.timeout(3000),
+    })
+      .then((r) => r.ok)
+      .catch(() => false);
+    this.#notify(
+      answers
+        ? `Chrome's debugging port is open on 127.0.0.1:${port} (cdpPort): any program on this computer can drive this browser while lightpath dev runs. ` +
+            "Clicks are traced from the mouse release, so pointerdown and mousedown handlers aren't in click traces."
+        : `Chrome didn't open its debugging port on 127.0.0.1:${port} (cdpPort), so Playwright MCP can't attach. Check that nothing else uses the port, then restart lightpath dev.`,
+    );
   }
 
   /**
@@ -432,6 +478,8 @@ export class BrowserCollector {
     await this.#clickChain;
     // A persistent context has no Browser object; closing it closes its browser.
     await (this.#browser ?? this.#context)?.close();
+    // The debugging port's fresh profile (D-161) is this run's only.
+    if (this.#tempProfile) await rm(this.#tempProfile, { recursive: true, force: true }).catch(() => {});
   }
 
   /** The browser's version; a persistent context has no Browser to ask, so CDP does. */
@@ -1076,4 +1124,24 @@ export function appFrame(
       return { url, line: Number(line), column: Math.max(0, Number(column) - 1) };
   }
   return undefined;
+}
+
+/**
+ * Throws when something already listens on 127.0.0.1:`port` (D-161). Chrome doesn't fail when its
+ * debugging port is taken; it starts without one, and a client would then reach that other program.
+ */
+export async function assertPortFree(port: number): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const server = createServer();
+    server.once('error', (err: NodeJS.ErrnoException) =>
+      reject(
+        err.code === 'EADDRINUSE'
+          ? new Error(
+              `Port ${port} on 127.0.0.1 is in use, so Chrome can't open its debugging port there (cdpPort). Stop the program that uses it, or set another "cdpPort" in lightpath.config.json.`,
+            )
+          : err,
+      ),
+    );
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve()));
+  });
 }

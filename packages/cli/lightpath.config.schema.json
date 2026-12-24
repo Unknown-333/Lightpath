@@ -74,6 +74,12 @@
       "description": "Run the browser without a window",
       "type": "boolean"
     },
+    "cdpPort": {
+      "description": "Open Chrome's debugging port on this port (local only), so Playwright MCP can drive the page and its clicks are traced. Any program on this computer can then drive the browser",
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
     "profile": {
       "description": "true: keep the browser profile (cookies, sign-ins) between runs, in a cache folder outside the project. Use a test account. lightpath profile clear deletes it",
       "type": "boolean"

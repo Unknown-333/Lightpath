@@ -47,6 +47,8 @@ jobs:
       - run: node scripts/e2e-invoices.mjs
       # Checking a fix in one call (D-144): the demo bug, its trace, the fix, run_action with compareTo.
       - run: node scripts/e2e-invoices-fix.mjs
+      # Lightpath + Playwright MCP (D-161): clicks over the debugging port are traced.
+      - run: node scripts/e2e-playwright-mcp.mjs
       - run: LIGHTPATH_BROWSER_TESTS=1 pnpm --filter @lightpath-dev/browser test
 
   editor:

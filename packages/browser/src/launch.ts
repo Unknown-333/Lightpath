@@ -9,6 +9,8 @@ export interface LaunchOptions {
   headless?: boolean;
   /** Force one channel, for example 'chrome-beta'. */
   channel?: string;
+  /** Extra browser flags (launchPersistent only), like the debugging port (D-161). */
+  args?: string[];
 }
 
 export async function launchBrowser(options: LaunchOptions = {}): Promise<Browser> {
@@ -35,7 +37,7 @@ const PLAYWRIGHT_CHROMIUM = 'chromium';
 
 export type PersistentLauncher = (
   userDataDir: string,
-  options: { headless: boolean; viewport: null; serviceWorkers: 'block'; channel?: string },
+  options: { headless: boolean; viewport: null; serviceWorkers: 'block'; channel?: string; args?: string[] },
 ) => Promise<BrowserContext>;
 
 /**
@@ -72,6 +74,7 @@ export async function launchPersistent(
         viewport: null,
         serviceWorkers: 'block',
         ...(channel ? { channel } : {}),
+        ...(options.args?.length ? { args: options.args } : {}),
       });
       if (!pinned) {
         await writeFile(

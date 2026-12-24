@@ -56,8 +56,35 @@ export function mcpEntry(agent: Agent, version: string, platform: NodeJS.Platfor
 }
 
 /** The entry `init --agent other` prints (D-155): the "mcpServers" shape most clients read. */
-export function genericSnippet(version: string, platform: NodeJS.Platform): string {
-  return JSON.stringify({ mcpServers: { [SERVER_NAME]: mcpCommand(version, platform) } }, null, 2);
+export function genericSnippet(version: string, platform: NodeJS.Platform, cdpPort?: number): string {
+  return JSON.stringify(
+    {
+      mcpServers: {
+        [SERVER_NAME]: mcpCommand(version, platform),
+        ...(cdpPort !== undefined ? { [PLAYWRIGHT_SERVER]: playwrightCommand(cdpPort, platform) } : {}),
+      },
+    },
+    null,
+    2,
+  );
+}
+
+/** `init --with-playwright` (D-161): the Playwright MCP entry, attached to Lightpath's browser. */
+export const PLAYWRIGHT_SERVER = 'playwright';
+/** Pinned: the version the duo e2e tests (`scripts/e2e-playwright-mcp.mjs`). */
+export const PLAYWRIGHT_MCP = '@playwright/mcp@0.0.88';
+/** `cdpPort` that `init --with-playwright` writes when the config has none. */
+export const DEFAULT_CDP_PORT = 9333;
+
+/** Playwright MCP on Lightpath's debugging port; `cmd /c` on Windows, as for `mcpCommand`. */
+export function playwrightCommand(
+  port: number,
+  platform: NodeJS.Platform,
+): { command: string; args: string[] } {
+  const npx = ['-y', PLAYWRIGHT_MCP, '--cdp-endpoint', `http://127.0.0.1:${port}`];
+  return platform === 'win32'
+    ? { command: 'cmd', args: ['/c', 'npx', ...npx] }
+    : { command: 'npx', args: npx };
 }
 
 export const BLOCK_START = '<!-- lightpath:start -->';
@@ -68,7 +95,7 @@ export const BLOCK_END = '<!-- lightpath:end -->';
  * from `tools`, the server's own `tools/list`, so it can't name a tool the server lacks. Before
  * run_action ships, the first and third lines name the tools that exist.
  */
-export function agentsBlock(tools: readonly string[]): string {
+export function agentsBlock(tools: readonly string[], options: { playwright?: boolean } = {}): string {
   const has = (t: string) => tools.includes(t);
   const lines = [
     BLOCK_START,
@@ -96,6 +123,12 @@ export function agentsBlock(tools: readonly string[]): string {
     );
   }
   lines.push('- Output is capped. To see more, follow its "not shown" line.');
+  if (options.playwright && has('find_code_for_action')) {
+    // D-161: Playwright MCP is attached to Lightpath's own browser through its debugging port.
+    lines.push(
+      `- Playwright MCP drives the same browser: use it to see the page and to click through it, and Lightpath to see the code each click ran: \`find_code_for_action\` with words from the label${has('list_traces') ? ', or `list_traces`' : ''}.`,
+    );
+  }
   if (has('run_action')) {
     // D-144: the fix check is one call; diff_traces stays for any two traces.
     lines.push(
@@ -166,6 +199,8 @@ export interface InitOptions {
   out?: (line: string) => void;
   /** Installs the pinned CLI through npx before the client's first start (D-157). Unset: skipped. */
   warm?: typeof warmNpx;
+  /** `--with-playwright` (D-161): also a Playwright MCP entry on Lightpath's debugging port. */
+  withPlaywright?: boolean;
 }
 
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped';
@@ -191,27 +226,59 @@ export async function init(options: InitOptions): Promise<number> {
   let failed = false;
   const report = (outcome: Outcome, file: string, note = '') => out(`${outcome.padEnd(9)} ${file}${note}`);
 
+  const lpPath = join(cwd, CONFIG_FILE);
+  const lpRaw = await readFile(lpPath, 'utf8').catch(() => undefined);
+  const lp = lpRaw === undefined ? {} : parseJson(lpRaw);
+  // D-161: Playwright MCP attaches on the config's cdpPort, which init adds when it's missing.
+  const cdpPort = options.withPlaywright
+    ? isPlainObject(lp) && typeof lp.cdpPort === 'number'
+      ? lp.cdpPort
+      : DEFAULT_CDP_PORT
+    : undefined;
+
   // 1. The agent's MCP config: only the "lightpath" entry is written, as a text edit, so other
   // servers, comments and formatting stay byte for byte (D-151). `--agent other` writes none (D-155).
+  // With --with-playwright, a "playwright" entry too, never over one that is already there.
   if (setup && agent !== 'other') {
     const entry = mcpEntry(agent, version, platform);
     const configPath = join(cwd, setup.file);
     const raw = await readFile(configPath, 'utf8').catch(() => undefined);
-    const next = configWithEntry(raw, setup.key, entry);
+    let next = configWithEntry(raw, setup.key, entry);
+    let kept: unknown;
+    if (next !== undefined && cdpPort !== undefined) {
+      const pw = { ...setup.extra, ...playwrightCommand(cdpPort, platform) };
+      const servers = (parseJsonc(next) as Record<string, Record<string, unknown> | undefined>)[setup.key];
+      kept = servers?.[PLAYWRIGHT_SERVER];
+      if (kept === undefined) next = configWithEntry(next, setup.key, pw, PLAYWRIGHT_SERVER);
+      else if (sameValue(kept, pw)) kept = undefined;
+      if (kept !== undefined) {
+        out(
+          `note      ${setup.file} already has a "${PLAYWRIGHT_SERVER}" server; left as is. To drive Lightpath's browser, its args need: --cdp-endpoint http://127.0.0.1:${cdpPort}`,
+        );
+      }
+    }
     if (next === undefined) {
       failed = true;
       report('skipped', setup.file, " (not JSON, or its servers aren't an object; left as is)");
       out(`Add this under "${setup.key}" in ${setup.file} by hand:`);
-      out(JSON.stringify({ [SERVER_NAME]: entry }, null, 2));
+      out(
+        JSON.stringify(
+          {
+            [SERVER_NAME]: entry,
+            ...(cdpPort !== undefined
+              ? { [PLAYWRIGHT_SERVER]: { ...setup.extra, ...playwrightCommand(cdpPort, platform) } }
+              : {}),
+          },
+          null,
+          2,
+        ),
+      );
     } else {
       report(await writeIfChanged(configPath, raw, next), setup.file);
     }
   }
 
   // 2. lightpath.config.json: only the keys it lacks.
-  const lpPath = join(cwd, CONFIG_FILE);
-  const lpRaw = await readFile(lpPath, 'utf8').catch(() => undefined);
-  const lp = lpRaw === undefined ? {} : parseJson(lpRaw);
   const command = devCommand(cwd, pkg as { scripts?: Record<string, string> });
   if (!isPlainObject(lp)) {
     failed = true;
@@ -229,6 +296,7 @@ export async function init(options: InitOptions): Promise<number> {
     ) {
       add.autoStart = true;
     }
+    if (cdpPort !== undefined && lp.cdpPort === undefined) add.cdpPort = cdpPort;
     const next = { ...lp, ...add };
     report(await writeIfChanged(lpPath, lpRaw, `${JSON.stringify(next, null, 2)}\n`), CONFIG_FILE);
     if (lp.command === undefined && !command) {
@@ -239,7 +307,7 @@ export async function init(options: InitOptions): Promise<number> {
   }
 
   // 3. The marked block in AGENTS.md, and in CLAUDE.md when it exists.
-  const block = agentsBlock(tools);
+  const block = agentsBlock(tools, { playwright: cdpPort !== undefined });
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const path = join(cwd, name);
     const text = await readFile(path, 'utf8').catch(() => undefined);
@@ -254,7 +322,7 @@ export async function init(options: InitOptions): Promise<number> {
   }
   if (!setup) {
     out("Add this to your MCP client's config (no client config was written):");
-    out(genericSnippet(version, platform));
+    out(genericSnippet(version, platform, cdpPort));
     out('note      VS Code reads "servers" instead of "mcpServers", and each entry needs "type": "stdio".');
     out("note      doctor can't see this client's config; it checks lightpath.config.json and AGENTS.md.");
   }
@@ -302,16 +370,21 @@ export async function init(options: InitOptions): Promise<number> {
  * safely: not JSON even with comments allowed, servers not an object, or an edit that wouldn't
  * keep everything else equal.
  */
-export function configWithEntry(raw: string | undefined, key: string, entry: McpEntry): string | undefined {
+export function configWithEntry(
+  raw: string | undefined,
+  key: string,
+  entry: McpEntry,
+  name: string = SERVER_NAME,
+): string | undefined {
   if (raw === undefined || raw.trim() === '') {
-    return `${JSON.stringify({ [key]: { [SERVER_NAME]: entry } }, null, 2)}\n`;
+    return `${JSON.stringify({ [key]: { [name]: entry } }, null, 2)}\n`;
   }
   const parsed = parseJsonc(raw);
   if (!isPlainObject(parsed)) return undefined;
   const servers = parsed[key];
   if (servers !== undefined && !isPlainObject(servers)) return undefined;
-  if (servers !== undefined && sameValue(servers[SERVER_NAME], entry)) return raw;
-  return setMemberChecked(raw, key, SERVER_NAME, entry);
+  if (servers !== undefined && sameValue(servers[name], entry)) return raw;
+  return setMemberChecked(raw, key, name, entry);
 }
 
 async function writeIfChanged(path: string, before: string | undefined, after: string): Promise<Outcome> {

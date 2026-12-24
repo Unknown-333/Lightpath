@@ -29,6 +29,11 @@
 
 <p align="center">If it helps you, a ⭐ helps others find it.</p>
 
+<p align="center">
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4"><img alt="Frame from the Lightpath promo film: the agent says found it next to ledger.ts, where lines 16-27 did not run" src="docs/media/promo/poster.png" width="640"></a><br>
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 33-second film</a> (drawn in code from a real trace, <a href="brand/promo/README.md">how it is made</a>)
+</p>
+
 ---
 
 **Playwright shows your agent the page. Lightpath shows it the code that ran.**
@@ -179,6 +184,38 @@ For a client without its own `init` (`--agent other` prints this entry and write
 
 It should work in clients that start a stdio MCP server, such as Windsurf, Cline, Zed, Continue, Codex CLI, Gemini CLI and Claude Desktop. None of them is tested.
 
+## Lightpath + Playwright MCP
+
+[Playwright MCP](https://github.com/microsoft/playwright-mcp) lets your agent see the page and click through it. Lightpath shows the code each click ran. Set `"cdpPort"` and both work on the same browser: Playwright MCP attaches to the browser `lightpath dev` opened, and every click it makes there is traced.
+
+```bash
+npx @lightpath-dev/cli init --agent claude-code --with-playwright
+```
+
+That adds `"cdpPort": 9333` to `lightpath.config.json` and a second server next to `lightpath`:
+
+```json
+{
+  "mcpServers": {
+    "lightpath": { "command": "npx", "args": ["-y", "@lightpath-dev/cli", "mcp"] },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@0.0.88", "--cdp-endpoint", "http://127.0.0.1:9333"]
+    }
+  }
+}
+```
+
+1. Start `lightpath dev`, or have the agent call a Lightpath tool first so auto-start does. Chrome then listens on 127.0.0.1:9333.
+2. The agent drives the page with Playwright MCP, like `browser_snapshot`, then `browser_click`.
+3. The agent reads what that click ran with Lightpath's `find_code_for_action` (words from the label), `list_traces` or `get_trace`.
+
+- Any program on your computer can drive that browser while `lightpath dev` runs. The port is off unless you set `"cdpPort"`.
+- With the port on, clicks are traced from the mouse release, so `pointerdown` and `mousedown` handlers aren't in click traces. Playwright MCP's click sends its release without waiting, and Chrome drops a release that comes while Lightpath reads coverage at the press.
+- Only the page `lightpath dev` opened is traced. A tab that Playwright MCP opens itself isn't.
+- On Windows, `init` writes both servers with `"command": "cmd"` and `"args": ["/c", "npx", ...]`.
+- Tested with `@playwright/mcp` 0.0.88 on the example invoices app (`scripts/e2e-playwright-mcp.mjs`).
+
 ## How it works
 
 ```
@@ -281,6 +318,7 @@ Flags are enough for most apps. To save them, or to hide generated code, put a `
 | `settleMs`, `maxSettleMs` | How long a click waits for quiet (300 ms) and at most (5,000 ms)                                                                                                                                                                                                                                         |
 | `browser`, `headless`     | `browser: false` traces backend requests only; `headless: true` hides the window                                                                                                                                                                                                                         |
 | `profile`                 | `true` keeps the browser's cookies and sign-ins between runs (off by default). They are saved in your user cache folder, outside the project, for whatever sites you sign in to; on macOS and Linux the browser encrypts them only weakly, so use a test account. `lightpath profile clear` deletes them |
+| `cdpPort`                 | Opens Chrome's debugging port on 127.0.0.1 at this port (off by default), for [Playwright MCP](#lightpath--playwright-mcp). Any program on your computer can drive the browser while it runs                                                                                                             |
 
 A flag on the command line wins over the file. Unknown keys are errors, so typos don't pass silently.
 
