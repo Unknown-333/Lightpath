@@ -29,6 +29,11 @@
 
 <p align="center">If it helps you, a ⭐ helps others find it.</p>
 
+<p align="center">
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4"><img alt="Frame from the Lightpath promo film: the agent says found it next to ledger.ts, where lines 16-27 did not run" src="docs/media/promo/poster.png" width="640"></a><br>
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 33-second film</a> (drawn in code from a real trace, <a href="brand/promo/README.md">how it is made</a>)
+</p>
+
 ---
 
 **Playwright shows your agent the page. Lightpath shows it the code that ran.**
