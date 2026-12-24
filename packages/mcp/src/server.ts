@@ -46,12 +46,13 @@ import { DESCRIPTIONS, INSTRUCTIONS } from './texts.js';
 
 /**
  * The run_action description (docs/design/agent-loop.md section 3, D-119; bug-report trigger and
- * one step per call, D-134; shorter, D-140): under 300 characters.
+ * one step per call, D-134; shorter, D-140; the user's own words as the trigger, and every step
+ * through the one that shows the bug, D-160): under 300 characters.
  */
 export const RUN_ACTION_DESCRIPTION =
   "Do one step in the user's running app: click, or press Enter or Space, after filling fields. " +
   'Returns the code it ran, browser and server. Page, sign-in and data stay between calls. ' +
-  'Use it first to reproduce a reported bug step by step, and again after the fix.';
+  "For 'I click X and Y happens', call it first, once per step through X. Again after a fix.";
 
 // No length bounds in the schema the agent loads (D-140): the daemon checks them and answers 400
 // (`ActionRequest` in @lightpath-dev/protocol), the same as D-129 did for `fill` items.

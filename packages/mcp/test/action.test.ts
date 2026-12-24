@@ -41,9 +41,16 @@ const ok = (extra: Partial<Extract<ActionResult, { ok: true }>> = {}): ActionRes
 
 describe('run_action description (design section 3)', () => {
   it('is the design text, under 300 characters', () => {
-    // D-134: one step per call, reproduce a reported bug (280); D-140: shorter, same points (260).
-    expect(RUN_ACTION_DESCRIPTION.length).toBe(260);
-    for (const point of ['one step', 'Page, sign-in and data stay between calls', 'reproduce a reported bug'])
+    // D-134: one step per call, reproduce a reported bug (280); D-140: shorter, same points (260);
+    // D-160: the user's words as the trigger, every step through the bug (270; its tool_load text
+    // below is 2,407 of the 2,408 allowed).
+    expect(RUN_ACTION_DESCRIPTION.length).toBe(270);
+    for (const point of [
+      'one step',
+      'Page, sign-in and data stay between calls',
+      'call it first',
+      'through X',
+    ])
       expect(RUN_ACTION_DESCRIPTION).toContain(point);
     expect(RUN_ACTION_DESCRIPTION.length).toBeLessThan(300);
     expect(RUN_ACTION_DESCRIPTION.startsWith("Do one step in the user's running app")).toBe(true);

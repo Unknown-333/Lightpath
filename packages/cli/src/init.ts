@@ -106,11 +106,16 @@ export function agentsBlock(tools: readonly string[], options: { playwright?: bo
   ];
   if (has('run_action')) {
     lines.push(
-      // D-134: a user's bug report comes first, and a flow is replayed one call per step.
-      '- When the user reports a bug they see in the app, or asks which code handles a button, page or request, reproduce it with the Lightpath MCP tool `run_action` before searching files. Each call is one step, like `button "Save"`, and the page, sign-in and data stay between calls: sign in with `fill`, do the setup steps, then the step that shows the bug.' +
+      // D-134: a user's bug report comes first, and a flow is replayed one call per step. D-160: in
+      // Step 4 agents signed in, or not even that, then searched files, saying the replay would
+      // take several steps or need database changes. So every step through the bug, and the setup
+      // the app can't do is the agent's own.
+      '- When the user reports a bug they see after a click or key press ("I click X and Y happens"), your first call is the Lightpath MCP tool `run_action`, before you search or read files. Do the report\'s steps one call each, like `button "Save"`: sign in with `fill`, do the setup steps, then X, and read X\'s trace. The page, sign-in and data stay between calls, and each call returns the code its step ran. If a step can\'t be done in the app, like changing a row in the database, do it yourself, then go on with `run_action`.',
+      '- Asked which code handles a button, page or request? Call `run_action` on it.' +
         (has('find_code_for_action')
           ? ' To read the last recorded action instead, call `find_code_for_action`.'
           : ''),
+      "- Don't use Lightpath for type errors, CSS or layout, or build errors: a trace of what ran doesn't show them.",
     );
   } else if (has('find_code_for_action')) {
     lines.push(

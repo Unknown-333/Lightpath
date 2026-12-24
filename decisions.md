@@ -1469,6 +1469,16 @@ The Node agent and the Python agent have no runtime dependencies on purpose (D-0
 - Tests: `packages/mcp/test/action.test.ts` (the line, redaction, the cap, one line only, `times`), `packages/daemon/test/correlator.test.ts` (stored on `traceEnd`), `action.integration.test.ts` (real Chrome: a 500 ms cap on a 1.5 s `GET /api/slow?token=…` sends `inFlight: [{ GET, /api/slow }]`; a quiet trace sends none).
 - Revert: drop `SettleTimeout` from the protocol, `#inFlight` in the collector, the correlator line, `timeoutLine` and the warning filter in `format.ts`.
 
+### D-160 The agent texts make `run_action` the first call on a bug the user sees after a click, through the step that shows it, and say when not to use Lightpath (amends D-134)
+
+- Date: 2026-12-24
+- Problem: D-134's text ("reproduce it with run_action before searching files") shipped in 0.1.2, and Step 4 ran with it. In the 9 `with` runs on v01, v04 and v08, all 9 loaded `run_action` first, 4 called it first, and none called it past sign-in. The agents said why: reproducing "would require sign-in and data setup" (v04 run 3), it "seems to require database changes" (v04 run 1), it "would take several steps" (v01 runs 1 and 2). The text gave a trigger ("a bug they see in the app") and an order, but no reason the steps pay off, no way past a step the app can't do, and no point where the replay ends. v08's agents signed in, then searched files.
+- Decision: the AGENTS.md block, the server instructions and the `run_action` description use the user's own words as the trigger ("I click X and Y happens") and say `run_action` is the first call, before searching or reading files. The block and the instructions say to go one call per step through X (sign in with `fill`, the setup steps, then X) and read X's trace, that each call returns the code its step ran, and that a setup step the app can't do (like changing a row in the database) is the agent's own, after which it goes on with `run_action`. "Which code handles a button, page or request" is its own line. Both say not to use Lightpath for type errors, CSS or layout, or build errors.
+- Sizes: the `run_action` description is 270 characters (was 260), its Kiro `tool_load` text 2,407 of the 2,408 allowed (D-140), the instructions 888 (unchanged), tools/list 3,984 of 4,000. `list_traces`'s description drops "and file counts" to make room.
+- Not measured yet: whether the agent now calls `run_action` first and past sign-in. `bench/agent-suite-v2/STEP5-RULE.md` is the draft rule for a small retest; no run starts before the owner approves it.
+- Alternatives: keeping D-134 and adding only "when not to use" (does not answer the agents' stated reason); naming the bench bugs' steps or apps in the text (would tune the text to the suite); a longer description (no room in tools/list or the tool_load cap).
+- Revert: the D-134 strings in `packages/mcp/src/texts.ts`, `RUN_ACTION_DESCRIPTION` in `packages/mcp/src/server.ts` and `agentsBlock` in `packages/cli/src/init.ts`, with their tests.
+
 ### D-161 Lightpath + Playwright MCP: an opt-in debugging port, the default context, and the release boundary
 
 - Date: 2026-12-24 (round 15, item W4; updates ADR 0007, which said Lightpath opens no port)

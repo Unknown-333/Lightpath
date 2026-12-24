@@ -482,9 +482,12 @@ describe('run_action load size (D-140)', () => {
 describe('server texts (design section 3, D-119)', () => {
   it('keeps instructions under 1,000, each description under 300, and tools/list at most 4,000', async () => {
     // 730 plus the bug-report trigger (D-134) is 896; the fix check through compareTo (D-144) is 888.
-    // The cap stays 1,000.
+    // D-160 rewrites the trigger (first call, every step through the bug, when not to use it) and is
+    // 888 again. The cap stays 1,000.
     expect(INSTRUCTIONS.length).toBe(888);
     expect(INSTRUCTIONS).toContain('compareTo "last"');
+    expect(INSTRUCTIONS).toContain('your first call is run_action');
+    expect(INSTRUCTIONS).toContain('Not for type errors, CSS or build errors');
     for (const d of Object.values(DESCRIPTIONS)) expect(d.length).toBeLessThan(300);
     const [a, b] = InMemoryTransport.createLinkedPair();
     const server = createMcpServer({ workspaceRoot: process.cwd() });
