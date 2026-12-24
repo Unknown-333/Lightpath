@@ -280,6 +280,7 @@ export class Correlator {
         ...(delta.request.status !== undefined ? { status: delta.request.status } : {}),
         durationMs: Math.max(0, delta.endedAt - delta.startedAt),
         overlapped: (delta.overlapped?.length ?? 0) > 0,
+        ...(delta.shared ? { shared: delta.shared } : {}),
       });
     }
     // A browser trace ends only with traceEnd, after the frontend's own delta. Backend deltas

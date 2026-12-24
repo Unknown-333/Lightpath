@@ -102,7 +102,27 @@ export function problemLines(trace: Trace): string[] {
   if (failed.length > 0) out.push(`failed requests: ${failed.length} (first: ${failed[0]})`);
   const late = timeoutLine(trace);
   if (late) out.push(late);
+  const shared = sharedLine(trace);
+  if (shared) out.push(shared);
   return out;
+}
+
+/**
+ * D-167: timer callbacks the request did not create ran inside its window. V8 counts lines per
+ * process, so theirs may be in the trace. Lines are never removed; this says so instead.
+ */
+export function sharedLine(trace: Trace): string | undefined {
+  const hit = trace.requests.filter((r) => r.shared);
+  if (hit.length === 0) return undefined;
+  const n = (r: TraceRequest) => `${r.shared?.timers} timer callback${r.shared?.timers === 1 ? '' : 's'}`;
+  const where =
+    trace.requests.length === 1 && hit[0]
+      ? `this request (${n(hit[0])})`
+      : hit
+          .slice(0, 3)
+          .map((r) => `${r.method} ${r.path} (${n(r)})`)
+          .join(', ') + (hit.length > 3 ? ` and ${hit.length - 3} more requests` : '');
+  return `other async work ran during ${where}; its lines may be in this trace`;
 }
 
 /**

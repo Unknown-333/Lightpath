@@ -1,3 +1,4 @@
+import { type AsyncHook, AsyncResource, createHook, executionAsyncResource } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import dc from 'node:diagnostics_channel';
 import { pathToFileURL } from 'node:url';
@@ -46,7 +47,12 @@ export function startAgent(
     );
     session.start();
     const transport = new Transport(config.url, config.token, `node-${process.pid}`, log);
-    const agent = new Agent(session, config, (m) => transport.send(m), ownUrl);
+    // D-167: async ids only grow, so a fresh one is the line between timers made before a
+    // request and timers made after it starts.
+    const watermark = () =>
+      new AsyncResource('LIGHTPATH_WATERMARK', { requireManualDestroy: true }).asyncId();
+    const agent = new Agent(session, config, (m) => transport.send(m), ownUrl, watermark);
+    const hook = timerHook(agent);
 
     const guard =
       <T>(fn: (msg: T) => void) =>
@@ -104,6 +110,7 @@ export function startAgent(
         dc.unsubscribe('http.server.response.finish', onFinish);
         process.off('beforeExit', onBeforeExit);
         process.off('uncaughtExceptionMonitor', onUncaught);
+        hook.disable();
         await transport.flush();
         session.stop();
       },
@@ -112,6 +119,33 @@ export function startAgent(
     log(`agent failed to start: ${(err as Error).stack ?? err}`);
     return undefined;
   }
+}
+
+/**
+ * D-167: tells the agent before each setTimeout, setInterval or setImmediate callback runs while
+ * a request is in flight. Only `before` is set: no `init`, so no per-resource bookkeeping. The
+ * hook keeps nothing alive and never throws into the app.
+ */
+function timerHook(agent: Agent): AsyncHook {
+  const noop = () => {};
+  const t = setTimeout(noop, 0);
+  clearTimeout(t);
+  const i = setImmediate(noop);
+  clearImmediate(i);
+  const Timeout = t.constructor;
+  const Immediate = i.constructor;
+  return createHook({
+    before(asyncId) {
+      if (!agent.busy) return;
+      try {
+        const r = executionAsyncResource() as { _onTimeout?: unknown; _onImmediate?: unknown };
+        if (r instanceof Timeout) agent.onTimer(asyncId, r._onTimeout);
+        else if (r instanceof Immediate) agent.onTimer(asyncId, r._onImmediate);
+      } catch {
+        // Never let the agent break a callback of the app's.
+      }
+    },
+  }).enable();
 }
 
 /** `TypeError: message`, from an Error or anything else that was thrown. */

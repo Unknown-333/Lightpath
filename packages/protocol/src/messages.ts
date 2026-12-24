@@ -7,6 +7,7 @@ import {
   ScriptCoverage,
   ScriptInfo,
   SettleTimeout,
+  SharedWork,
   Trace,
   TraceId,
   TraceSummary,
@@ -37,6 +38,7 @@ export const DeltaMessage = z.object({
   startedAt: epochMs,
   endedAt: epochMs,
   overlapped: z.array(TraceId).optional(),
+  shared: SharedWork.optional(),
   request: RequestInfo.optional(),
   /** Browser only: this delta ends when that request left the page (D-116). `path` has no query. */
   beforeRequest: z.object({ method: z.string(), path: z.string() }).optional(),

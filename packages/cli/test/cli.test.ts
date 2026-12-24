@@ -205,5 +205,13 @@ describe('formatTrace', () => {
         '  3 scripts hidden (node_modules)',
       ].join('\n'),
     );
+    // D-167: other timer callbacks in the request's window get one line; the files stay.
+    const [r] = trace.requests;
+    if (!r) throw new Error('bad fixture');
+    const out = formatTrace({ ...trace, requests: [{ ...r, shared: { timers: 1 } }] }, false).split('\n');
+    expect(out[2]).toBe(
+      '  other async work ran during this request (1 timer callback); its lines may be in this trace',
+    );
+    expect(out).toHaveLength(6);
   });
 });

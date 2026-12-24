@@ -1,4 +1,4 @@
-import { lineRanges } from '@lightpath-dev/mcp';
+import { lineRanges, sharedLine } from '@lightpath-dev/mcp';
 import type { Trace } from '@lightpath-dev/protocol';
 import pc from 'picocolors';
 
@@ -16,6 +16,8 @@ export function formatTrace(trace: Trace, color = true): string {
       `  ${c.dim('→')} ${r.method} ${r.path}${status}${r.overlapped ? c.yellow(' (overlapped)') : ''}`,
     );
   }
+  const shared = sharedLine(trace);
+  if (shared) lines.push(`  ${c.yellow(shared)}`);
   // Files where only periodic code ran (timers, polling) go last and dimmed; they're rarely the answer.
   const files = [...trace.files.filter((f) => !f.background), ...trace.files.filter((f) => f.background)];
   files.forEach((f, i) => {

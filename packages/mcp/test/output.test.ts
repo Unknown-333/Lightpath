@@ -96,6 +96,24 @@ describe('summarizeTrace (design section 6.1)', () => {
     );
   });
 
+  it('says when other timer callbacks ran during a request, and keeps every line (D-167)', () => {
+    const [r] = checkout.requests;
+    if (!r) throw new Error('bad fixture');
+    const one = summarizeTrace({ ...checkout, requests: [{ ...r, shared: { timers: 2 } }] }).split('\n');
+    expect(one[2]).toBe(
+      'other async work ran during this request (2 timer callbacks); its lines may be in this trace',
+    );
+    expect(one.slice(3)).toEqual(summarizeTrace(checkout).split('\n').slice(2));
+    const two = summarizeTrace({
+      ...checkout,
+      requests: [r, { ...r, path: '/api/stock', shared: { timers: 1 } }],
+    }).split('\n');
+    expect(two).toContain(
+      'other async work ran during POST /api/stock (1 timer callback); its lines may be in this trace',
+    );
+    expect(summarizeTrace(checkout)).not.toContain('other async work');
+  });
+
   it('cuts a 2,000-file trace to 16,000 characters and names the top dropped file', () => {
     const files: Trace['files'] = [];
     const functions: FunctionHit[] = [];

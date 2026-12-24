@@ -52,6 +52,10 @@ export const RequestInfo = z.object({
 });
 export type RequestInfo = z.infer<typeof RequestInfo>;
 
+/** D-167: timer callbacks the request did not create that ran inside its window (Node only). */
+export const SharedWork = z.object({ timers: z.number().int().positive() });
+export type SharedWork = z.infer<typeof SharedWork>;
+
 export const LineHit = z.object({ line: z.number().int().positive(), count: z.number().int().positive() });
 export type LineHit = z.infer<typeof LineHit>;
 
@@ -84,6 +88,7 @@ export const TraceRequest = z.object({
   status: z.number().int().optional(),
   durationMs: z.number().nonnegative(),
   overlapped: z.boolean(),
+  shared: SharedWork.optional(),
 });
 export type TraceRequest = z.infer<typeof TraceRequest>;
 
