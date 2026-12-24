@@ -52,12 +52,12 @@ It adds about 99 KB to the packed CLI (48,422 B to 147,220 B on 2026-12-24).
 
 ## When it fails
 
-| What you see | What to do |
-|---|---|
-| `no Chromium-based browser could start` | Install Google Chrome or Microsoft Edge, or run `npx playwright install chromium`, then run `try` again. |
-| `Lightpath needs Node.js 22.12 or newer` | Update Node.js. |
-| `the demo app is missing` | Only in a clone of this repo: run `node scripts/build-try-demo.mjs` first. |
-| `lightpath dev exited before it started` | The last lines of its log are printed below the message. |
+| What you see                             | What to do                                                                                               |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `no Chromium-based browser could start`  | Install Google Chrome or Microsoft Edge, or run `npx playwright install chromium`, then run `try` again. |
+| `Lightpath needs Node.js 22.12 or newer` | Update Node.js.                                                                                          |
+| `the demo app is missing`                | Only in a clone of this repo: run `node scripts/build-try-demo.mjs` first.                               |
+| `lightpath dev exited before it started` | The last lines of its log are printed below the message.                                                 |
 
 ## Privacy
 
