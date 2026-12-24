@@ -47,6 +47,14 @@ jobs:
       - run: node scripts/e2e-invoices.mjs
       # Checking a fix in one call (D-144): the demo bug, its trace, the fix, run_action with compareTo.
       - run: node scripts/e2e-invoices-fix.mjs
+      # lightpath open (D-165): the trace as one HTML page, clean and with the demo bug, no secret in it.
+      - run: node scripts/e2e-open.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lightpath-open-pages
+          path: examples/invoices/.lightpath/html/*.html
+          if-no-files-found: ignore
       # Lightpath + Playwright MCP (D-161): clicks over the debugging port are traced.
       - run: node scripts/e2e-playwright-mcp.mjs
       # Past a sign-in page (D-163): the hint names lightpath login; after it, the same run_action traces.
