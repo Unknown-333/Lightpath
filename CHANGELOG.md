@@ -4,8 +4,7 @@ All notable changes to Lightpath are listed here. Versions follow [Semantic Vers
 
 ## [Unreleased]
 
-### Changed
-
+- README top: Glama badge, Blog link, pitch line and star line. A root `Dockerfile`, `.dockerignore` and `glama.json` let Glama build the published `@lightpath-dev/cli` 0.1.4 and check that `lightpath mcp` answers `initialize` and `tools/list` over stdio, with no Chrome and no app.
 - Agent texts: the AGENTS.md block, the server instructions and the `run_action` description make `run_action` the first call when the user says "I click X and Y happens", one call per step through X, and say not to use Lightpath for type errors, CSS or layout, or build errors (D-160).
 
 ## [0.1.4] - 2026-11-05
