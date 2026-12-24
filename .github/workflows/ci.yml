@@ -49,6 +49,14 @@ jobs:
       - run: node scripts/e2e-invoices-fix.mjs
       # run_action's follow (D-164): an export job's later progress polls join the click's trace.
       - run: node scripts/e2e-invoices-follow.mjs
+      # lightpath open (D-165): the trace as one HTML page, clean and with the demo bug, no secret in it.
+      - run: node scripts/e2e-open.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lightpath-open-pages
+          path: examples/invoices/.lightpath/html/*.html
+          if-no-files-found: ignore
       # Lightpath + Playwright MCP (D-161): clicks over the debugging port are traced.
       - run: node scripts/e2e-playwright-mcp.mjs
       - run: LIGHTPATH_BROWSER_TESTS=1 pnpm --filter @lightpath-dev/browser test
