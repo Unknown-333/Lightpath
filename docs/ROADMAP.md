@@ -1,19 +1,40 @@
 # Lightpath roadmap
 
-Each milestone ends with something you can run and a post you can publish. Don't start a milestone until the previous one's exit check passes.
+**Status (December 24, 2026):** 0.1.6 is the latest release, on [npm](https://www.npmjs.com/package/@lightpath-dev/cli) and [GitHub](https://github.com/Unknown-333/Lightpath/releases/tag/v0.1.6). Full list of changes: [CHANGELOG.md](../CHANGELOG.md).
 
-**Status (October 29, 2026):** M1 to M5 are done (see below). `node scripts/e2e-shop.mjs` clicks "Checkout" in a real Chrome and gets one trace with `src/Cart.tsx`, `src/api.ts`, `server/routes/orders.ts`, and both services, with untaken branches dark, and `pnpm test:vscode` checks that VS Code draws exactly those lines. Four real apps have been run under Lightpath ([tested-apps.md](tested-apps.md)).
+## Shipped in 0.1.5 and 0.1.6
 
-| Milestone                     | Goal                                                                                                         | Exit check                                                                                                                                                    | Post                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **M0** Skeleton (this commit) | Monorepo builds, lints, and tests; packages have their final shape with stubs                                | `pnpm check` passes; `lightpath --help` runs                                                                                                                  | "Day 1: the architecture" (link to ARCHITECTURE.md)                              |
-| **M1** Core pipeline          | `flattenRanges`, `rangesToLines`, `mapToOriginal`, `resolveFile` complete, with fixtures from real V8 deltas | `pnpm --filter @lightpath-dev/core test` with fixtures for plain JS, type-stripped TS, a tsx-compiled file, a Vite-transformed JSX file, and a non-ASCII file | "V8 resets its coverage counters when you read them, and that's the whole trick" |
-| **M2** Node end to end        | Agent + daemon: one HTTP request prints its `file:line` ranges                                               | `lightpath dev -- node examples/shop/server/index.ts`, curl `/api/orders`, see `routes/orders.ts` lines in the terminal                                       | Terminal screenshot: "test A passes"                                             |
-| **M3** Browser end to end     | Click boundary spike (ADR 0003), then frontend coverage mapped through Vite's source maps                    | Click "Checkout" in the example shop and see `Cart.tsx` and the backend files in one trace                                                                    | The first GIF                                                                    |
-| **M4** VS Code extension      | Heat decorations, gutter counts, trace list, replay                                                          | The demo video, recorded on the example shop                                                                                                                  | The launch-quality GIF                                                           |
-| **M5** MCP + polish           | MCP tools, `lightpath doctor`, config file, README, benchmarks in `bench/`                                   | An agent answers "which code handles Checkout?" from a real trace                                                                                             | "Giving coding agents runtime eyes"                                              |
-| **M6** Python                 | `lightpath-agent` with WSGI/ASGI middleware; React + FastAPI example                                         | Same trace shows `.tsx` and `.py` files                                                                                                                       | r/Python launch                                                                  |
-| **Launch**                    | Show HN, Reddit, VS Code Marketplace                                                                         |                                                                                                                                                               |                                                                                  |
+- 0.1.5: `"profile": true` keeps the browser's sign-ins between `lightpath dev` runs.
+- 0.1.5: Playwright MCP can drive Lightpath's browser through `"cdpPort"`, and its clicks are traced.
+- 0.1.5: when a click's trace closes with requests still running, the answer names them.
+- 0.1.5: listed in the Official MCP Registry as `io.github.Unknown-333/lightpath`.
+- 0.1.6: `lightpath login` lets a person sign in once with a test account ([sign-in](sign-in.md)).
+- 0.1.6: `run_action` `follow` keeps later requests to one path, such as job polls, in the click's trace ([follow](follow-requests.md)).
+- 0.1.6: `lightpath open` writes one trace as a self-contained HTML page ([html trace](html-trace.md)).
+- 0.1.6: `@lightpath-dev/playwright`, a Playwright Test fixture that adds each test's traces to its report ([Playwright Test](playwright-test.md)).
+- 0.1.6: a Node request's trace says when other timer callbacks ran during it ([shared isolate](shared-isolate.md)).
+
+## Being built now
+
+Not released yet. Each lands as its own pull request.
+
+- Sign-in targets: a `fill` target such as `password` matches only fields you can type in, and a missed "Sign in" button on a sign-in page names the form's submit button.
+- Benchmark trials that start signed in, the same way for runs with and without Lightpath.
+- `lightpath try`: one command that runs the bundled invoices example, with its planted bug, and shows its trace.
+- Tests for bundled Node backends (esbuild and webpack) in `pnpm e2e:api`.
+- A research note on overlapping requests: what AsyncLocalStorage can and cannot do for per-request lines.
+
+## Does it help an agent?
+
+Not shown so far. Our agent benchmark measured no gain from Lightpath: in [Step 4](../bench/agent-suite-v2/results/2026-11-05-step4.md) (72 runs, 10 bugs) wins minus losses was 0 (1 win, 1 loss, 8 no difference), and [Step 5](../bench/agent-suite-v2/results/2026-12-24-step5.md) (18 runs, 3 bugs) showed no gain either. In Step 5, no `run_action` call traced a step past the test app's sign-in page. That is why sign-in targets and signed-in trials come first.
+
+## Later
+
+Next.js, Python backends in the same trace as the frontend (the Python agent is a preview today), WebSocket messages, Web Workers and worker threads, SQL capture (from `diagnostics_channel` database events where drivers publish them), and a VS Code extension update for 0.1.6 traces.
+
+## Milestones M1 to M5 (October 2026)
+
+How the first version was built. Each milestone ended with something you can run.
 
 ## M1 (done, October 29, 2026)
 
@@ -82,8 +103,4 @@ The exit check, "an agent answers 'which code handles Checkout?' from a real tra
 | ~~Does Vite 8 serve inline source maps for every transformed module, including CSS-in-JS and JSX?~~       | **Answered: yes.** JSX/TSX in the golden test; styled-components 6.6 and Emotion 11.14 (no Babel plugins) map interpolation functions and their branches to the right lines (M3 check)                                             |
 | ~~How many compiled functions does a real Express or Fastify app have, and what does a take cost there?~~ | **Answered:** 4,400 (Express), 6,000 (Fastify), 8,500 (Nest); about 2 to 3 ms per read. See [bench/README.md](../bench/README.md)                                                                                                  |
 | ~~Do non-ASCII sources map correctly (UTF-16 offsets)?~~                                                  | **Answered: yes** (core fixture with emoji and CJK text)                                                                                                                                                                           |
-| How much does `sys.monitoring` with `DISABLE` slow a real Django request?                                 | M6 benchmark                                                                                                                                                                                                                       |
-
-## Later
-
-Compare two traces, SQL capture (from `diagnostics_channel` database events where drivers publish them), Next.js adapter, worker threads, JetBrains plugin, `SqliteStore`, a hosted team mode (only if users ask).
+| How much does `sys.monitoring` with `DISABLE` slow a real Django request?                                 | Later (Python backends)                                                                                                                                                                                                            |
