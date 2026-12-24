@@ -5,13 +5,15 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startDaemon } from '@lightpath-dev/daemon';
-import { describeActionResult } from '@lightpath-dev/mcp';
+import { createMcpServer, describeActionResult } from '@lightpath-dev/mcp';
 import {
   type ActionRequest,
   type IngestMessage,
   PROTOCOL_VERSION,
   postAction,
 } from '@lightpath-dev/protocol';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BrowserCollector } from '../src/collector.js';
 
@@ -115,6 +117,29 @@ const htmlLogin =
   "<!doctype html><h1>Login</h1><form onsubmit=\"document.getElementById('out').textContent = 'signed in'; return false\">" +
   '<input type="email" aria-label="Email"><input type="password" aria-label="Password">' +
   '<button type="submit">Login</button></form><p id="out"></p><button id="buy">Checkout</button>';
+// D-169: a sign-in form with no submit button (Enter in the password field signs in), labels that
+// wrap their fields, and a "Forgot your password?" link next to them, as on tududi.
+const htmlLoginEnter =
+  '<!doctype html><h1>Login</h1><form onsubmit="return false">' +
+  '<label>Email <input type="email" name="email"></label>' +
+  '<label>Password <input type="password" name="password" onkeydown="if (event.key === \'Enter\') document.getElementById(\'out\').textContent = \'signed in\'"></label>' +
+  '</form><a href="/login-enter">Forgot your password?</a><p id="out"></p><button id="buy">Checkout</button>';
+// D-169: a sign-up page: a field with only a placeholder, a hidden honeypot field labelled "Email",
+// two password fields and a "Show password" checkbox.
+const htmlSignup =
+  "<!doctype html><h1>Create an account</h1><form onsubmit=\"document.getElementById('out').textContent = 'sent'; return false\">" +
+  '<input placeholder="Your name" name="name">' +
+  '<div style="display:none"><label>Email <input type="email" name="hp"></label></div>' +
+  '<label>Email <input type="email" name="email"></label>' +
+  '<label for="pw1">Password</label><input type="password" id="pw1">' +
+  '<label for="pw2">Confirm password</label><input type="password" id="pw2">' +
+  '<label><input type="checkbox" name="show"> Show password</label>' +
+  '<button type="submit" id="buy">Sign up</button></form><a href="/login">Forgot your password?</a><p id="out"></p>';
+// D-169: the first page of an email-first sign-in: no password field yet.
+const htmlEmailFirst =
+  "<!doctype html><h1>Sign in</h1><form onsubmit=\"document.getElementById('out').textContent = 'next'; return false\">" +
+  '<label for="e">Email address</label><input id="e" type="email">' +
+  '<button id="buy">Continue</button></form><p id="out"></p>';
 
 // A page whose data comes from an API that may not be listening yet (D-156): its rows, each with a
 // "Mark as paid" button, appear only when /api/late answers. `lateFailures` answers 500 first.
@@ -146,6 +171,10 @@ beforeAll(async () => {
     if (path === '/two.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(pageTwoJs);
     if (path === '/two') return res.writeHead(200, { 'content-type': 'text/html' }).end(htmlTwo);
     if (path === '/login') return res.writeHead(200, { 'content-type': 'text/html' }).end(htmlLogin);
+    const page = { '/login-enter': htmlLoginEnter, '/signup': htmlSignup, '/email-first': htmlEmailFirst }[
+      path ?? ''
+    ];
+    if (page) return res.writeHead(200, { 'content-type': 'text/html' }).end(page);
     if (path === '/late') return res.writeHead(200, { 'content-type': 'text/html' }).end(htmlLate);
     if (path === '/api/late') {
       lateCalls++;
@@ -413,6 +442,140 @@ describe.skipIf(!enabled)('run_action on a real browser', () => {
     expect(result.out).toBe('signed in');
     expect(starts).toHaveLength(1);
   }, 30_000);
+
+  it('through the MCP server: the hint follows ambiguous too, and its call presses Enter with no submit button (D-169)', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'lightpath-signin-mcp-'));
+    const daemon = await startDaemon({ workspaceRoots: [root] });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const agent = new Client({ name: 'test', version: '0.0.0' });
+    try {
+      await Promise.all([createMcpServer({ workspaceRoot: root }).connect(a), agent.connect(b)]);
+      const call = async (args: Record<string, unknown>) => {
+        const res = (await agent.callTool({ name: 'run_action', arguments: args })) as {
+          content: { text: string }[];
+          isError?: boolean;
+        };
+        return { text: res.content[0]?.text ?? '', isError: res.isError === true };
+      };
+      const { result, starts } = await withCollector(
+        async (c, page) => {
+          daemon.setActionRunner((r) => c.runAction(r));
+          // Text "password" is the field's label and the "Forgot your password?" link.
+          const ambiguous = await call({ target: 'password' });
+          const css = await call({
+            target: 'Checkout',
+            fill: [{ target: 'input[type=email]', value: SECRET }],
+          });
+          const missed = await call({ target: 'button "Sign in"' });
+          // The MCP answer starts "run_action did not record a trace"; the call is on its own line.
+          const hinted = JSON.parse(/\n {2}run_action (\{.*\})/.exec(missed.text)?.[1] ?? '{}') as {
+            target: string;
+            press?: string;
+            fill?: { target: string; value: string }[];
+          };
+          const followed = await call({
+            ...hinted,
+            fill: (hinted.fill ?? []).map((f) => ({
+              ...f,
+              value: f.value === '<email>' ? 'me@example.test' : SECRET,
+            })),
+          });
+          return { ambiguous, css, hinted, followed, out: await page.textContent('#out') };
+        },
+        { path: '/login-enter', send: (m) => daemon.correlator.ingest('browser', m) },
+      );
+      expect(result.ambiguous.isError).toBe(true);
+      expect(result.ambiguous.text).toContain('2 elements match password; nothing was clicked.');
+      expect(result.ambiguous.text).toContain('This page is a sign-in form (it has a password field)');
+      expect(result.css.text).toContain(
+        'fill[0]: No element matches input[type=email]. Did you mean css=input[type=email]?\nThis page is a sign-in form',
+      );
+      expect(result.hinted).toEqual({
+        target: 'textbox "Password"',
+        press: 'Enter',
+        fill: [
+          { target: 'textbox "Email"', value: '<email>' },
+          { target: 'textbox "Password"', value: '<password>' },
+        ],
+      });
+      expect(result.followed.isError).toBe(false);
+      expect(result.followed.text).toMatch(/^Trace t_[a-z0-9]{12}: /);
+      expect(result.followed.text).toContain('action: press Enter on textbox "Password"');
+      expect(result.out).toBe('signed in');
+      expect(starts).toHaveLength(1);
+      for (const r of [result.ambiguous, result.css, result.followed]) expect(r.text).not.toContain(SECRET);
+    } finally {
+      daemon.setActionRunner(undefined);
+      await agent.close();
+      await daemon.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('finds a fill field by its label or placeholder, visible fields only, never the first of several (D-169)', async () => {
+    const signup = await withCollector(
+      async (c, page) => {
+        const values = { name: 'Ada', email: 'ada@example.test', pw1: 'pw-one', pw2: 'pw-two' };
+        const sent = await c.runAction(
+          action('button "Sign up"', {
+            fill: [
+              { target: 'Your name', value: values.name },
+              { target: 'email', value: values.email },
+              // "Password" and "Confirm password" both hold it; the whole-label match wins.
+              { target: 'password', value: values.pw1 },
+              { target: 'Confirm password', value: values.pw2 },
+            ],
+          }),
+        );
+        // "pass" is part of both labels and neither whole one: never the first of the two.
+        const two = await c.runAction(action('button "Sign up"', { fill: [{ target: 'pass', value: 'x' }] }));
+        const read = (s: string) => page.inputValue(s);
+        return {
+          sent,
+          two,
+          name: await read('input[name="name"]'),
+          email: await read('input[name="email"]'),
+          hp: await read('input[name="hp"]'),
+          pw1: await read('#pw1'),
+          pw2: await read('#pw2'),
+          show: await page.isChecked('input[name="show"]'),
+          out: await page.textContent('#out'),
+        };
+      },
+      { path: '/signup' },
+    );
+    expect(signup.result.sent).toMatchObject({ ok: true });
+    expect(signup.result).toMatchObject({
+      name: 'Ada',
+      email: 'ada@example.test',
+      hp: '',
+      pw1: 'pw-one',
+      pw2: 'pw-two',
+      show: false,
+      out: 'sent',
+    });
+    expect(signup.result.two).toMatchObject({
+      ok: false,
+      error: { code: 'ambiguous', count: 2, fillIndex: 0 },
+    });
+    expect(signup.starts).toHaveLength(1);
+
+    const first = await withCollector(
+      async (c, page) => ({
+        next: await c.runAction(
+          action('button "Continue"', { fill: [{ target: 'email', value: 'ada@example.test' }] }),
+        ),
+        missed: await c.runAction(action('button "Next"')),
+        out: await page.textContent('#out'),
+      }),
+      { path: '/email-first' },
+    );
+    expect(first.result.next).toMatchObject({ ok: true });
+    expect(first.result.out).toBe('next');
+    // No password field yet, so no sign-in hint (D-163, docs/sign-in.md).
+    expect(first.result.missed).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    if (!first.result.missed.ok) expect(first.result.missed.error.message).not.toContain('sign-in form');
+  }, 60_000);
 
   it('reloads once when the page loaded before its API listened, and says so when it still fails (D-156)', async () => {
     const paid = action('button "Mark as paid"', { within: 'Kestrel Labs' });

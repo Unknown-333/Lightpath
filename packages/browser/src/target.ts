@@ -138,40 +138,95 @@ function locate(page: Page, parsed: ParsedTarget, exact = false): Locator {
   }
 }
 
+/** Input types that take no typing: a sign-in form's fields and a `fill` field skip them. */
+const NOT_TYPED = [
+  'hidden',
+  'checkbox',
+  'radio',
+  'submit',
+  'button',
+  'image',
+  'file',
+  'reset',
+  'range',
+  'color',
+];
+/** What `fill` can fill (D-169). `getByLabel` also finds aria-labelled buttons, so it is kept to these. */
+const FILLABLE = [
+  `input${NOT_TYPED.map((t) => `:not([type="${t}"])`).join('')}`,
+  'textarea',
+  'select',
+  '[contenteditable]:not([contenteditable="false"])',
+].join(', ');
+
+/** A `fill` field named in plain text, by its label or placeholder, visible fields only (D-169). */
+function fieldLocator(page: Page, text: string, exact = false): Locator {
+  // The exact form ignores case: agents write `password` for a field labelled "Password".
+  const name = exact ? new RegExp(`^\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i') : text;
+  return page
+    .getByLabel(name)
+    .or(page.getByPlaceholder(name))
+    .and(page.locator(FILLABLE))
+    .filter({ visible: true });
+}
+
+/** Counts a locator's matches, then keeps those in `within`; an invalid selector throws. */
+async function matchIndexes(base: Locator, within?: string): Promise<number[]> {
+  const count = await base.count();
+  if (within !== undefined && count > 0) return keepWithin(base, within);
+  return [...Array(count).keys()];
+}
+
 /**
  * Finds exactly one element for a target, or says why not (design section 4.1). Never picks the
- * first of several: `ambiguous` lists them so the caller can add `within` or a fuller name.
+ * first of several: `ambiguous` lists them so the caller can add `within` or a fuller name. A
+ * `fill` target in plain text looks for a field by its label or placeholder first (D-169).
  */
-export async function resolveTarget(page: Page, target: string, within?: string): Promise<Resolved> {
+export async function resolveTarget(
+  page: Page,
+  target: string,
+  within?: string,
+  use: 'click' | 'fill' = 'click',
+): Promise<Resolved> {
   const parsed = parseTarget(target);
-  const base = locate(page, parsed);
-  let count: number;
+  let base = locate(page, parsed);
+  let exact: Locator | undefined = parsed.kind === 'role' ? locate(page, parsed, true) : undefined;
+  let indexes: number[];
   try {
-    count = await base.count();
+    indexes = [];
+    if (use === 'fill' && parsed.kind === 'text') {
+      const field = fieldLocator(page, parsed.text);
+      indexes = await matchIndexes(field, within);
+      if (indexes.length > 0) {
+        base = field;
+        exact = fieldLocator(page, parsed.text, true);
+      }
+    }
+    if (indexes.length === 0) indexes = await matchIndexes(base, within);
   } catch (err) {
     return {
       ok: false,
       error: { code: 'not_found', message: `${target} is not a valid target: ${firstLine(err)}` },
     };
   }
-  let indexes = [...Array(count).keys()];
-  if (within !== undefined && count > 0) indexes = await keepWithin(base, within);
-  if (indexes.length > 1 && parsed.kind === 'role') {
+  if (indexes.length > 1 && exact) {
     // One exact name match wins over several partial ones ('Checkout' over 'Checkout as guest').
-    const exact = locate(page, parsed, true);
     const exactOnes: number[] = [];
     for (const i of indexes) if ((await base.nth(i).and(exact).count()) > 0) exactOnes.push(i);
     if (exactOnes.length === 1) indexes = exactOnes;
   }
   const [only] = indexes;
   if (indexes.length === 1 && only !== undefined) return { ok: true, locator: base.nth(only) };
+  // D-139: a miss on a sign-in page says so; D-169: an ambiguous one too.
+  const form = await signInForm(page).catch(() => undefined);
+  const hint = form ? `\n${signInHint(form, page.url())}` : '';
   if (indexes.length === 0) {
-    const form = await signInForm(page).catch(() => undefined);
+    const css = parsed.kind === 'text' ? await cssHint(page, parsed.text) : '';
     return {
       ok: false,
       error: {
         code: 'not_found',
-        message: `No element matches ${describeTarget(target, within)}.${form ? `\n${signInHint(form, page.url())}` : ''}`,
+        message: `No element matches ${describeTarget(target, within)}.${css}${hint}`,
         count: 0,
         candidates: await closestCandidates(page, parsed),
       },
@@ -183,11 +238,24 @@ export async function resolveTarget(page: Page, target: string, within?: string)
     ok: false,
     error: {
       code: 'ambiguous',
-      message: `${indexes.length} elements match ${describeTarget(target, within)}; nothing was clicked. Add "within" (text of the row or section) or a fuller name.`,
+      message: `${indexes.length} elements match ${describeTarget(target, within)}; nothing was clicked. Add "within" (text of the row or section) or a fuller name.${hint}`,
       count: indexes.length,
       candidates,
     },
   };
+}
+
+/**
+ * ` Did you mean css=input[type=email]?` when a text target that matched nothing reads as a CSS
+ * selector matching exactly one element (D-169). Never used by itself: the agent sends it again.
+ */
+async function cssHint(page: Page, text: string): Promise<string> {
+  if (!/[[#.:>=]/.test(text)) return '';
+  const n = await page
+    .locator(`css=${text}`)
+    .count()
+    .catch(() => 0);
+  return n === 1 ? ` Did you mean css=${text}?` : '';
 }
 
 /**
@@ -257,19 +325,7 @@ export async function signInForm(page: Page): Promise<SignInForm | undefined> {
   const forms = page.locator('form:has(input[type="password"]:visible)');
   const inForm = (await forms.count()) > 0;
   const scope = inForm ? forms.first() : page.locator('body');
-  const skip = [
-    'hidden',
-    'checkbox',
-    'radio',
-    'submit',
-    'button',
-    'image',
-    'file',
-    'reset',
-    'range',
-    'color',
-  ];
-  const inputs = scope.locator(`input:visible${skip.map((t) => `:not([type="${t}"])`).join('')}`);
+  const inputs = scope.locator(`input:visible${NOT_TYPED.map((t) => `:not([type="${t}"])`).join('')}`);
   const fields: SignInForm['fields'] = [];
   const count = Math.min(await inputs.count(), MAX_SIGN_IN_FIELDS);
   for (let i = 0; i < count; i++) {
@@ -323,7 +379,8 @@ export function signInHint(form: SignInForm, pageUrl?: string): string {
   const call = form.submit
     ? { target: form.submit, ...(fill.length ? { fill } : {}) }
     : last
-      ? { target: last.target, action: 'press', fill }
+      ? // run_action's MCP field (D-140); `action` isn't in its schema, so the SDK would drop it.
+        { target: last.target, press: 'Enter', fill }
       : undefined;
   // D-163: the way past it without the values. Origin and path only: a query can hold a token.
   const page = pageUrl ? pagePath(pageUrl) : undefined;
