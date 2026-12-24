@@ -2,7 +2,7 @@
 
 `@lightpath-dev/playwright` gives Playwright Test a `test` whose `page` Lightpath traces. While `lightpath dev` runs your app, each test's report gets the trace of every click and Enter or Space press the test made: the browser and server files and lines that ran, and the lines inside each function that did not. When `lightpath dev` isn't running, `page` is Playwright's own and nothing changes. Decision: D-166 in [decisions.md](../decisions.md).
 
-The package is new in this repository and is not on npm yet.
+The package is new in 0.1.6.
 
 ## Set it up
 
