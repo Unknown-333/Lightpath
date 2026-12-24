@@ -1,0 +1,54 @@
+### Ran Playwright code
+```js
+await page.getByRole('row', { name: 'Mira Health finance@' }).getByRole('button').click();
+```
+### Page
+- Page URL: http://localhost:5174/
+- Page Title: Harbor Billing
+### Snapshot r2
+- [Snapshot](.playwright-mcp\page-2026-12-24T15-28-33-857Z.yml)
+### Snapshot changes since r1
+```diff
+  - generic [active] [ref=e1]:
+    - generic [ref=e3]:
+      - main [ref=e17]:
+        - region "Totals" [ref=e22]:
+          - article [ref=e23]:
+-           - paragraph [ref=e25]: $38,625.00
++           - paragraph [ref=e25]: $17,125.00
+-           - paragraph [ref=e26]: 3 open invoices
++           - paragraph [ref=e26]: 2 open invoices
+          - article [ref=e31]:
+-           - paragraph [ref=e33]: $29,791.25
++           - paragraph [ref=e33]: $51,291.25
+        - generic [ref=e35]:
+          - table [ref=e42]:
+            - rowgroup [ref=e51]:
+-             - row [ref=e80]:
+-               - cell "Mira Health finance@mirahealth.io" [ref=e81]:
+-                 - generic [ref=e82]:
+-                   - generic [aria-hidden] [ref=e83]: MH
+-                   - generic [ref=e84]:
+-                     - generic [ref=e85]: Mira Health
+-                     - generic [ref=e86]: finance@mirahealth.io
+-               - cell "INV-2043" [ref=e87]
+-               - cell "Nov 8" [ref=e88]
+-               - cell "$21,500.00" [ref=e89]
+-               - cell "Open" [ref=e90]
+-               - cell [ref=e92]:
+-                 - button "Mark as paid" [ref=e93] [cursor=pointer]
++             - row [ref=e152]:
++               - cell "Mira Health finance@mirahealth.io" [ref=e81]:
++                 - generic [ref=e82]:
++                   - generic [aria-hidden] [ref=e83]: MH
++                   - generic [ref=e84]:
++                     - generic [ref=e85]: Mira Health
++                     - generic [ref=e86]: finance@mirahealth.io
++               - cell "INV-2043" [ref=e87]
++               - cell "Nov 8" [ref=e88]
++               - cell "$21,500.00" [ref=e89]
++               - cell "Paid" [ref=e153]
++               - cell "Paid Dec 24" [ref=e154]
+-       - status [ref=e149]: INV-2042 marked as paid
++       - status [ref=e149]: INV-2043 marked as paid
+```

@@ -37,3 +37,8 @@ brand/promo/.peek/
 # promo film v3: made by brand/promo/prepare.mjs and sound.mjs on each build
 brand/promo/public/
 brand/promo/src/story.json
+# promo film v5: made by brand/promo/v5/build.mjs on each build
+brand/promo/v5/public/
+brand/promo/v5/src/story.json
+brand/promo/v5/.cache/
+brand/promo/v5/out/
