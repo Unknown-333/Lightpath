@@ -85,6 +85,14 @@ A read-only plan review (item it_53f7f809, on main 341cdb6) read the code agains
 - Pages Router `pages/api/*` and App Router `app/api/*/route.ts` are different code paths; both get cases.
 - `[unmapped source]` also covers a source that resolves to a missing file.
 
+## Measured so far (Turbopack, one scratch run, Windows, Node 24.13, next 16.5.3)
+
+- Two processes load the agent: the parent CLI (`next/dist/bin/next dev`) and the forked child (`next/dist/server/lib/start-server.js`). Server actions (`POST /`), the App Router route handler (`GET /api/total`) and the Pages API route (`GET /api/legacy`) all ran in the child, with the trace header intact. The parent sent only a hello. Add the parent to `DEFAULT_SKIP`.
+- The `--require` from `packages/cli/src/env.ts` reached the child. Not yet tested: a path with a space, a user `--inspect`, webpack mode.
+- Turbopack server code runs as `file://` chunks under `.next/dev/server/chunks/` with inline `data:` index maps (`sections`, 1 to 137 sections). The largest inline map was about 2.1 MB as a data URL (a Next `node_modules` chunk). User code sits in small `[root-of-the-server]__*.js` and `_*._.js` chunks.
+- Coverage `take`: 14 to 67 ms per request in the child.
+- Not yet read: the `sources` inside the sections (expected `turbopack:///[project]/...`).
+
 ## Cross-checks
 
 - Server lines: compare the trace's covered lines for each fixture with `NODE_V8_COVERAGE` output of the same process, mapped through the same source maps (the method `pnpm accuracy` already uses).
