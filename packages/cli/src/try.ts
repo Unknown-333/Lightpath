@@ -1,4 +1,13 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +54,9 @@ export async function tryDemo(options: TryOptions): Promise<number> {
   const demo = options.demoDir ?? fileURLToPath(new URL('../demo/invoices', import.meta.url));
   if (!existsSync(join(demo, 'try-server.js'))) {
     say(
-      pc.red(`the demo app is missing from ${demo}. In a clone of the repo, build it:\n  node scripts/build-try-demo.mjs`),
+      pc.red(
+        `the demo app is missing from ${demo}. In a clone of the repo, build it:\n  node scripts/build-try-demo.mjs`,
+      ),
     );
     return 1;
   }
@@ -93,7 +104,9 @@ export async function tryDemo(options: TryOptions): Promise<number> {
       join(app, 'lightpath.config.json'),
       `${JSON.stringify({ command: [process.execPath, 'try-server.js'] }, null, 2)}\n`,
     );
-    say(`starting the demo app (invoices, prebuilt) in ${pc.dim(app)} with Lightpath, in a browser with no window`);
+    say(
+      `starting the demo app (invoices, prebuilt) in ${pc.dim(app)} with Lightpath, in a browser with no window`,
+    );
     // A free port, even when the shell has PORT set for another app; the child inherits this.
     process.env.PORT = '0';
     starter.start();

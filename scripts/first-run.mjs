@@ -174,10 +174,16 @@ if (flag('try')) {
   const page = /^The same trace as a page, with the code: (.+\.html)$/m.exec(text)?.[1]?.trim();
   const checks = [
     [exited, 'lightpath try exits 0'],
-    [/^ {4}getSummary 14-28 ×1 not run: 16-27$/m.test(text), 'the trace has "getSummary 14-28 ×1 not run: 16-27"'],
+    [
+      /^ {4}getSummary 14-28 ×1 not run: 16-27$/m.test(text),
+      'the trace has "getSummary 14-28 ×1 not run: 16-27"',
+    ],
     [/^ {2}src\/InvoiceTable\.tsx$/m.test(text), 'browser lines are mapped to src/InvoiceTable.tsx'],
     [text.includes('This bug is planted for the demo.'), 'it says the bug is planted'],
-    [text.includes('npx @lightpath-dev/cli init --agent <yours>'), 'it prints the next step for your own app'],
+    [
+      text.includes('npx @lightpath-dev/cli init --agent <yours>'),
+      'it prints the next step for your own app',
+    ],
     [
       Boolean(page && existsSync(page) && readFileSync(page, 'utf8').includes('server/services/ledger.ts')),
       `the lightpath open page is kept (${page})`,

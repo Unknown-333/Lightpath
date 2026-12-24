@@ -12,7 +12,7 @@
 // Usage: node scripts/build-try-demo.mjs
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -103,7 +103,8 @@ cpSync(join(cli, 'demo-src', 'try-server.ts'), join(stage, 'try-server.ts'));
 const ledger = join(stage, 'server', 'services', 'ledger.ts');
 // LF only, so the line numbers match the README on every OS.
 const lf = readFileSync(ledger, 'utf8').replace(/\r\n/g, '\n');
-if (!lf.includes(FIX_LINE)) throw new Error(`build-try-demo: ${ledger} has no "${FIX_LINE.trim()}" to remove`);
+if (!lf.includes(FIX_LINE))
+  throw new Error(`build-try-demo: ${ledger} has no "${FIX_LINE.trim()}" to remove`);
 writeFileSync(ledger, lf.replace(FIX_LINE, ''));
 writeFileSync(join(stage, 'package.json'), '{ "type": "module" }\n');
 const tsc = spawnSync(

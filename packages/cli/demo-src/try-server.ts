@@ -46,7 +46,8 @@ const server = createServer(async (req, res) => {
     // Files from dist/ only; any other path is a 404.
     const file = normalize(join(dist, path === '/' ? 'index.html' : path));
     const type = TYPES[extname(file)];
-    if (req.method !== 'GET' || !type || !file.startsWith(dist + sep)) throw Object.assign(new Error(), { code: 'ENOENT' });
+    if (req.method !== 'GET' || !type || !file.startsWith(dist + sep))
+      throw Object.assign(new Error(), { code: 'ENOENT' });
     const body = await readFile(file);
     res.setHeader('content-type', type);
     res.end(body);
