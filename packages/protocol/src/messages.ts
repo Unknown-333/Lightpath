@@ -8,6 +8,7 @@ import {
   ScriptInfo,
   SettleTimeout,
   Trace,
+  TraceFollow,
   TraceId,
   TraceSummary,
 } from './model.js';
@@ -97,6 +98,14 @@ export const ProblemMessage = z.object({
 });
 export type ProblemMessage = z.infer<typeof ProblemMessage>;
 
+/** run_action's follow window (D-164): sent when it opens (no `endedAt`) and when it closes. */
+export const FollowMessage = z.object({
+  type: z.literal('follow'),
+  traceId: TraceId,
+  follow: TraceFollow,
+});
+export type FollowMessage = z.infer<typeof FollowMessage>;
+
 export const LinesIngest = z.object({
   type: z.literal('lines'),
   traceId: TraceId.optional(),
@@ -118,6 +127,7 @@ export const IngestMessage = z.discriminatedUnion('type', [
   TraceEndMessage,
   LinesIngest,
   ProblemMessage,
+  FollowMessage,
 ]);
 export type IngestMessage = z.infer<typeof IngestMessage>;
 export type HelloMessage = z.infer<typeof HelloMessage>;
@@ -196,6 +206,11 @@ export const ActionRequest = z
     key: z.enum(['Enter', 'Space']).optional(),
     timeoutMs: z.number().int().min(500).max(30_000).optional(),
     fill: z.array(ActionFill).max(20).optional(),
+    /**
+     * D-164: after the click settles, fetch and XHR requests whose path (never the query) contains
+     * this text join the trace, until `timeoutMs` after the press. Plain text, never a pattern.
+     */
+    follow: z.string().min(1).max(200).optional(),
   })
   .refine((r) => r.key === undefined || r.action === 'press', {
     message: '`key` is only allowed with action "press"',

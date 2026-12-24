@@ -1,4 +1,4 @@
-import { lineRanges } from '@lightpath-dev/mcp';
+import { followLine, lineRanges, timeoutLine } from '@lightpath-dev/mcp';
 import type { Trace } from '@lightpath-dev/protocol';
 import pc from 'picocolors';
 
@@ -13,9 +13,11 @@ export function formatTrace(trace: Trace, color = true): string {
     const status =
       r.status === undefined ? '' : r.status >= 400 ? c.red(` ${r.status}`) : c.dim(` ${r.status}`);
     lines.push(
-      `  ${c.dim('→')} ${r.method} ${r.path}${status}${r.overlapped ? c.yellow(' (overlapped)') : ''}`,
+      `  ${c.dim('→')} ${r.method} ${r.path}${status}${r.overlapped ? c.yellow(' (overlapped)') : ''}${r.follow ? c.dim(' (follow-up)') : ''}`,
     );
   }
+  // The same lines, and the same redaction, as every MCP trace answer (D-159, D-164).
+  for (const line of [timeoutLine(trace), followLine(trace)]) if (line) lines.push(`  ${c.yellow(line)}`);
   // Files where only periodic code ran (timers, polling) go last and dimmed; they're rarely the answer.
   const files = [...trace.files.filter((f) => !f.background), ...trace.files.filter((f) => f.background)];
   files.forEach((f, i) => {

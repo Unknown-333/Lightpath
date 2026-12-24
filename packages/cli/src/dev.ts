@@ -36,6 +36,8 @@ export interface DevOptions {
   profileDir?: string | undefined;
   /** Chrome's local debugging port ("cdpPort", D-161); unset: none. */
   cdpPort?: number | undefined;
+  /** run_action's default `follow` (D-164); unset: none. */
+  follow?: string | undefined;
   debug?: boolean | undefined;
   cwd?: string | undefined;
 }
@@ -69,7 +71,9 @@ export async function dev(options: DevOptions): Promise<number> {
   });
   say(`daemon on ${pc.dim(daemon.url)}`);
   const unsubscribe = daemon.store.subscribe((trace) => {
-    if (trace.endedAt !== undefined) process.stdout.write(`\n${formatTrace(trace)}\n`);
+    // A trace with an open follow window (D-164) prints once, when the window closes.
+    if (trace.endedAt !== undefined && !(trace.follow && trace.follow.endedAt === undefined))
+      process.stdout.write(`\n${formatTrace(trace)}\n`);
   });
 
   const env = agentEnv(process.env, {
@@ -100,6 +104,7 @@ export async function dev(options: DevOptions): Promise<number> {
       ...(options.headless !== undefined ? { headless: options.headless } : {}),
       ...(options.profileDir ? { profileDir: options.profileDir } : {}),
       ...(options.cdpPort !== undefined ? { cdpPort: options.cdpPort } : {}),
+      ...(options.follow ? { follow: options.follow } : {}),
       send: (m) => ingestLocal(daemon, m),
       notice: (m) => say(pc.yellow(m)),
       ...(options.debug ? { log: say } : {}),

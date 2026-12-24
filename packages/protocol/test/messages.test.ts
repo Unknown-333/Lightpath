@@ -109,6 +109,7 @@ describe('ActionRequest (D-115)', () => {
       key: 'Space',
       timeoutMs: 500,
       fill: [{ target: 'textbox "Coupon"', within: 'Cart', value: 'WELCOME10' }],
+      follow: '/api/jobs',
     };
     expect(ActionRequest.parse(full)).toEqual(full);
   });
@@ -123,8 +124,30 @@ describe('ActionRequest (D-115)', () => {
     ['timeoutMs over 30000', { ...base, timeoutMs: 30_001 }],
     ['21 fill entries', { ...base, fill: Array.from({ length: 21 }, () => ({ target: 'x', value: 'y' })) }],
     ['a fill value over 10,000 chars', { ...base, fill: [{ target: 'x', value: 'y'.repeat(10_001) }] }],
+    ['an empty follow (D-164)', { ...base, follow: '' }],
+    ['follow over 200 chars', { ...base, follow: 'x'.repeat(201) }],
   ])('rejects %s', (_, request) => {
     expect(ActionRequest.safeParse(request).success).toBe(false);
+  });
+});
+
+describe('follow message (D-164)', () => {
+  it('parses an open and a closed window', () => {
+    const follow = { match: '/api/jobs', startedAt: 1, forMs: 4000, matched: 0, inFlight: [], total: 0 };
+    const open = { type: 'follow', traceId: 't_abc123def456', follow };
+    expect(IngestMessage.parse(open)).toEqual(open);
+    const closed = {
+      ...open,
+      follow: {
+        ...follow,
+        endedAt: 4001,
+        endedEarly: true,
+        matched: 2,
+        inFlight: [{ method: 'GET', path: '/api/jobs/1' }],
+        total: 1,
+      },
+    };
+    expect(IngestMessage.parse(closed)).toEqual(closed);
   });
 });
 
