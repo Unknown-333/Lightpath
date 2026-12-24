@@ -15,17 +15,23 @@
   <a href="#mcp-tools"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-4f46e5"></a>
   <a href="#quick-start"><img alt="Node 22.12+" src="https://img.shields.io/badge/node-22.12%2B-339933"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="https://glama.ai/mcp/servers/Unknown-333/Lightpath"><img alt="Unknown-333/Lightpath MCP server" src="https://glama.ai/mcp/servers/Unknown-333/Lightpath/badges/score.svg"></a>
 </p>
 
 <p align="center">
   <a href="https://unknown-333.github.io/Lightpath/"><b>Website</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/LAUNCH_CASE_STUDY.md">Case study</a> ·
+  <a href="https://dev.to/unknown333/my-debugging-tool-was-reporting-lines-that-never-ran-heres-how-v8-coverage-fooled-me-12jb">Blog</a> ·
   <a href="https://github.com/Unknown-333/Lightpath/releases/tag/v0.1.2">Release notes</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+<p align="center">If it helps you, a ⭐ helps others find it.</p>
+
 ---
+
+**Playwright shows your agent the page. Lightpath shows it the code that ran.**
 
 **Your coding agent reads your code, but it doesn't see which lines a click actually ran.**
 
