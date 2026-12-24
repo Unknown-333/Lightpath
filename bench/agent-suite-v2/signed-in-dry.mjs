@@ -176,7 +176,9 @@ for (const condition of ['with', 'without']) {
       const traces = await agent.callTool({ name: 'list_traces', arguments: {} });
       const listed = traces.content?.[0]?.text ?? '';
       say(`with: list_traces ->\n${listed}`);
-      check(!/\bt_[a-z0-9]{12}\b/.test(listed), 'with: the probe recorded no trace');
+      // The page's own load traces its data requests; the probe itself records nothing.
+      check(!/probe/.test(listed), 'with: the probe recorded no trace');
+      check(/GET \/api\/inbox/.test(listed), "with: the page lightpath dev opened loaded the signed-in user's inbox");
     } finally {
       await agent?.close().catch(() => {});
       dev.stop();
