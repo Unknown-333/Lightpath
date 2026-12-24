@@ -1,0 +1,14 @@
+{
+  "name": "invoices-e2e",
+  "private": true,
+  "type": "module",
+  "description": "A Playwright Test for examples/invoices whose report shows the code each test ran (@lightpath-dev/playwright)",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@lightpath-dev/playwright": "workspace:*",
+    "@playwright/test": "1.64.1"
+  }
+}

@@ -7,6 +7,7 @@
     { "path": "packages/node-agent" },
     { "path": "packages/browser" },
     { "path": "packages/mcp" },
-    { "path": "packages/cli" }
+    { "path": "packages/cli" },
+    { "path": "packages/playwright" }
   ]
 }
