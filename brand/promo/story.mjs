@@ -186,13 +186,19 @@ const WRAP = {
 
 const centred = (W, y, arr, opts) => lines(W / 2, y, arr, { ...opts, anchor: 'middle' });
 const cut = (l, n) => (l.length > n ? `${l.slice(0, n - 1)}…` : l);
-/** A terminal-style soft wrap at a space, the rest indented 4 more. */
-function wrap(l, n) {
+/** A terminal-style soft wrap at a space, the rest indented 4 more than the line. */
+function wrap(l, n, pad = /^ */.exec(l)[0].length + 4) {
   if (l.length <= n) return [l];
-  const pad = /^ */.exec(l)[0].length + 4;
   const at = l.lastIndexOf(' ', n);
   if (at <= pad) return [cut(l, n)];
-  return [l.slice(0, at), ...wrap(`${' '.repeat(pad)}${l.slice(at + 1)}`, n)];
+  return [l.slice(0, at), ...wrap(`${' '.repeat(pad)}${l.slice(at + 1)}`, n, pad)];
+}
+
+/** Content that starts at the top of B and ends at `bottom`, moved down to sit in B's middle. */
+function middle(L, bottom, body) {
+  const [, by, , bh] = L.B;
+  const dy = Math.max(0, (by + bh - bottom) / 2);
+  return `<g transform="translate(0 ${dy.toFixed(1)})">${body}</g>`;
 }
 
 /** Caption with its moment number, top-left of B. Returns [svg, bottom y]. */
@@ -288,7 +294,10 @@ function bug({ t, W, H, shape, story }) {
   const after = story.shots['1-bug'];
   const btn = start.at.kestrelButton;
   const row = start.at.kestrelRow;
-  const crop = [0, 0, start.w, Math.min(start.h, row.y + row.height + 40)];
+  // The page down to the Kestrel Labs row; on the narrow cuts without the app's side bar, so the
+  // page reads bigger.
+  const cx0 = shape === 'wide' ? 0 : Math.max(0, row.x - 16);
+  const crop = [cx0, 0, start.w - cx0, Math.min(start.h, row.y + row.height + 8)];
   const kick = WRAP.kicker[shape];
   const kTop = by + L.kick;
   const kBottom = kTop + (kick.length - 1) * L.kick * 1.2;
@@ -312,13 +321,14 @@ function bug({ t, W, H, shape, story }) {
     enter(
       t,
       1.4,
-      `<rect x="${ox - 14}" y="${oy - 10}" width="${ob.width * sc + 28}" height="${ob.height * sc + 20}" rx="12" fill="none" stroke="${INDIGO}" stroke-width="6"/>`,
+      `<rect x="${ox - 10}" y="${oy - 6}" width="${ob.width * sc + 20}" height="${ob.height * sc + 12}" rx="10" fill="none" stroke="${INDIGO}" stroke-width="5"/>`,
       { rise: 0 },
     ),
   );
   const cTop = fy + (fw / crop[2]) * crop[3] + Math.max(44, fw * 0.04) + L.cap * 1.5;
   o.push(enter(t, 1.5, centred(W, cTop, capArr, { size: L.cap, lh: L.cap * 1.18 })));
-  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${o.join('')}`;
+  const bottom = cTop + (capArr.length - 1) * L.cap * 1.18 + L.cap * 0.3;
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${middle(L, bottom, o.join(''))}`;
 }
 
 function name({ t, W, H, shape, story }) {
@@ -345,12 +355,15 @@ function moment1({ t, W, H, shape, story }) {
   const top = capBottom + L.cap * 0.7;
   const avail = by + bh - top;
   let body;
+  let bottom;
   if (!phaseB) {
     const call = callLines('run_action', { ...CLICK, within: `"${story.within.one}"` });
     const n = shape === 'wide' ? 60 : 40;
     const answer = [s.header, '…', ...wrap(s.request, n), s.file, ...wrap(s.getSummary, n), s.markPaid];
     const lit = [answer.findIndex((l) => l.includes('getSummary'))];
-    body = agentPanel(t, bx, top, bw, call, answer, { size: L.mono, lit, from: 0.1, maxH: avail }).svg;
+    const p = agentPanel(t, bx, top, bw, call, answer, { size: L.mono, lit, from: 0.1, maxH: avail });
+    body = p.svg;
+    bottom = top + p.h;
   } else {
     // The code of getSummary: lines 14, 15 and 28 ran, 16-27 did not.
     const tall = shape === 'tall';
@@ -361,7 +374,7 @@ function moment1({ t, W, H, shape, story }) {
     const size = Math.min(
       L.mono,
       fitMono(textRows, bw - pad * 2, L.mono),
-      avail / ((rows.length + 2.2) * 1.45),
+      avail / ((rows.length + (shape === 'wide' ? 2.2 : 4.6)) * 1.45),
     );
     const lh = size * 1.45;
     const head = lh * 1.3;
@@ -373,7 +386,11 @@ function moment1({ t, W, H, shape, story }) {
     const last = dim.at(-1);
     const tag = 'not run: 16-27';
     const tw = tag.length * MONO_W * size * 1.1 + size * 1.2;
-    const tagY = y0 + ((first + last + 1) / 2) * lh;
+    // Wide: the tag sits on the right of the lines that did not run; narrow: under the panel,
+    // where it covers no code.
+    const below = shape !== 'wide';
+    const tagY = below ? top + h + size * 1.6 : y0 + ((first + last + 1) / 2) * lh;
+    bottom = below ? tagY + size * 0.95 : top + h;
     body = enter(
       t,
       2.8,
@@ -389,7 +406,7 @@ ${monoLines(bx + pad, y0 + pad * 0.2, bw - pad * 2, textRows, { size, lh, lit, d
       { rise: 10 },
     );
   }
-  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${enter(t, phaseB ? 2.8 : -1, cap, { rise: 0 })}${pushIn(t, 5.6, W, H, body, 0.015)}`;
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${middle(L, bottom, enter(t, phaseB ? 2.8 : -1, cap, { rise: 0 }) + pushIn(t, 5.6, W, H, body, 0.015))}`;
 }
 
 function moment2({ t, W, H, shape, story }) {
@@ -410,29 +427,32 @@ function moment2({ t, W, H, shape, story }) {
     size: L.mono,
     lit,
     from: 0,
-    maxH: wide ? avail : avail * 0.62,
+    maxH: wide ? avail : avail * (shape === 'square' ? 0.54 : 0.62),
   });
   // Outstanding in the real page: with the bug, then after the fix.
+  // The Outstanding card of the real page (the figure's box plus the card around it): with the
+  // bug, then after the fix.
   const crops = ['1-bug', '2-fixed'].map((k) => {
     const sh = story.shots[k];
     const o = sh.at.outstanding;
-    const w = Math.max(o.width + 64, 420);
-    return { sh, crop: [Math.max(0, o.x - 32), Math.max(0, o.y - 70), w, o.height + 110] };
+    return { sh, crop: [Math.max(0, o.x - 22), Math.max(0, o.y - 43), o.width + 44, o.height + 85] };
   });
   const labels = ['with the bug', 'after the fix'];
   let right = '';
+  let bottom = top + p.h;
   const cw = wide ? bw - pw - 70 : (bw - 50) / 2;
   crops.forEach(({ sh, crop }, i) => {
     const x = wide ? bx + pw + 70 : bx + i * (cw + 50);
     const ch = (cw / crop[2]) * crop[3] + Math.max(44, cw * 0.04);
     const y = wide ? top + i * (ch + L.kick * 2.4) + L.kick * 1.2 : top + p.h + L.kick * 2.2;
+    bottom = Math.max(bottom, y + ch);
     right += enter(
       t,
       1.9 + i * 0.5,
       `${text(x, y - L.kick * 0.45, labels[i], { size: L.kick * 0.9, weight: 400 })}${browser(x, y, cw, sh, { crop })}`,
     );
   });
-  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${cap}${pushIn(t, 4.6, W, H, p.svg + right, 0.015)}`;
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${middle(L, bottom, cap + pushIn(t, 4.6, W, H, p.svg + right, 0.015))}`;
 }
 
 function moment3({ t, W, H, shape, story }) {
@@ -442,12 +462,12 @@ function moment3({ t, W, H, shape, story }) {
   const [cap, capBottom] = caption(L, 3, WRAP.cap3[shape]);
   const top = capBottom + L.cap * 0.7;
   const wide = shape === 'wide';
-  const n = wide ? 30 : 36;
+  const n = wide ? 32 : 36;
   // Playwright MCP's call, in a light card.
   const pwCall = ['› browser_click', ...wrap(`  element: "${story.element}"`, n)];
-  const size = Math.min(L.mono * 0.9, fitMono(pwCall, (wide ? bw * 0.36 : bw) - L.mono * 2, L.mono));
+  const cardW = wide ? bw * 0.38 : bw;
+  const size = Math.min(L.mono * 0.9, fitMono(pwCall, cardW - L.mono * 2, L.mono));
   const lh = size * 1.45;
-  const cardW = wide ? bw * 0.36 : bw;
   const cardH = (pwCall.length + 1.4) * lh + L.mono * 0.8;
   const card = enter(
     t,
@@ -457,12 +477,13 @@ function moment3({ t, W, H, shape, story }) {
   const px = wide ? bx + cardW + 50 : bx;
   const py = wide ? top : top + cardH + 40;
   const pw = wide ? bw - cardW - 50 : bw;
-  const m = wide ? 46 : 40;
+  const m = wide ? 52 : 40;
   const call = callLines('find_code_for_action', { action: '"Mark as paid"' });
   const answer = [s.header, '…', ...wrap(s.request, m), s.file, s.getSummary, s.markPaid];
   const lit = [answer.indexOf(s.getSummary)];
   const p = agentPanel(t, px, py, pw, call, answer, { size: L.mono, lit, from: 0.8, maxH: by + bh - py });
-  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${cap}${pushIn(t, 4.2, W, H, card + p.svg, 0.015)}`;
+  const bottom = Math.max(top + cardH, py + p.h);
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${middle(L, bottom, cap + pushIn(t, 4.2, W, H, card + p.svg, 0.015))}`;
 }
 
 function end({ t, W, H, shape, story }) {
