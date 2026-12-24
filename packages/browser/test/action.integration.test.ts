@@ -77,6 +77,21 @@ export function broken() {
   }, 0);
 }
 document.getElementById('broken').addEventListener('click', broken);
+// D-164: a job and its polls after the click: job a by fetch, job b by XHR, an unrelated poll, and
+// one poll of job c that answers after 5 s. The first poll is 400 ms out, after the 200 ms settle.
+export function startJobs() {
+  const xhr = (url) => { const x = new XMLHttpRequest(); x.open('GET', url); x.send(); };
+  fetch('/api/jobs', { method: 'POST' });
+  for (let i = 1; i <= 3; i++) {
+    setTimeout(() => {
+      fetch('/api/jobs/a/progress?n=' + i);
+      xhr('/api/jobs/b/progress?n=' + i);
+      fetch('/api/other');
+      if (i === 1) fetch('/api/jobs/c/progress');
+    }, 400 * i);
+  }
+}
+document.getElementById('jobs').addEventListener('click', startJobs);
 `;
 const pageTwoJs = `export function arrived() {
   document.getElementById('here').textContent = 'arrived';
@@ -90,7 +105,7 @@ const html =
   '<li data-name="mug"><span>Coffee mug</span> <button class="add">Add to cart</button></li></ul>' +
   '<button disabled>Sold out</button><div id="plain">Just some text</div>' +
   '<input id="code" placeholder="Coupon"><button id="apply">Apply</button>' +
-  '<button id="slow">Slow</button><button id="jumpy">Jumpy</button><button id="three">Three</button><button id="broken">Broken</button>' +
+  '<button id="slow">Slow</button><button id="jumpy">Jumpy</button><button id="three">Three</button><button id="broken">Broken</button><button id="jobs">Start jobs</button>' +
   '<a id="next" href="/two">Next page</a><p id="out"></p><p id="cart"></p>' +
   // CLOSED_ORIGIN is a port that was just closed, filled in when the page is served.
   '<script>window.CLOSED = "CLOSED_ORIGIN";</script><script type="module" src="/app.js"></script>';
@@ -110,6 +125,8 @@ const htmlLate =
   "    tr.innerHTML = '<td>' + name + '</td><td><button>Mark as paid</button></td>';" +
   "    document.getElementById('rows').append(tr); }" +
   '});</script>';
+/** Job requests as the server saw them, with their trace header (D-164). */
+const seen: { path: string; trace: string | undefined }[] = [];
 let lateFailures = 0;
 let lateCalls = 0;
 
@@ -137,6 +154,14 @@ beforeAll(async () => {
         return res.writeHead(500).end();
       }
       return res.writeHead(200, { 'content-type': 'application/json' }).end('["Kestrel Labs"]');
+    }
+    if (path.startsWith('/api/jobs') || path === '/api/other') {
+      seen.push({ path, trace: req.headers['x-lightpath-trace'] as string | undefined });
+      if (path === '/api/jobs/c/progress') {
+        setTimeout(() => res.writeHead(200).end('{}'), 5000);
+        return;
+      }
+      return res.writeHead(200).end('{}');
     }
     if (path === '/api/orders') return res.writeHead(201).end('created');
     if (path === '/api/missing') return res.writeHead(404).end('nope');
@@ -524,6 +549,72 @@ describe.skipIf(!enabled)('run_action on a real browser', () => {
     });
     expect(ends[1]?.settleTimeout).toBeUndefined();
   }, 30_000);
+
+  it('follows later fetch polls of one job, not other requests, and names one still running (D-164)', async () => {
+    seen.length = 0;
+    const { result, messages } = await withCollector(async (c) =>
+      c.runAction(action('button "Start jobs"', { follow: '/api/jobs/a', timeoutMs: 2500 })),
+    );
+    expect(result).toMatchObject({ ok: true, settled: 'quiet' });
+    const traceId = result.ok ? result.traceId : '';
+    const tagged = (p: string) => seen.filter((s) => s.path === p).map((s) => s.trace);
+    // The POST is the click's own request; every poll came after the settle.
+    expect(tagged('/api/jobs')).toEqual([traceId]);
+    expect(tagged('/api/jobs/a/progress')).toEqual([traceId, traceId, traceId]);
+    expect(tagged('/api/jobs/b/progress')).toEqual([undefined, undefined, undefined]);
+    expect(tagged('/api/other')).toEqual([undefined, undefined, undefined]);
+    expect(tagged('/api/jobs/c/progress')).toEqual([undefined]);
+    const follows = messages.flatMap((m) => (m.type === 'follow' ? [m] : []));
+    expect(follows).toHaveLength(2);
+    expect(follows[0]?.follow).toMatchObject({ match: '/api/jobs/a', matched: 0 });
+    expect(follows[0]?.follow.endedAt).toBeUndefined();
+    expect(follows[1]?.follow).toMatchObject({ matched: 3, inFlight: [], total: 0 });
+    expect(follows[1]?.follow.endedEarly).toBeUndefined();
+    // The window was opened before traceEnd and closed about timeoutMs after the press.
+    const end = messages.findIndex((m) => m.type === 'traceEnd');
+    expect(messages.indexOf(follows[0] as IngestMessage)).toBeLessThan(end);
+    // The run_action outcome waits for the backend lines of the follow-ups too.
+    if (result.ok) expect(result.tagged.filter((t) => t.path === '/api/jobs/a/progress')).toHaveLength(3);
+
+    // XHR polls follow like fetch ones; a poll still running at the close is named and left out of
+    // the backend wait; a match with no hits says so.
+    seen.length = 0;
+    const two = await withCollector(async (c) => ({
+      all: await c.runAction(action('button "Start jobs"', { follow: '/api/jobs/', timeoutMs: 2000 })),
+      none: await c.runAction(action('button "Checkout"', { follow: '/api/nothing', timeoutMs: 1000 })),
+    }));
+    const allId = two.result.all.ok ? two.result.all.traceId : '';
+    expect(seen.filter((s) => s.path === '/api/jobs/b/progress').map((s) => s.trace)).toEqual([
+      allId,
+      allId,
+      allId,
+    ]);
+    const closed = two.messages.flatMap((m) => (m.type === 'follow' && m.follow.endedAt ? [m.follow] : []));
+    expect(closed[0]).toMatchObject({
+      matched: 7,
+      inFlight: [{ method: 'GET', path: '/api/jobs/c/progress' }],
+      total: 1,
+    });
+    if (two.result.all.ok)
+      expect(two.result.all.tagged.some((t) => t.path === '/api/jobs/c/progress')).toBe(false);
+    expect(closed[1]).toMatchObject({ match: '/api/nothing', matched: 0 });
+  }, 60_000);
+
+  it('ends an open follow window when the next run_action arrives (D-164)', async () => {
+    const { result, messages } = await withCollector(async (c) => {
+      const started = Date.now();
+      const first = c.runAction(action('button "Start jobs"', { follow: '/api/jobs/a', timeoutMs: 20_000 }));
+      await new Promise((r) => setTimeout(r, 1500));
+      const second = await c.runAction(action('button "Checkout"'));
+      return { first: await first, second, ms: Date.now() - started };
+    });
+    expect(result.first).toMatchObject({ ok: true });
+    expect(result.second).toMatchObject({ ok: true });
+    expect(result.ms).toBeLessThan(10_000);
+    const closed = messages.flatMap((m) => (m.type === 'follow' && m.follow.endedAt ? [m.follow] : []));
+    expect(closed).toHaveLength(1);
+    expect(closed[0]?.endedEarly).toBe(true);
+  }, 60_000);
 
   it('keeps a cookie in the saved profile across a daemon restart, and not without it (D-158)', async () => {
     const profileDir = join(mkdtempSync(join(tmpdir(), 'lightpath-saved-')), 'profile');

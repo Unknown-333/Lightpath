@@ -36,6 +36,14 @@ export const LightpathConfig = z.strictObject({
     .describe('Globs for workspace files to leave out of traces, like "src/generated/**"'),
   settleMs: z.number().int().min(50).max(10_000).optional().describe('Quiet time that ends a click (ms)'),
   maxSettleMs: z.number().int().min(500).max(60_000).optional().describe('Longest a click can last (ms)'),
+  follow: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe(
+      'run_action default: after a click settles, also trace fetch and XHR requests whose path contains this text, until timeoutMs after the press (D-164)',
+    ),
   browser: z.boolean().optional().describe('false: trace backend requests only'),
   headless: z.boolean().optional().describe('Run the browser without a window'),
   cdpPort: z
