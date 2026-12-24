@@ -86,6 +86,7 @@ const out = (l) => {
 
 let first;
 let second;
+let third;
 try {
   // 1. Signed out: the page is the sign-in form, and the answer names the command.
   first = await connect('e2e-signin-1');
@@ -163,12 +164,62 @@ try {
     'signed in: run_action traces the click',
   );
   check(/^ {2}src\/App\.tsx( |$)/m.test(traced.out), 'signed in: the trace lists src/App.tsx');
+
+  // 5. D-169: no saved profile, so signed out again. The agent signs in itself, with the targets
+  // Step 5's agents wrote. The page has a "Forgot your password?" link next to the password field.
+  await second.close();
+  second = undefined;
+  check(await portFree(), 'closing the second MCP client stopped lightpath dev');
+  writeFileSync(config, JSON.stringify({ command: 'node signin/dev.mjs', autoStart: true, profile: false }));
+  third = await connect('e2e-signin-3');
+  const call = async (args) => {
+    const res = await third.callTool({ name: 'run_action', arguments: args });
+    const text = res.content?.[0]?.text ?? '';
+    said.push(text);
+    console.log(`\nrun_action(${JSON.stringify(args).replaceAll(PASSWORD, '<password>')}) ->\n${text}\n`);
+    return { out: text, isError: res.isError === true };
+  };
+  const vague = await call({ target: 'Sign in' });
+  check(
+    vague.isError && /\d elements match Sign in; nothing was clicked\./.test(vague.out),
+    'D-169: "Sign in" as text is ambiguous (the heading and the button)',
+  );
+  check(
+    vague.out.includes('This page is a sign-in form'),
+    'D-169: the ambiguous answer has the sign-in hint',
+  );
+  const css = await call({
+    target: 'button "Sign in"',
+    fill: [{ target: 'input[type=email]', value: EMAIL }],
+  });
+  check(
+    css.isError &&
+      css.out.includes('No element matches input[type=email]. Did you mean css=input[type=email]?'),
+    'D-169: a fill target input[type=email] without css= says "Did you mean css=input[type=email]?"',
+  );
+  const signedIn = await call({
+    target: 'button "Sign in"',
+    fill: [
+      { target: 'email', value: EMAIL },
+      { target: 'password', value: PASSWORD },
+    ],
+  });
+  check(
+    /\nTrace t_[a-z0-9]{12}: button: Sign in/.test(signedIn.out),
+    'D-169: fill "email" and "password" with button "Sign in" signs in, in one traced call',
+  );
+  const after = await call(TARGET);
+  check(
+    /\nTrace t_[a-z0-9]{12}: button: Add to cart/.test(after.out),
+    'D-169: the next run_action traces Add to cart, signed in',
+  );
 } catch (err) {
   failures.push(String(err?.stack ?? err));
   console.error(err);
 } finally {
   await first?.close().catch(() => {});
   await second?.close().catch(() => {});
+  await third?.close().catch(() => {});
   check(await portFree(), 'closing the MCP client stopped lightpath dev and the shop');
   const log = join(shop, '.lightpath', 'dev.log');
   const logText = existsSync(log) ? readFileSync(log, 'utf8') : '';
