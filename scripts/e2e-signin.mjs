@@ -205,12 +205,13 @@ try {
     ],
   });
   check(
-    /\nTrace t_[a-z0-9]{12}: button: Sign in/.test(signedIn.out),
+    /^Trace t_[a-z0-9]{12}: button: Sign in$/m.test(signedIn.out) &&
+      signedIn.out.includes(`\npage: ${WEB}/\n`),
     'D-169: fill "email" and "password" with button "Sign in" signs in, in one traced call',
   );
   const after = await call(TARGET);
   check(
-    /\nTrace t_[a-z0-9]{12}: button: Add to cart/.test(after.out),
+    /^Trace t_[a-z0-9]{12}: button: Add to cart$/m.test(after.out),
     'D-169: the next run_action traces Add to cart, signed in',
   );
 } catch (err) {
