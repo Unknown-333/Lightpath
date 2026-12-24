@@ -449,3 +449,46 @@ Check what npm serves:
 npm view @lightpath-dev/cli@0.1.3 dependencies   # browser 0.1.3; daemon, mcp, protocol 0.1.2; node-agent 0.1.0
 cd $env:TEMP; npx -y @lightpath-dev/cli@0.1.3 --version   # lightpath/0.1.3 ...
 ```
+
+## Releasing 0.1.6
+
+0.1.6 publishes 7 npm packages: `protocol`, `node-agent`, `daemon`, `mcp`, `browser` and `cli` move to 0.1.6, and `@lightpath-dev/playwright` is published for the first time, at 0.1.6. `core` stays at 0.1.2: no file under it changed since `v0.1.5`; packed from the release branch, it differs from npm's 0.1.2 only in its `protocol` pin (D-107, D-168).
+
+| Package                     | Why                                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `@lightpath-dev/protocol`   | `follow`, `TraceFollow` and `shared` (D-164, D-167)                                          |
+| `@lightpath-dev/node-agent` | 0.1.0 → 0.1.6: the `shared` timer count (D-167)                                              |
+| `@lightpath-dev/daemon`     | follow-up requests and `shared` in the correlator (D-164, D-167)                             |
+| `@lightpath-dev/mcp`        | `follow`, the follow and shared lines, exports for `lightpath open` (D-164, D-165, D-167)    |
+| `@lightpath-dev/playwright` | new: the Playwright Test fixture (D-166)                                                     |
+| `@lightpath-dev/browser`    | the follow window, the `lightpath login` hint, the `SingletonLock` rule (D-163, D-164)       |
+| `@lightpath-dev/cli`        | `login`, `init --profile`, `open`, `follow` in the config, the terminal lines; pins the five |
+
+Steps 1 and 4 are as for 0.1.2, with `0.1.6` in place of `0.1.2`. The dry run in step 1 is:
+
+```powershell
+pnpm -r --filter @lightpath-dev/protocol --filter @lightpath-dev/node-agent --filter @lightpath-dev/daemon --filter @lightpath-dev/mcp --filter @lightpath-dev/playwright --filter @lightpath-dev/browser --filter @lightpath-dev/cli publish --dry-run   # 7 tarballs, all 0.1.6, sends nothing
+```
+
+Publish with `pnpm`, never `npm publish`: only pnpm turns `workspace:*` into real versions (an `npm pack` of `packages/playwright` keeps `workspace:*`). Publish in this order; `playwright` needs `protocol`, `daemon` and `mcp`, and `cli` needs all but `playwright`:
+
+```powershell
+pnpm --filter @lightpath-dev/protocol publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/node-agent publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/daemon publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/mcp publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/playwright publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/browser publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/cli publish --publish-wait-timeout 600000
+```
+
+Check what npm serves:
+
+```powershell
+npm view @lightpath-dev/cli@0.1.6 dependencies          # browser, daemon, mcp, node-agent, protocol 0.1.6
+npm view @lightpath-dev/playwright@0.1.6 dependencies   # daemon, mcp, protocol 0.1.6
+npm view @lightpath-dev/playwright@0.1.6 peerDependencies   # @playwright/test >=1.40.0
+cd $env:TEMP; npx -y @lightpath-dev/cli@0.1.6 --version   # lightpath/0.1.6 ...
+```
+
+Then publish `server.json` (version 0.1.6) to the Official MCP Registry with `mcp-publisher login github`, `mcp-publisher validate` and `mcp-publisher publish`, only after `npm view @lightpath-dev/cli@0.1.6 mcpName` prints `io.github.Unknown-333/lightpath`. The root `Dockerfile` (Glama) installs cli 0.1.6, so a Glama build of `main` fails until the cli is on npm.
