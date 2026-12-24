@@ -130,6 +130,7 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
       },
     },
     ...(await setupChecks(cwd, configFile, { warm: warmNpx })),
+    cdpPortCheck(cwd, configFile),
   ];
 
   let failed = 0;
@@ -139,6 +140,57 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
     process.stdout.write(`${ok ? pc.green('✓') : pc.red('✗')} ${check.name}: ${detail}\n`);
   }
   return failed === 0 ? 0 : 1;
+}
+
+/**
+ * D-161: with `cdpPort`, whether Chrome's debugging port answers, and that it is Lightpath's: a
+ * port that answers while no `lightpath dev` runs here is another program's browser, which
+ * Playwright MCP would drive instead.
+ */
+export function cdpPortCheck(cwd: string, configFile?: string): Check {
+  return {
+    name: 'Debugging port (cdpPort)',
+    run: async () => {
+      let port: number | undefined;
+      try {
+        port = (await loadConfig(cwd, configFile))?.config.cdpPort;
+      } catch {
+        return { ok: true, detail: 'not checked (see Config file)' };
+      }
+      if (port === undefined)
+        return { ok: true, detail: 'off (no debugging port; Playwright MCP has nothing to attach to)' };
+      const where = `127.0.0.1:${port}`;
+      const answers = await fetch(`http://${where}/json/version`, { signal: AbortSignal.timeout(2000) })
+        .then(async (r) =>
+          r.ok ? (((await r.json()) as { Browser?: string }).Browser ?? 'a browser') : undefined,
+        )
+        .catch(() => undefined);
+      const found = await findDiscovery(cwd);
+      const running =
+        found !== undefined &&
+        (await fetch(`http://127.0.0.1:${found.info.port}/v1/health`, {
+          signal: AbortSignal.timeout(2000),
+        }).then(
+          (r) => r.ok,
+          () => false,
+        ));
+      if (answers && running)
+        return { ok: true, detail: `${where} answers (${answers}); Playwright MCP can attach` };
+      if (answers) {
+        return {
+          ok: false,
+          detail: `${where} answers (${answers}), but lightpath dev isn't running here, so it isn't Lightpath's browser. Stop that program, or set another "cdpPort" in ${CONFIG_FILE}`,
+        };
+      }
+      if (running) {
+        return {
+          ok: false,
+          detail: `lightpath dev is running, but ${where} doesn't answer. Stop it and start it again: lightpath dev`,
+        };
+      }
+      return { ok: true, detail: `${where} opens when lightpath dev starts` };
+    },
+  };
 }
 
 export interface SetupCheckOptions {
@@ -320,7 +372,7 @@ export async function setupChecks(
         if (found === undefined) {
           return { ok: false, detail: `${file} has no Lightpath block; run lightpath init --agent <agent>` };
         }
-        if (found !== block) {
+        if (found !== block && found !== agentsBlock(tools, { playwright: true })) {
           const named = [...found.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1] as string);
           const unknown = [...new Set(named)].filter((t) => !tools.includes(t));
           return {

@@ -38,6 +38,15 @@ export const LightpathConfig = z.strictObject({
   maxSettleMs: z.number().int().min(500).max(60_000).optional().describe('Longest a click can last (ms)'),
   browser: z.boolean().optional().describe('false: trace backend requests only'),
   headless: z.boolean().optional().describe('Run the browser without a window'),
+  cdpPort: z
+    .number()
+    .int()
+    .min(1024)
+    .max(65_535)
+    .optional()
+    .describe(
+      "Open Chrome's debugging port on this port (local only), so Playwright MCP can drive the page and its clicks are traced. Any program on this computer can then drive the browser",
+    ),
   profile: z
     .boolean()
     .optional()
