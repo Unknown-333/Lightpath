@@ -9,6 +9,7 @@ import {
   redactSource,
   requestLine,
   type SourceFile,
+  sharedLine,
   timeoutLine,
 } from '@lightpath-dev/mcp';
 import type { FunctionHit, Trace } from '@lightpath-dev/protocol';
@@ -281,6 +282,8 @@ export function renderTraceHtml(trace: Trace, options: HtmlOptions): string {
     );
   if (timeout)
     problems.push(`<p class="warn"><strong>Timeout.</strong> ${t(timeout.replace(/^timeout: /, ''))}</p>`);
+  const shared = sharedLine(trace);
+  if (shared) problems.push(`<p class="warn">${t(shared)}</p>`);
 
   const requests = trace.requests.length
     ? `<table class="req"><thead><tr><th scope="col">#</th><th scope="col">Request</th></tr></thead><tbody>${trace.requests

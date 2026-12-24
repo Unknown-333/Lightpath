@@ -104,6 +104,8 @@ export function problemLines(trace: Trace): string[] {
   if (late) out.push(late);
   const follow = followLine(trace);
   if (follow) out.push(follow);
+  const shared = sharedLine(trace);
+  if (shared) out.push(shared);
   return out;
 }
 
@@ -137,6 +139,24 @@ export function followLine(trace: Trace): string | undefined {
     line += ` The window closed with ${n} still in flight: ${names.join(', ')}; their server lines may arrive later, get_trace shows them.`;
   }
   return redact(line);
+}
+
+/**
+ * D-167: timer callbacks the request did not create ran inside its window. V8 counts lines per
+ * process, so theirs may be in the trace. Lines are never removed; this says so instead.
+ */
+export function sharedLine(trace: Trace): string | undefined {
+  const hit = trace.requests.filter((r) => r.shared);
+  if (hit.length === 0) return undefined;
+  const n = (r: TraceRequest) => `${r.shared?.timers} timer callback${r.shared?.timers === 1 ? '' : 's'}`;
+  const where =
+    trace.requests.length === 1 && hit[0]
+      ? `this request (${n(hit[0])})`
+      : hit
+          .slice(0, 3)
+          .map((r) => `${r.method} ${r.path} (${n(r)})`)
+          .join(', ') + (hit.length > 3 ? ` and ${hit.length - 3} more requests` : '');
+  return `other async work ran during ${where}; its lines may be in this trace`;
 }
 
 /**

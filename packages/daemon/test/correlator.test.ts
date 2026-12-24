@@ -84,6 +84,7 @@ describe('Correlator', () => {
         overlapped: false,
       },
     ]);
+    expect(trace?.requests[0]).not.toHaveProperty('shared');
   });
 
   it('attaches backend deltas to the browser trace with the same id', () => {
@@ -239,8 +240,10 @@ describe('MemoryStore', () => {
     }
     const action = delta('t_aaaaaaaaaaaa');
     if (action.type !== 'delta') throw new Error('bad fixture');
-    send({ ...action, coverage: [...action.coverage, pollCoverage] });
+    // The timer fired inside the request (D-167): the request says so, and D-083 still applies.
+    send({ ...action, shared: { timers: 1 }, coverage: [...action.coverage, pollCoverage] });
     const trace = store.get('t_aaaaaaaaaaaa');
+    expect(trace?.requests[0]?.shared).toEqual({ timers: 1 });
     expect(trace?.files.find((f) => f.path === 'server/poll.js')).toMatchObject({ background: true });
     expect(trace?.files.find((f) => f.path === 'server/poll.js')?.lines).toEqual([
       { line: 1, count: 1 },
