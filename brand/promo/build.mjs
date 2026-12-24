@@ -1,30 +1,27 @@
-// Builds the Lightpath promo video from code: every frame is an SVG drawn by story.mjs, rendered
-// by Chrome (playwright-core) and piped into ffmpeg.
+// Builds the Lightpath promo film from code: every frame is an SVG drawn by story.mjs around the
+// real runs in brand/promo/real/ (made by capture.mjs), rendered by Chrome (playwright-core) and
+// piped into ffmpeg.
 //   FFMPEG=<full path to ffmpeg> pnpm promo:build            all cuts, GIF, posters, stills, checks
 //   pnpm promo:build --only wide                               one cut (wide | square | tall)
-//   pnpm promo:build --with-playwright-mcp                     adds the optional scene (off by default)
-// Outputs go to docs/media/promo/ (or docs/media/promo/with-playwright-mcp/).
+//   pnpm promo:build --peek 1.5,7.2 [--to <dir>]               a few PNG frames, no video
+// Outputs go to docs/media/promo/.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { PALETTE, RGB } from '../src/palette.mjs';
-import { encodeRGB } from '../src/png.mjs';
 import { resetIds } from './art.mjs';
-import { playwrightMcpScene } from './scenes/playwright-mcp.mjs';
 import { duration, frame, loadStory, SCENES } from './story.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
 const args = process.argv.slice(2);
-const withPw = args.includes('--with-playwright-mcp');
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
 const FFPROBE = FFMPEG.replace(/ffmpeg(\.exe)?$/i, (_m, ext) => `ffprobe${ext ?? ''}`);
 const FPS = 30;
 const MAX_BYTES = 8 * 1024 * 1024;
+const LENGTH = [20, 40]; // seconds; RESEARCH.md
 const BANNED = ['prevents hallucinations', 'faster', 'guess', 'nothing else does this'];
 
 const SHAPES = {
@@ -34,17 +31,17 @@ const SHAPES = {
 };
 // Frames saved as PNG: a poster per cut and three stills of the wide cut (scene name, seconds into it).
 const STILLS = [
-  { file: 'still-1-agent', scene: 'agent', at: 4.4 },
-  { file: 'still-2-light', scene: 'lightpath', at: 3.25 },
-  { file: 'still-3-found', scene: 'found', at: 3.2 },
+  { file: 'still-1-bug', scene: 'bug', at: 2.6 },
+  { file: 'still-2-not-run', scene: 'moment-1', at: 4.6 },
+  { file: 'still-3-compare', scene: 'moment-2', at: 3.8 },
 ];
-const POSTER = { scene: 'found', at: 3.2 };
+const POSTER = { scene: 'moment-1', at: 4.6 };
 
-const scenes = withPw ? [...SCENES.slice(0, -1), playwrightMcpScene, SCENES.at(-1)] : SCENES;
-const out = withPw ? join(repo, 'docs/media/promo/with-playwright-mcp') : join(repo, 'docs/media/promo');
+const scenes = SCENES;
+const out = join(repo, 'docs/media/promo');
 
 // The words on screen must not use the project's banned claims.
-for (const f of ['story.mjs', 'art.mjs', 'scenes/playwright-mcp.mjs']) {
+for (const f of ['story.mjs', 'art.mjs', 'RESEARCH.md', 'README.md']) {
   const src = readFileSync(join(here, f), 'utf8').toLowerCase();
   for (const w of BANNED) {
     if (src.includes(w)) throw new Error(`${f} uses a banned word: ${w}`);
@@ -72,7 +69,7 @@ ${font('ibm-plex-sans-latin-600-normal.woff2', 'Plex Sans', 600)}
 ${font('ibm-plex-mono-latin-400-normal.woff2', 'Plex Mono', 400)}
 ${font('ibm-plex-mono-latin-600-normal.woff2', 'Plex Mono', 600)}
 html,body{margin:0;padding:0;overflow:hidden}svg{display:block}
-</style></head><body><div id="r"></div></body></html>`;
+</style></head><body><div id="d"></div><div id="r"></div></body></html>`;
 
 function encoder(file) {
   const ff = spawn(
@@ -105,10 +102,27 @@ async function openPage(page) {
   await page.evaluate(() =>
     Promise.all(
       ['400 40px "Plex Sans"', '600 40px "Plex Sans"', '400 40px "Plex Mono"', '600 40px "Plex Mono"'].map(
-        (f) => document.fonts.load(f, 'Ag×·…'),
+        (f) => document.fonts.load(f, 'Ag×·…→›⋯’'),
       ),
     ),
   );
+  // The screenshots go into the page once, as defs every frame uses; each is decoded before frame 0.
+  await page.evaluate(async (defs) => {
+    document.getElementById('d').innerHTML = defs;
+    await Promise.all(
+      [...document.querySelectorAll('#d image')].map((im) => {
+        const img = new Image();
+        img.src = im.getAttribute('href');
+        return img.decode();
+      }),
+    );
+  }, story.defs);
+}
+
+async function show(page, svg) {
+  await page.evaluate((s) => {
+    document.getElementById('r').innerHTML = s;
+  }, svg);
 }
 
 async function renderCut(browser, shape) {
@@ -116,6 +130,14 @@ async function renderCut(browser, shape) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   await openPage(page);
+  // Warm-up: draw every screenshot once so none is still loading on its first frame.
+  for (const s of Object.values(story.shots)) {
+    await show(
+      page,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><use href="#${s.id}"/></svg>`,
+    );
+    await page.screenshot({ type: 'png' });
+  }
 
   const mp4 = join(out, `${file}.mp4`);
   const enc = encoder(mp4);
@@ -125,10 +147,7 @@ async function renderCut(browser, shape) {
   const t0 = Date.now();
   for (let i = 0; i < frames; i++) {
     resetIds();
-    const svg = frame(story, scenes, shape, w, h, i / FPS);
-    await page.evaluate((s) => {
-      document.getElementById('r').innerHTML = s;
-    }, svg);
+    await show(page, frame(story, scenes, shape, w, h, i / FPS));
     const png = await page.screenshot({ type: 'png' });
     await enc.write(png);
     if (keep.has(i)) writeFileSync(join(out, keep.get(i)), png);
@@ -142,28 +161,18 @@ async function renderCut(browser, shape) {
 }
 
 function gif(mp4) {
-  // 960 px, 15 fps (the characters move on twos anyway), no dither, and only brand colours: every
-  // pixel snaps to one of eight palette entries. The pink overprints are left out so that soft indigo
-  // edges never snap to a pinkish colour (pink stays for lit things); the mascot's head shade goes flat.
+  // 960 px, 15 fps. The palette comes from the film itself (the real screenshots carry the app's
+  // own colours), with ordered dither so flat brand areas stay flat.
   const file = join(out, 'lightpath-promo.gif');
-  const keep = ['paper', 'pink tint', 'pink', 'indigo tint', 'indigo', 'pink over indigo'];
-  const colours = PALETTE.filter((c) => keep.includes(c.name)).map((c) => RGB[PALETTE.indexOf(c)]);
-  // Two more indigo tint steps (8 colours in all), so screen-tone dots and soft text edges shrunk to
-  // 960 px land on indigo, not on pink tint.
-  colours.push([0xce, 0xc9, 0xe2], [0x66, 0x62, 0xaf]);
-  const px = [];
-  for (let i = 0; i < 256; i++) px.push(...colours[Math.min(i, colours.length - 1)]); // ffmpeg wants 256 entries
-  const pal = join(tmpdir(), `lightpath-promo-palette-${process.pid}.png`);
-  writeFileSync(pal, encodeRGB(16, 16, Uint8Array.from(px)));
-  const fc = '[0:v]fps=15,scale=960:-1:flags=bilinear[x];[x][1:v]paletteuse=dither=none:diff_mode=rectangle';
+  const fc =
+    '[0:v]fps=15,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle';
   const r = spawnSync(
     FFMPEG,
-    ['-y', '-loglevel', 'error', '-i', mp4, '-i', pal, '-filter_complex', fc, '-loop', '0', file],
+    ['-y', '-loglevel', 'error', '-i', mp4, '-filter_complex', fc, '-loop', '0', file],
     {
       stdio: 'inherit',
     },
   );
-  rmSync(pal, { force: true });
   if (r.status !== 0) throw new Error('ffmpeg gif failed');
   return file;
 }
@@ -208,12 +217,7 @@ if (args.includes('--peek')) {
     await openPage(page);
     for (const t of times) {
       resetIds();
-      await page.evaluate(
-        (x) => {
-          document.getElementById('r').innerHTML = x;
-        },
-        frame(story, scenes, s, w, h, t),
-      );
+      await show(page, frame(story, scenes, s, w, h, t));
       await page.screenshot({ path: join(dir, `${s}-${t}.png`) });
     }
   }
@@ -236,7 +240,7 @@ for (const s of shapes) outputs.push(mp4s[s]);
 if (mp4s.wide) outputs.push(gif(mp4s.wide));
 
 const report = {
-  seconds: total,
+  seconds: Number(total.toFixed(2)),
   fps: FPS,
   sceneSeconds: Object.fromEntries(scenes.map((s) => [s.name, s.dur])),
   files: {},
@@ -249,7 +253,7 @@ for (const f of outputs) {
   if (bytes >= MAX_BYTES) fails.push(`${f} is ${info.mb} MB (limit 8 MB)`);
   if (f.endsWith('.mp4') && info.codec !== 'h264') fails.push(`${f} is ${info.codec}, not h264`);
 }
-if (total < 25 || total > 35) fails.push(`film is ${total} s, not 25-35 s`);
+if (total < LENGTH[0] || total > LENGTH[1]) fails.push(`film is ${total} s, not ${LENGTH[0]}-${LENGTH[1]} s`);
 for (const s of shapes) if (!existsSync(join(out, SHAPES[s].poster))) fails.push(`no ${SHAPES[s].poster}`);
 report.ok = fails.length === 0;
 writeFileSync(join(out, 'check.json'), `${JSON.stringify(report, null, 2)}\n`);

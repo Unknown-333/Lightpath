@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-24T10:14:26.192Z",
+  "lightpathCommit": "bc3bea8def6d231191569659fcb16612fb07c2e6",
+  "node": "v24.13.0",
+  "playwrightMcp": "@playwright/mcp@0.0.88",
+  "steps": [
+    {
+      "file": "1-run_action.txt",
+      "trace": "t_3ck9yexjetbp"
+    },
+    {
+      "file": "2-compare.txt",
+      "trace": "t_xljbxvg7i8cm"
+    },
+    {
+      "file": "3-lightpath.txt",
+      "trace": "t_57l6pgie8egj"
+    }
+  ],
+  "screenshots": {
+    "0-start": {
+      "file": "app-0-start.png",
+      "width": 1280,
+      "height": 820,
+      "text": "$42,485.50",
+      "at": {
+        "outstanding": {
+          "x": 259,
+          "y": 144,
+          "width": 287,
+          "height": 35
+        },
+        "kestrelButton": {
+          "x": 1124,
+          "y": 338,
+          "width": 108,
+          "height": 33
+        },
+        "kestrelRow": {
+          "x": 241,
+          "y": 328,
+          "width": 1006,
+          "height": 54
+        }
+      }
+    },
+    "1-bug": {
+      "file": "app-1-bug.png",
+      "width": 1280,
+      "height": 820,
+      "text": "$42,485.50",
+      "at": {
+        "outstanding": {
+          "x": 259,
+          "y": 144,
+          "width": 287,
+          "height": 35
+        },
+        "kestrelRow": {
+          "x": 241,
+          "y": 328,
+          "width": 1006,
+          "height": 54
+        }
+      }
+    },
+    "2-reloaded": {
+      "file": "app-2-reloaded.png",
+      "width": 1280,
+      "height": 820,
+      "text": "$42,485.50",
+      "at": {
+        "outstanding": {
+          "x": 259,
+          "y": 144,
+          "width": 287,
+          "height": 35
+        },
+        "oaklineButton": {
+          "x": 1124,
+          "y": 392,
+          "width": 108,
+          "height": 33
+        }
+      }
+    },
+    "2-fixed": {
+      "file": "app-2-fixed.png",
+      "width": 1280,
+      "height": 820,
+      "text": "$38,625.00",
+      "at": {
+        "outstanding": {
+          "x": 259,
+          "y": 144,
+          "width": 287,
+          "height": 35
+        }
+      }
+    },
+    "3-before": {
+      "file": "app-3-before.png",
+      "width": 1280,
+      "height": 820,
+      "text": "$38,625.00",
+      "at": {
+        "outstanding": {
+          "x": 259,
+          "y": 144,
+          "width": 287,
+          "height": 35
+        },
+        "miraButton": {
+          "x": 1124,
+          "y": 446,
+          "width": 108,
+          "height": 33
+        }
+      }
+    },
+    "3-playwright": {
+      "file": "app-3-playwright.png",
+      "width": 1280,
+      "height": 820,
+      "text": "$17,125.00",
+      "at": {
+        "outstanding": {
+          "x": 259,
+          "y": 144,
+          "width": 287,
+          "height": 35
+        }
+      }
+    }
+  },
+  "ok": true,
+  "ledgerRestored": true
+}
