@@ -411,7 +411,7 @@ corepack pnpm --filter invoices lightpath   # the app in the GIF; or: --filter s
 
 ## Roadmap
 
-Next, in this order: Next.js, WebSocket messages (socket.io), then Python backends (FastAPI) in the same trace as the React frontend ([docs/design/agent-loop.md](docs/design/agent-loop.md)). Milestones so far: [docs/ROADMAP.md](docs/ROADMAP.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+What shipped, what is being built now and what comes later: [docs/ROADMAP.md](docs/ROADMAP.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 
