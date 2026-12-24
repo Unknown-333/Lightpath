@@ -1,6 +1,7 @@
 // The film's motion kit: palette, eases, the camera, and the anime effects (focus lines, speed
 // lines, impact bursts, smears, shake, the light and its trail, kinetic type). Every piece is a
 // function of the frame, so any frame renders alone. Code and tool text are never blurred.
+import { createContext, useContext } from 'react';
 import { Easing, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
 import { INDIGO, INDIGO_TINT, PALETTE, PAPER, PINK, PINK_TINT } from '../../src/palette.mjs';
 
@@ -15,13 +16,17 @@ export const SANS = "'Plex Sans', sans-serif";
 export const MONO = "'Plex Mono', monospace";
 export const MONO_W = 0.6; // IBM Plex Mono advance, in em
 
-/** Local time of the current sequence, in seconds, plus the frame size. */
+/** Seconds a shot's Sequence starts before the shot itself (its beam transition lead). */
+export const LeadContext = createContext(0);
+
+/** Local time of the current shot, in seconds (negative during its incoming beam), and the frame size. */
 export function useClock() {
   const frame = useCurrentFrame();
+  const lead = useContext(LeadContext);
   const { fps, width: W, height: H } = useVideoConfig();
   const u = Math.min(W, H) / 1080;
   const shape = W > H ? 'wide' : W < H ? 'tall' : 'square';
-  return { t: frame / fps, frame, fps, W, H, u, shape };
+  return { t: frame / fps - lead, frame, fps, W, H, u, shape };
 }
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -95,6 +100,24 @@ export function GlowDefs({ u = 1 }) {
         <stop offset="0.35" stopColor={PINK} stopOpacity="0.45" />
         <stop offset="1" stopColor={PINK} stopOpacity="0" />
       </radialGradient>
+      <radialGradient id="nebPink">
+        <stop offset="0" stopColor={PINK_TINT} stopOpacity="0.55" />
+        <stop offset="1" stopColor={PINK_TINT} stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id="nebViolet">
+        <stop offset="0" stopColor={INDIGO_TINT} stopOpacity="0.5" />
+        <stop offset="1" stopColor={INDIGO_TINT} stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="beamX" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stopColor={PINK} stopOpacity="0" />
+        <stop offset="0.42" stopColor={PINK} stopOpacity="0.95" />
+        <stop offset="0.5" stopColor={PAPER} stopOpacity="1" />
+        <stop offset="0.58" stopColor={PINK} stopOpacity="0.95" />
+        <stop offset="1" stopColor={PINK} stopOpacity="0" />
+      </linearGradient>
+      <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation={6 * u} />
+      </filter>
       <radialGradient id="pool">
         <stop offset="0" stopColor={INDIGO} stopOpacity="0.85" />
         <stop offset="1" stopColor={NIGHT} stopOpacity="0" />

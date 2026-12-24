@@ -1,5 +1,5 @@
 // Gathers everything the film shows from files already in the repo, and stops if one is missing
-// or has changed: the real tududi run (docs/media/tududi-run, D-138), the real invoices runs
+// or has changed: the real runs on examples/invoices
 // (brand/promo/real, made by capture.mjs), examples/invoices' own code, and the brand's logo and
 // fonts. Writes src/story.json and copies the images and fonts into public/. Nothing that looks
 // like tool output is typed into the scenes; it all comes through here.
@@ -16,97 +16,6 @@ function line(arr, re, where) {
   const hit = arr.find((l) => re.test(l));
   if (hit === undefined) throw new Error(`${where} has no line matching ${re}`);
   return hit;
-}
-
-function tududi() {
-  const dir = join(repo, 'docs/media/tududi-run');
-  const run = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
-  if (run.app?.name !== 'tududi' || run.app.license !== 'MIT')
-    throw new Error('tududi-run: not the MIT tududi run');
-  // The run_action answer that holds the trace (the agent's second run_action call).
-  let trace;
-  let call;
-  for (const l of readFileSync(join(dir, 'transcript.jsonl'), 'utf8').split('\n')) {
-    if (!l.trim()) continue;
-    const u = JSON.parse(l).data?.update;
-    if (u?.rawInput?.arguments?.target && !call && /link "Plan your day"/.test(u.rawInput.arguments.target)) {
-      call = u.rawInput.arguments;
-    }
-    const content = Array.isArray(u?.content) ? u.content : [];
-    const text = content.map((c) => c?.content?.text ?? c?.text ?? '').join('\n');
-    if (!trace && /orderCandidates 98-113/.test(text)) trace = text.replace(/\r/g, '').split('\n');
-  }
-  if (!trace || !call)
-    throw new Error('tududi-run/transcript.jsonl: no run_action trace for link "Plan your day"');
-  const W = 'tududi-run trace';
-  const block = trace.slice(trace.findIndex((l) => /^GET \/api\/daily-plan\/candidates .*\[node/.test(l)));
-  const t = {
-    call: ['run_action', `  target: ${call.target}`],
-    header: line(trace, /^Trace t_[a-z0-9]{12}: /, W),
-    request: line(trace, /^request: GET \/api\/daily-plan\/candidates → 200/, W),
-    server: block[0],
-    file: line(block, /^ {2}backend\/modules\/daily-plan\/ranking\.js$/, W),
-    priorityRank: line(block, /^ {4}priorityRank \d+-\d+ ×\d+/, W),
-    timeOf: line(block, /^ {4}timeOf \d+-\d+ ×\d+/, W),
-    orderCandidates: line(block, /^ {4}orderCandidates 98-113 ×1$/, W),
-  };
-  // The source files the trace names: what an agent would otherwise open one by one.
-  const files = [
-    ...new Set(trace.filter((l) => /^ {2}(backend|frontend)\/\S+$/.test(l)).map((l) => l.trim())),
-  ];
-  // Mixed server / browser, short names (the last two parts of the path).
-  const server = files.filter((f) => f.startsWith('backend/'));
-  const browser = files.filter((f) => f.startsWith('frontend/'));
-  const mixed = [];
-  for (let i = 0; i < Math.max(server.length, browser.length); i++) {
-    if (browser[i]) mixed.push(browser[i]);
-    if (server[i]) mixed.push(server[i]);
-  }
-  const short = mixed.map((f) => f.split('/').slice(-2).join('/'));
-
-  // The agent's edit: the one removed and the one added line of agent-fix.diff.
-  const diff = readFileSync(join(dir, 'agent-fix.diff'), 'utf8').replace(/\r/g, '').split('\n');
-  const minus = diff.filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1).trim());
-  const plus = diff.filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1).trim());
-  if (minus.length !== 1 || plus.length !== 1 || !/priorityRank/.test(plus[0]))
-    throw new Error('tududi-run/agent-fix.diff: not the one-line priority fix');
-
-  // The list on the page: with the bug (as the screenshot frames/f0014.jpg shows it, top to
-  // bottom) and after the fix (after.json, read from the page by record-tududi.mjs --after).
-  // Priorities are the ones the run added (run.json tasks: 0 low, 1 medium, 2 high).
-  const pri = Object.fromEntries(run.tasks.map(([name, p]) => [name, p]));
-  const ROW_Y = [200, 250, 300, 351, 401]; // row title baselines in the 1280x800 screenshots
-  const bugOrder = [
-    'Water the office plants',
-    'Call the dentist',
-    'Book flights for the offsite',
-    'Review pull requests',
-    'Send Q4 report to finance',
-  ];
-  const after = JSON.parse(readFileSync(join(dir, 'after.json'), 'utf8'));
-  const afterOrder = after.links ?? JSON.parse(readFileSync(join(dir, 'gif-text.json'), 'utf8')).after.links;
-  for (const n of [...bugOrder, ...afterOrder])
-    if (!(n in pri)) throw new Error(`tududi: task ${n} not in run.json`);
-  if (pri[bugOrder.at(-1)] !== 2 || pri[afterOrder[0]] !== 2)
-    throw new Error('tududi: the high-priority task moved');
-
-  mkdirSync(join(pub, 'real'), { recursive: true });
-  copyFileSync(join(dir, 'frames/f0000.jpg'), join(pub, 'real/tududi-today.jpg'));
-  copyFileSync(join(dir, 'frames/f0014.jpg'), join(pub, 'real/tududi-plan.jpg'));
-  copyFileSync(join(dir, 'after.jpg'), join(pub, 'real/tududi-after.jpg'));
-  return {
-    app: run.app,
-    files: short,
-    ...t,
-    fix: { minus: minus[0], plus: plus[0] },
-    // "Plan your day" in frames/f0000.jpg (1280x800), measured on the frame
-    button: { x: 536, y: 512, w: 142, h: 44 },
-    rows: {
-      plan: bugOrder.map((name, i) => ({ name, y: ROW_Y[i], priority: pri[name] })),
-      after: afterOrder.map((name, i) => ({ name, y: ROW_Y[i], priority: pri[name] })),
-    },
-    shots: { today: 'real/tududi-today.jpg', plan: 'real/tududi-plan.jpg', after: 'real/tududi-after.jpg' },
-  };
 }
 
 function invoices() {
@@ -140,6 +49,22 @@ function invoices() {
     getSummary: line(b3, /^ {4}getSummary 14-28 ×1$/, '3-lightpath.txt'),
     markPaid: line(b3, /^ {4}markPaid \d+-\d+ ×1$/, '3-lightpath.txt'),
   };
+  // the montage: follow (D-164), lightpath login (D-163), lightpath open (D-165)
+  const m4 = read('4-follow.txt');
+  const follow = {
+    line: line(m4, /^follow: \d+ requests to paths containing "\/api\/exports\/" joined/, '4-follow.txt'),
+    polls: m4
+      .filter((l) => /^request: GET \/api\/exports\/[\w-]+\/progress .*follow-up\)$/.test(l))
+      .slice(0, 3),
+    start: line(m4, /^request: POST \/api\/exports /, '4-follow.txt'),
+  };
+  if (follow.polls.length < 2) throw new Error('4-follow.txt: fewer than 2 follow-up polls');
+  const help = read('5-help.txt');
+  const login = line(help, /^\s+login \[url\]\s+Open the browser/, '5-help.txt')
+    .trim()
+    .replace(/\s{2,}/, '  ');
+  if (!meta.openPage) throw new Error('capture.json: no lightpath open page');
+  copyFileSync(real(meta.openPage.file), join(pub, `real/${meta.openPage.file}`));
   const pw = read('3-playwright-click.txt');
   line(pw, /getByRole\('row', \{ name: 'Mira Health/, '3-playwright-click.txt');
 
@@ -183,6 +108,9 @@ function invoices() {
     pwCall: ['browser_click', '  element: "Mark as paid button', '    in the Mira Health row"'],
     code: code.slice(13, 28).map((l, i) => ({ n: i + 14, l })),
     markPaidCode: markPaid,
+    follow,
+    login,
+    openPage: `real/${meta.openPage.file}`,
     // the source files the first trace names, in its order: what an agent would open one by one
     files: [...new Set(m1.filter((l) => /^ {2}(src|server)\/\S+$/.test(l)).map((l) => l.trim()))],
     kestrel: { button: shots['0-start'].at.kestrelButton, row: shots['0-start'].at.kestrelRow },
@@ -223,12 +151,12 @@ export function prepare() {
     'ibm-plex-mono-latin-600-normal.woff2',
   ])
     copyFileSync(join(repo, 'site/src/fonts', f), join(pub, 'fonts', f));
-  const story = { tududi: tududi(), invoices: invoices(), lockup: lockup() };
+  const story = { invoices: invoices(), lockup: lockup() };
   writeFileSync(join(here, 'src/story.json'), `${JSON.stringify(story, null, 2)}\n`);
   return story;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const s = prepare();
-  console.log(`story.json: ${s.tududi.files.length} tududi files, ${s.invoices.code.length} ledger lines`);
+  console.log(`story.json: ${s.invoices.files.length} files, ${s.invoices.code.length} ledger lines`);
 }

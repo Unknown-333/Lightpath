@@ -33,17 +33,17 @@ const SHAPES = {
   tall: { file: 'lightpath-promo-9x16', poster: 'poster-9x16.png' },
 };
 // The poster: the hook's editor, where lines 16-27 did not run (the README's alt text says so).
-const POSTER_AT = 1.6;
+const POSTER_AT = 2.4;
 // Eight stills of the wide cut, across the film, for review.
 const STILLS = [
-  ['still-1-hook', 1.4],
-  ['still-2-habit', 3.6],
-  ['still-3-name', 5.6],
-  ['still-4-click', 7.8],
-  ['still-5-trace', 10.4],
-  ['still-6-fix', 12.2],
-  ['still-7-check', 15.0],
-  ['still-8-end', 22.5],
+  ['still-1-click', 0.45],
+  ['still-2-ran', 2.4],
+  ['still-3-habit', 4.6],
+  ['still-4-name', 6.4],
+  ['still-5-trace', 10.6],
+  ['still-6-check', 14.4],
+  ['still-7-follow', 16.6],
+  ['still-8-end', 23.6],
 ];
 
 // The words on screen and in the docs must not use the project's banned claims.

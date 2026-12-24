@@ -1,0 +1,153 @@
+/* A second look for Harbor in Lightpath's own brand (the landing page hero: marshmallow paper,
+   deep indigo, bubblegum pink, IBM Plex), used by the promo film (brand/promo). Off unless the
+   page is opened with ?theme=hero or built with VITE_THEME=hero (see main.tsx), so the default
+   look, the end-to-end tests and the docs screenshots do not change. Colours only; no text, role
+   or label changes. */
+
+@font-face {
+  font-family: "Plex Sans";
+  src: url("../../../site/src/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Plex Sans";
+  src: url("../../../site/src/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+}
+@font-face {
+  font-family: "Plex Mono";
+  src: url("../../../site/src/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+}
+
+:root[data-theme="hero"] {
+  --paper: #fcf5ec;
+  --indigo: #2b2684;
+  --indigo-tint: #a19dd9;
+  --pink: #ff4f9f;
+  --pink-tint: #ffb3d2;
+  --plum: #2b0c52;
+  --bg: var(--paper);
+  --panel: #fffaf4;
+  --line: #e6dcef;
+  --text: var(--indigo);
+  --muted: #6f6aa8;
+  --brand: var(--indigo);
+  --brand-soft: #ece9fb;
+  --green: #1f7a5c;
+  --green-soft: #e3f4ec;
+  --red: #c42a6e;
+  --red-soft: #ffe6f1;
+  --amber: #8a5a12;
+  --amber-soft: #fbefd9;
+  font-family: "Plex Sans", "IBM Plex Sans", system-ui, sans-serif;
+  background: var(--paper);
+}
+
+:root[data-theme="hero"] .sidebar {
+  background: var(--indigo);
+  color: var(--indigo-tint);
+}
+:root[data-theme="hero"] .logo {
+  background: var(--pink);
+  color: var(--plum);
+}
+:root[data-theme="hero"] .nav-item {
+  color: var(--indigo-tint);
+}
+:root[data-theme="hero"] .nav-item.active {
+  background: rgba(255, 79, 159, 0.18);
+  color: var(--paper);
+  box-shadow: inset 3px 0 0 var(--pink);
+}
+:root[data-theme="hero"] .workspace {
+  border-top-color: rgba(161, 157, 217, 0.3);
+}
+:root[data-theme="hero"] .workspace .client-name {
+  color: var(--paper);
+}
+/* the client avatars set their colour inline; the brand look draws them in its own inks */
+:root[data-theme="hero"] .avatar {
+  /* biome-ignore lint/complexity/noImportantStyles: only !important outranks the inline avatar colour */
+  background: var(--indigo-tint) !important;
+  color: var(--plum);
+}
+:root[data-theme="hero"] tr:nth-child(3n + 2) .avatar {
+  /* biome-ignore lint/complexity/noImportantStyles: only !important outranks the inline avatar colour */
+  background: var(--pink-tint) !important;
+}
+:root[data-theme="hero"] .avatar.small {
+  background: var(--plum);
+}
+
+:root[data-theme="hero"] .page-head h1 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* Cards and the table: flat paper, an indigo edge, the hero's hard pink-tint offset shadow. */
+:root[data-theme="hero"] .card,
+:root[data-theme="hero"] .panel {
+  border: 1.5px solid var(--indigo);
+  border-radius: 14px;
+  box-shadow: 5px 5px 0 var(--pink-tint);
+}
+:root[data-theme="hero"] .card h2 {
+  color: var(--muted);
+}
+:root[data-theme="hero"] .figure {
+  font-weight: 600;
+}
+:root[data-theme="hero"] .cards .card:first-child .figure {
+  color: var(--indigo);
+}
+:root[data-theme="hero"] .invoices th {
+  background: #f6efe6;
+}
+:root[data-theme="hero"] .mono {
+  font-family: "Plex Mono", "IBM Plex Mono", ui-monospace, monospace;
+}
+:root[data-theme="hero"] .tab.active {
+  background: var(--indigo);
+  color: var(--paper);
+}
+
+:root[data-theme="hero"] .actions button {
+  border: 1.5px solid var(--indigo);
+  border-radius: 999px;
+  background: var(--pink);
+  color: var(--plum);
+  font-weight: 600;
+  box-shadow: 2px 2px 0 var(--indigo);
+}
+:root[data-theme="hero"] .actions button:hover {
+  background: var(--pink-tint);
+  color: var(--plum);
+}
+
+:root[data-theme="hero"] .export-job {
+  position: fixed;
+  top: 28px;
+  right: 32px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+:root[data-theme="hero"] .export-job button {
+  padding: 7px 14px;
+  border: 1.5px solid var(--indigo);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--indigo);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 var(--pink-tint);
+}
+
+:root[data-theme="hero"] .toast {
+  background: var(--indigo);
+  box-shadow: 4px 4px 0 var(--pink);
+}

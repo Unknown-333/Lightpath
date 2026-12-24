@@ -1,4 +1,6 @@
-// The film: one Sequence per shot on the shared timeline, the score under it.
+// The film: one Sequence per shot on the shared timeline. Each shot after the first starts a
+// little early and is revealed behind a light beam that streaks across the cut; the beam is drawn
+// over both. The score runs under it all.
 import {
   AbsoluteFill,
   Audio,
@@ -6,12 +8,14 @@ import {
   delayRender,
   Sequence,
   staticFile,
+  useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import { GRAIN } from './kit.jsx';
-import { Check, Click, End, Fix, Habit, Hook, Montage, Name, TraceShot } from './scenes.jsx';
+import { Beam, revealPolygon } from './beam.jsx';
+import { GRAIN, LeadContext } from './kit.jsx';
+import * as S from './scenes.jsx';
 import story from './story.json';
-import { SHOTS } from './timeline.js';
+import { LEAD, SHOTS, TRANSITION } from './timeline.js';
 
 // The brand's fonts (IBM Plex, SIL OFL), loaded before frame 0 so text measures right.
 const FONTS = [
@@ -35,35 +39,66 @@ if (typeof document !== 'undefined' && !document.getElementById('lp-fonts')) {
 }
 
 const DRAW = {
-  hook: Hook,
-  habit: Habit,
-  name: Name,
-  click: Click,
-  trace: TraceShot,
-  fix: Fix,
-  check: Check,
-  montage: Montage,
-  end: End,
+  hookApp: S.HookApp,
+  hookCode: S.HookCode,
+  habit: S.Habit,
+  name: S.Name,
+  click: S.Click,
+  trace: S.Trace,
+  fix: S.Fix,
+  check: S.Check,
+  open: S.Open,
+  follow: S.Follow,
+  duo: S.Duo,
+  login: S.Login,
+  claim: S.Claim,
+  end: S.End,
 };
+
+/** A shot revealed behind the beam while its transition runs, then shown whole. */
+function Revealed({ deg, lead, children }) {
+  const frame = useCurrentFrame();
+  const { fps, width: W, height: H } = useVideoConfig();
+  const p = frame / fps / TRANSITION;
+  const clip = lead && p < 1 ? revealPolygon(W, H, deg, p) : undefined;
+  return <AbsoluteFill style={clip ? { clipPath: clip } : undefined}>{children}</AbsoluteFill>;
+}
 
 export function Film({ sound = true, grain = true }) {
   const { fps } = useVideoConfig();
   GRAIN.on = grain !== false;
+  const f = (s) => Math.round(s * fps);
   return (
     <AbsoluteFill style={{ backgroundColor: '#fcf5ec' }}>
-      {SHOTS.map((s) => {
+      {SHOTS.map((s, i) => {
         const C = DRAW[s.name];
+        const lead = i === 0 ? 0 : LEAD;
+        const tail = i === SHOTS.length - 1 ? 0 : LEAD;
         return (
           <Sequence
             key={s.name}
-            from={Math.round(s.from * fps)}
-            durationInFrames={Math.round(s.dur * fps)}
+            from={f(s.from - lead)}
+            durationInFrames={f(s.dur + lead + tail)}
             name={s.name}
           >
-            <C story={story} />
+            <LeadContext.Provider value={lead}>
+              <Revealed deg={s.dir} lead={lead}>
+                <C story={story} />
+              </Revealed>
+            </LeadContext.Provider>
           </Sequence>
         );
       })}
+      {SHOTS.slice(1).map((s) => (
+        <Sequence
+          key={`beam-${s.name}`}
+          from={f(s.from - LEAD)}
+          durationInFrames={f(TRANSITION)}
+          name={`beam ${s.name}`}
+        >
+          <Beam deg={s.dir} />
+        </Sequence>
+      ))}
       {sound ? <Audio src={staticFile('score.wav')} /> : null}
     </AbsoluteFill>
   );

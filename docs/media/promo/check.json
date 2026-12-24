@@ -3,12 +3,12 @@
   "fps": 60,
   "score": {
     "lufs": -14,
-    "truePeakDb": -3.1
+    "truePeakDb": -2.7
   },
   "files": {
     "lightpath-promo-16x9.mp4": {
-      "bytes": 5778111,
-      "mb": 5.51,
+      "bytes": 7237348,
+      "mb": 6.9,
       "codec": "h264",
       "width": 1920,
       "height": 1080,
@@ -17,8 +17,8 @@
       "seconds": 24.51
     },
     "lightpath-promo-1x1.mp4": {
-      "bytes": 4722739,
-      "mb": 4.5,
+      "bytes": 5762184,
+      "mb": 5.5,
       "codec": "h264",
       "width": 1080,
       "height": 1080,
@@ -27,8 +27,8 @@
       "seconds": 24.51
     },
     "lightpath-promo-9x16.mp4": {
-      "bytes": 5588706,
-      "mb": 5.33,
+      "bytes": 7286031,
+      "mb": 6.95,
       "codec": "h264",
       "width": 1080,
       "height": 1920,
@@ -37,8 +37,8 @@
       "seconds": 24.51
     },
     "lightpath-promo.gif": {
-      "bytes": 5171431,
-      "mb": 4.93,
+      "bytes": 6127704,
+      "mb": 5.84,
       "codec": "gif",
       "width": 640,
       "height": 360,

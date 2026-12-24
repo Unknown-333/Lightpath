@@ -120,6 +120,19 @@ export function renderScore(gain = 1, level = 1) {
       add(at(t0) + k, bp(noise(), 400 + 5200 * p * p, 0.35, 'band') * env * amp * 2, p * 1.2 - 0.6);
     }
   };
+  // the beam: an airy noise sweep that peaks on the cut, with a soft rising tone under it
+  const shoom = (tc) => {
+    const bp = svf();
+    const n = 0.5 * SR;
+    let ph = 0;
+    for (let k = 0; k < n; k++) {
+      const p = k / n;
+      const env = Math.exp(-(((p - 0.5) / 0.2) ** 2));
+      ph += (2 * Math.PI * (300 + 900 * p)) / SR;
+      const v = bp(noise(), 600 + 6400 * p, 0.3, 'band') * 0.9 + Math.sin(ph) * 0.12;
+      add(at(tc - 0.25) + k, v * env * 0.42, p * 1.4 - 0.7);
+    }
+  };
   const riser = (t0, t1) => {
     const bp = svf();
     const n = (t1 - t0) * SR;
@@ -169,7 +182,7 @@ export function renderScore(gain = 1, level = 1) {
   const bar = 4 * BEAT;
   const habit = shotStart('habit');
   const name = shotStart('name');
-  const montage = shotStart('montage');
+  const montage = shotStart('open');
   const end = shotStart('end');
   const chordAt = (s) => PROG[Math.floor(s / bar + 1e-6) % 4];
   // The groove: kick on the beat, snare and clap on 2 and 4, bass in eighths, chord stabs on the
@@ -228,6 +241,7 @@ export function renderScore(gain = 1, level = 1) {
   for (const c of CUES) {
     if (c.kind === 'hit') boom(c.at, c.big);
     else if (c.kind === 'whoosh') whoosh(c.at - 0.2);
+    else if (c.kind === 'shoom') shoom(c.at);
     else if (c.kind === 'riser') riser(c.at, c.to);
     else if (c.kind === 'zip') zip(c.at, c.to);
     else if (c.kind === 'pop') blip(c.at, 1100, 420, 0.09, 0.22);
