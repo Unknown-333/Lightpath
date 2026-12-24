@@ -7,6 +7,7 @@ import { dev } from './dev.js';
 import { doctor } from './doctor.js';
 import { INIT_AGENTS, type InitAgent, init } from './init.js';
 import { serverToolNames, warmNpx } from './mcp-probe.js';
+import { openTrace } from './open.js';
 import { profileCommand, profileDir, projectDirOf } from './profile.js';
 
 /** This package's version, read from package.json (one folder up from both src/ and dist/). */
@@ -142,6 +143,16 @@ export async function main(argv: string[]): Promise<number> {
     .example('lightpath profile clear')
     .action((action: string | undefined, options: Record<string, unknown>) => {
       result = profileCommand(process.cwd(), action, options.config as string | undefined);
+    });
+
+  cli
+    .command('open [trace]', 'Write one trace as a self-contained HTML file and open it (trace id or "last")')
+    .option('--no-open', 'Only print the file path')
+    .option('--root <dir>', 'Where to look for .lightpath/daemon.json, then in each parent')
+    .example('lightpath open last')
+    .action((trace: string | undefined, options: Record<string, unknown>) => {
+      const root = (options.root as string | undefined) ?? process.cwd();
+      result = openTrace({ cwd: root, trace, open: !argv.includes('--no-open'), version: VERSION });
     });
 
   cli.help();
