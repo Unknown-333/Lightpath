@@ -5,6 +5,7 @@ import {
   type ActionRunOutcome,
   type ActionWarning,
   type IngestMessage,
+  MAX_IN_FLIGHT,
   type ScriptCoverage,
   TRACE_HEADER,
   type TraceId,
@@ -19,7 +20,7 @@ import type {
   Response,
   Route,
 } from 'playwright-core';
-import { launchBrowser } from './launch.js';
+import { launchBrowser, launchPersistent } from './launch.js';
 import { countsTowardSettle, isNoiseScript, labelFor, shouldTag, type TargetInfo } from './rules.js';
 import { type SettleReason, SettleTracker } from './settle.js';
 import { actionabilityProblem, describeTarget, resolveTarget } from './target.js';
@@ -33,6 +34,11 @@ export interface CollectorOptions {
   maxSettleMs?: number;
   headless?: boolean;
   channel?: string;
+  /**
+   * Keep the browser profile (cookies, local storage) in this folder between runs (D-158).
+   * Unset: a fresh profile each run.
+   */
+  profileDir?: string;
   /**
    * Coverage reads slower than this move the click boundary from pointer press to release
    * (default 20 ms). Tests set 0 to force the release boundary.
@@ -227,7 +233,8 @@ export class BrowserCollector {
    * loaded and before any trace on it, as `GET /api/x → 500` (D-156).
    */
   #loadFailures: string[] = [];
-
+  /** Requests that count toward the settle window and haven't ended, for a timeout's names (D-159). */
+  readonly #inFlight = new Map<Request, { method: string; path: string }>();
   constructor(opts: CollectorOptions) {
     this.#opts = opts;
     const log = opts.log ?? (() => {});
@@ -244,14 +251,20 @@ export class BrowserCollector {
   }
 
   async start(): Promise<void> {
-    this.#browser = await launchBrowser({
+    const launch = {
       ...(this.#opts.headless !== undefined ? { headless: this.#opts.headless } : {}),
       ...(this.#opts.channel ? { channel: this.#opts.channel } : {}),
-    });
+    };
     // Service workers are blocked (D-089): a worker that answers the app's fetches sends them from
     // its own context, where page.route never sees them, so no API call would join the click.
-    this.#context = await this.#browser.newContext({ viewport: null, serviceWorkers: 'block' });
-    const page = await this.#context.newPage();
+    // A saved profile (D-158) is one persistent context, set the same way in launchPersistent.
+    if (this.#opts.profileDir) {
+      this.#context = await launchPersistent(this.#opts.profileDir, launch);
+    } else {
+      this.#browser = await launchBrowser(launch);
+      this.#context = await this.#browser.newContext({ viewport: null, serviceWorkers: 'block' });
+    }
+    const page = this.#context.pages()[0] ?? (await this.#context.newPage());
     this.#page = page;
 
     const cdp = await this.#context.newCDPSession(page);
@@ -293,14 +306,23 @@ export class BrowserCollector {
       pid: process.pid,
       processTitle: `browser ${this.#opts.url}`,
       cwd: process.cwd(),
-      runtime: { name: 'chromium', version: this.#browser.version() },
+      runtime: { name: 'chromium', version: await this.#version(cdp) },
     });
 
     await page.addInitScript({ content: HOOK_SOURCE });
     await page.route('**/*', (route, request) => this.#onRoute(route, request));
-    page.on('request', (r) => countsTowardSettle(r.resourceType()) && this.#settle.requestStarted());
-    page.on('requestfinished', (r) => countsTowardSettle(r.resourceType()) && this.#settle.requestEnded());
-    page.on('requestfailed', (r) => countsTowardSettle(r.resourceType()) && this.#settle.requestEnded());
+    page.on('request', (r) => {
+      if (!countsTowardSettle(r.resourceType())) return;
+      this.#inFlight.set(r, requestKey(r));
+      this.#settle.requestStarted();
+    });
+    const ended = (r: Request) => {
+      if (!countsTowardSettle(r.resourceType())) return;
+      this.#inFlight.delete(r);
+      this.#settle.requestEnded();
+    };
+    page.on('requestfinished', ended);
+    page.on('requestfailed', ended);
     // Errors and failed requests during an action join its trace (D-121); outside one, dropped.
     page.on('pageerror', (err) => {
       const text = `${err.name && !err.message.startsWith(err.name) ? `${err.name}: ` : ''}${err.message}`;
@@ -408,7 +430,19 @@ export class BrowserCollector {
   async stop(): Promise<void> {
     this.#settle.cancel();
     await this.#clickChain;
-    await this.#browser?.close();
+    // A persistent context has no Browser object; closing it closes its browser.
+    await (this.#browser ?? this.#context)?.close();
+  }
+
+  /** The browser's version; a persistent context has no Browser to ask, so CDP does. */
+  async #version(cdp: CDPSession): Promise<string> {
+    if (this.#browser) return this.#browser.version();
+    try {
+      const { product } = await cdp.send('Browser.getVersion');
+      return product.split('/')[1] ?? product;
+    } catch {
+      return 'unknown';
+    }
   }
 
   /**
@@ -714,6 +748,19 @@ export class BrowserCollector {
       });
 
       reason = await settled;
+      // Named now, before the reads below give a slow request time to end (D-159). requestKey
+      // dropped each query; fill values are scrubbed here, the MCP answer redacts the rest.
+      const running = [...this.#inFlight.values()];
+      const settleTimeout =
+        reason === 'timeout'
+          ? {
+              afterMs: armed?.maxSettleMs ?? this.#opts.maxSettleMs ?? 5000,
+              inFlight: running
+                .slice(0, MAX_IN_FLIGHT)
+                .map((r) => ({ method: r.method, path: this.#scrub(r.path) })),
+              total: running.length,
+            }
+          : undefined;
       // A navigation that never loaded (a download, a cancelled leave) mustn't hold later windows open.
       if (this.#navigating) {
         this.#navigating = false;
@@ -721,7 +768,13 @@ export class BrowserCollector {
       }
       const coverage = await this.#take();
       await this.#emit('action', coverage, at, traceId);
-      this.#opts.send({ type: 'traceEnd', traceId, at: Date.now(), settled: reason });
+      this.#opts.send({
+        type: 'traceEnd',
+        traceId,
+        at: Date.now(),
+        settled: reason,
+        ...(settleTimeout ? { settleTimeout } : {}),
+      });
     } finally {
       if (this.#active === traceId) this.#active = undefined;
       // Only run_action reads the tagged list (and then drops it); a person's click doesn't need it.

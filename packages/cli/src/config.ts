@@ -38,6 +38,12 @@ export const LightpathConfig = z.strictObject({
   maxSettleMs: z.number().int().min(500).max(60_000).optional().describe('Longest a click can last (ms)'),
   browser: z.boolean().optional().describe('false: trace backend requests only'),
   headless: z.boolean().optional().describe('Run the browser without a window'),
+  profile: z
+    .boolean()
+    .optional()
+    .describe(
+      'true: keep the browser profile (cookies, sign-ins) between runs, in a cache folder outside the project. Use a test account. lightpath profile clear deletes it',
+    ),
   autoStart: z
     .boolean()
     .optional()

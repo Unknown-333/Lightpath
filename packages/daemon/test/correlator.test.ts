@@ -120,6 +120,21 @@ describe('Correlator', () => {
     expect(store.get('t_abc123def456')?.endedAt).toBeUndefined();
     send({ type: 'traceEnd', traceId: 't_abc123def456', at: 1400, settled: 'quiet' }, 'browser');
     expect(store.get('t_abc123def456')?.endedAt).toBe(1400);
+    expect(store.get('t_abc123def456')?.settleTimeout).toBeUndefined();
+  });
+
+  it('keeps the requests still in flight when a browser trace ends at its cap (D-159)', () => {
+    const { store, send } = setup();
+    send(
+      { type: 'traceStart', traceId: 't_abc123def456', label: 'button: Slow', target: {}, at: 900 },
+      'browser',
+    );
+    const settleTimeout = { afterMs: 500, inFlight: [{ method: 'GET', path: '/api/slow' }], total: 1 };
+    send(
+      { type: 'traceEnd', traceId: 't_abc123def456', at: 1400, settled: 'timeout', settleTimeout },
+      'browser',
+    );
+    expect(store.get('t_abc123def456')?.settleTimeout).toEqual(settleTimeout);
   });
 
   it('merges a traceStart that arrives after the backend delta', () => {
