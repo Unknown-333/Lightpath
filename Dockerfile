@@ -3,7 +3,7 @@
 # To trace a real app, run Lightpath next to your app instead: npx @lightpath-dev/cli init
 FROM node:22-slim
 
-ARG LIGHTPATH_VERSION=0.1.4
+ARG LIGHTPATH_VERSION=0.1.5
 RUN npm install --global --omit=dev "@lightpath-dev/cli@${LIGHTPATH_VERSION}" \
   && npm cache clean --force \
   && mkdir /workspace && chown node:node /workspace
