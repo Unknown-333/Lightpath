@@ -497,7 +497,7 @@ export function createMcpServer(options: McpOptions): McpServer {
 
 /** Runs the MCP server over stdio. stdout belongs to the protocol, so nothing else may print to it. */
 /** A daemon that answers `GET /v1/health`, with the folder its discovery file is in. */
-interface Live {
+export interface Live {
   info: DaemonDiscovery;
   root: string;
   started?: boolean;
@@ -536,8 +536,11 @@ function repeatedLine(runs: readonly OkAction[], asked: number): string {
   return `repeated: ${runs.length} of ${asked} runs (${ids.join(', ')}); line and call counts below are added up over them. get_trace on ${ids.at(-1)} shows the last run alone.`;
 }
 
-/** The discovery file's daemon, if it is up: a stale file (a hard-killed daemon) counts as none. */
-async function liveDaemon(workspaceRoot: string): Promise<Live | undefined> {
+/**
+ * The discovery file's daemon, at or above `workspaceRoot`, if it is up: a stale file (a
+ * hard-killed daemon) counts as none. `lightpath open` finds the daemon the same way.
+ */
+export async function liveDaemon(workspaceRoot: string): Promise<Live | undefined> {
   let found: Live;
   try {
     found = await findDaemonWithRoot(workspaceRoot);
