@@ -2,6 +2,10 @@
 
 All notable changes to Lightpath are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, any minor version can break things. Decision numbers (D-xxx) point into [decisions.md](decisions.md).
 
+## [Unreleased]
+
+- README top: Glama badge, Blog link, pitch line and star line. A root `Dockerfile`, `.dockerignore` and `glama.json` let Glama build the published `@lightpath-dev/cli` 0.1.4 and check that `lightpath mcp` answers `initialize` and `tools/list` over stdio, with no Chrome and no app.
+
 ## [0.1.4] - 2026-11-05
 
 ### Packages
