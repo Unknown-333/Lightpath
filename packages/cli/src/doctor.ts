@@ -35,7 +35,8 @@ import { profileDir, projectDirOf } from './profile.js';
 
 export interface Check {
   name: string;
-  run: () => Promise<{ ok: boolean; detail: string }>;
+  /** `warn`: passes, with a risk the person should know about (printed with "!"). */
+  run: () => Promise<{ ok: boolean; detail: string; warn?: boolean }>;
 }
 
 /** `lightpath doctor`: checks the environment and explains what to fix. */
@@ -84,32 +85,7 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
         }
       },
     },
-    {
-      name: 'Saved browser profile',
-      run: async () => {
-        let loaded: Awaited<ReturnType<typeof loadConfig>>;
-        try {
-          loaded = await loadConfig(cwd, configFile);
-        } catch {
-          return { ok: true, detail: 'not checked (see Config file)' };
-        }
-        if (!loaded?.config.profile) return { ok: true, detail: 'off (a fresh browser profile each run)' };
-        const dir = profileDir(projectDirOf(cwd, loaded.path));
-        const meta = await readFile(join(dir, PROFILE_META), 'utf8')
-          .then((t) => (JSON.parse(t) as { channel?: string }).channel)
-          .catch(() => undefined);
-        const lock = meta ? await heldLock(dir) : undefined;
-        const state = meta
-          ? `made with ${meta}${lock ? ', locked now (a browser has it open, or one crashed)' : ''}`
-          : 'not made yet';
-        return {
-          ok: true,
-          detail:
-            `${dir} (${state}). It keeps the cookies of every site you sign in to there; use a test account. ` +
-            'On macOS and Linux the browser encrypts them only weakly. Delete it with: lightpath profile clear',
-        };
-      },
-    },
+    profileCheck(cwd, configFile),
     {
       name: 'Daemon for this workspace',
       run: async () => {
@@ -135,9 +111,10 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
 
   let failed = 0;
   for (const check of checks) {
-    const { ok, detail } = await check.run();
+    const { ok, detail, warn } = await check.run();
     if (!ok) failed++;
-    process.stdout.write(`${ok ? pc.green('✓') : pc.red('✗')} ${check.name}: ${detail}\n`);
+    const mark = !ok ? pc.red('✗') : warn ? pc.yellow('!') : pc.green('✓');
+    process.stdout.write(`${mark} ${check.name}: ${detail}\n`);
   }
   return failed === 0 ? 0 : 1;
 }
@@ -420,4 +397,53 @@ export async function setupChecks(
     },
   });
   return checks;
+}
+
+/** D-158, D-163: where the saved profile is, whether it exists, and a warning with cdpPort (D-161). */
+export function profileCheck(
+  cwd: string,
+  configFile?: string,
+  /** Tests pass a folder of their own. */
+  locate: (projectDir: string) => string = profileDir,
+): Check {
+  return {
+    name: 'Saved browser profile',
+    run: async () => {
+      let loaded: Awaited<ReturnType<typeof loadConfig>>;
+      try {
+        loaded = await loadConfig(cwd, configFile);
+      } catch {
+        return { ok: true, detail: 'not checked (see Config file)' };
+      }
+      const dir = locate(projectDirOf(cwd, loaded?.path));
+      const meta = await readFile(join(dir, PROFILE_META), 'utf8')
+        .then((t) => (JSON.parse(t) as { channel?: string }).channel)
+        .catch(() => undefined);
+      if (!loaded?.config.profile) {
+        // D-163: a profile `lightpath login` made while the key is off is still on disk.
+        return {
+          ok: true,
+          detail: meta
+            ? `off, but a saved profile exists in ${dir} (made with ${meta}); lightpath dev uses it with "profile": true (lightpath init --profile). Delete it with: lightpath profile clear`
+            : 'off (a fresh browser profile each run)',
+        };
+      }
+      const lock = meta ? await heldLock(dir) : undefined;
+      const state = meta
+        ? `made with ${meta}${lock ? ', locked now (a browser has it open, or one crashed)' : ''}`
+        : 'not made yet; sign in once with: lightpath login';
+      const detail =
+        `${dir} (${state}). It keeps the cookies of every site you sign in to there; use a test account. ` +
+        'On macOS and Linux the browser encrypts them only weakly. Delete it with: lightpath profile clear';
+      // D-163, D-161: with the debugging port open, any local program can drive the signed-in browser.
+      if (loaded.config.cdpPort !== undefined) {
+        return {
+          ok: true,
+          warn: true,
+          detail: `${detail}. "cdpPort" is on too: while lightpath dev runs, any program on this computer can drive this signed-in browser with no token. Turn one of them off unless the account is a test account`,
+        };
+      }
+      return { ok: true, detail };
+    },
+  };
 }

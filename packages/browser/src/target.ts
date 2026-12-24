@@ -171,7 +171,7 @@ export async function resolveTarget(page: Page, target: string, within?: string)
       ok: false,
       error: {
         code: 'not_found',
-        message: `No element matches ${describeTarget(target, within)}.${form ? `\n${signInHint(form)}` : ''}`,
+        message: `No element matches ${describeTarget(target, within)}.${form ? `\n${signInHint(form, page.url())}` : ''}`,
         count: 0,
         candidates: await closestCandidates(page, parsed),
       },
@@ -316,7 +316,7 @@ export async function signInForm(page: Page): Promise<SignInForm | undefined> {
  * What a miss on a sign-in page says after "No element matches …" (D-139): what the page is, and a
  * run_action call built from its own fields. Values are `<placeholders>`, never typed or stored ones.
  */
-export function signInHint(form: SignInForm): string {
+export function signInHint(form: SignInForm, pageUrl?: string): string {
   const fill = form.fields.map((f) => ({ target: f.target, value: `<${f.label}>` }));
   const last = form.fields.at(-1);
   const head = 'This page is a sign-in form (it has a password field), so the app is not signed in here.';
@@ -325,11 +325,24 @@ export function signInHint(form: SignInForm): string {
     : last
       ? { target: last.target, action: 'press', fill }
       : undefined;
-  if (!call) return `${head} Sign in first, then do your step again.`;
+  // D-163: the way past it without the values. Origin and path only: a query can hold a token.
+  const page = pageUrl ? pagePath(pageUrl) : undefined;
+  const login = `\nOr ask the user to sign in once with a test account: lightpath login${page ? ` ${page}` : ''} (it needs "profile": true; lightpath init --profile sets it), then do your step again.`;
+  if (!call) return `${head} Sign in first, then do your step again.${login}`;
   return (
     `${head} Sign in first with its own fields, putting the real values in place of the <...> ones, then do your step again:\n` +
-    `  run_action ${JSON.stringify(call)}`
+    `  run_action ${JSON.stringify(call)}${login}`
   );
+}
+
+/** `http://localhost:5173/login` from a page URL: no query, no fragment. Undefined when not http(s). */
+function pagePath(url: string): string | undefined {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? `${u.origin}${u.pathname}` : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Up to 10 role-and-name pairs on the page, closest to the target first. */
