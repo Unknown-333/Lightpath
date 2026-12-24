@@ -8,6 +8,7 @@
 // SHOP_SIGNIN_API_PORT move the sign-in gate's Vite port and its /api proxy.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,7 +16,9 @@ import { fileURLToPath } from 'node:url';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const shop = join(repo, 'examples', 'shop');
-const { login, profileDir } = await import(new URL('../packages/cli/dist/index.js', import.meta.url).href);
+const dist = (pkg) => new URL(`../packages/${pkg}/dist/index.js`, import.meta.url).href;
+const { login, profileDir } = await import(dist('cli'));
+const { heldLock } = await import(dist('browser'));
 
 const WEB_PORT = Number(process.env.SHOP_SIGNIN_WEB_PORT) || 5173;
 const WEB = `http://localhost:${WEB_PORT}`;
@@ -116,6 +119,15 @@ try {
   await first.close();
   first = undefined;
   check(await portFree(), 'closing the first MCP client stopped lightpath dev');
+  // Its browser may take a moment longer to let go of the profile.
+  const lockNow = await heldLock(dir);
+  if (lockNow)
+    console.log(
+      `lock right after the stop: ${lockNow} -> ${await readlink(lockNow).catch(() => '(a file)')}`,
+    );
+  const lockDeadline = Date.now() + 15_000;
+  while ((await heldLock(dir)) && Date.now() < lockDeadline) await new Promise((r) => setTimeout(r, 250));
+  check(!(await heldLock(dir)), 'the profile is free within 15 s of lightpath dev stopping');
   loginLines.length = 0;
   const code = await login({
     cwd: shop,
