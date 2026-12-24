@@ -229,6 +229,8 @@ describe('renderTraceHtml', () => {
       phases: [{ kind: 'backend', request: 0 }],
       functions: [{ ...(trace.functions?.[1] as FunctionHit), phase: 0 }],
       problems: [],
+      problemsDropped: 3,
+      settleTimeout: { afterMs: 5000, inFlight: [{ method: 'GET', path: '/api/jobs/7' }], total: 1 },
     };
     const page = renderTraceHtml(t, {
       version: '9.9.9',
@@ -237,6 +239,8 @@ describe('renderTraceHtml', () => {
     expect(page).toContain('<dd>backend request</dd>');
     expect(page).not.toContain('Browser code');
     expect(page).toContain('Changed after this trace');
+    expect(page).toContain('3 more problems happened than the trace keeps');
+    expect(page).toContain('the trace closed at 5000 ms with 1 request still in flight: GET /api/jobs/7');
   });
 });
 
