@@ -61,6 +61,27 @@ jobs:
       - run: node scripts/e2e-signin.mjs
       - run: LIGHTPATH_BROWSER_TESTS=1 pnpm --filter @lightpath-dev/browser test
 
+  playwright-test:
+    name: Playwright Test fixture (examples/invoices in Chrome)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # @lightpath-dev/playwright (D-166): the example test's report carries its click's trace, and the
+      # nearby inputs (no Lightpath, no request, a failing test, a retry, two workers) behave.
+      - run: node scripts/e2e-playwright-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-test-report
+          path: examples/invoices/e2e/playwright-report
+          if-no-files-found: ignore
+
   editor:
     name: editor end-to-end (VS Code + example shop)
     runs-on: ubuntu-latest
