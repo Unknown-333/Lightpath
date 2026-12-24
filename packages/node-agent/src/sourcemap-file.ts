@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { dirname, isAbsolute, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /**
  * Largest .map file the agent forwards. Base64 adds a third, so a map at this limit plus a large
@@ -27,7 +28,7 @@ interface RawSourceMap {
  * - at most MAX_MAP_BYTES, and it must parse as a version 3 source map.
  *
  * `sources` are made absolute against the map's own location (and its `sourceRoot`), so the daemon
- * resolves them correctly even when the map isn't next to the script.
+ * resolves them correctly even when the map isn't next to the script, and webpack's are found on disk (D-172).
  * Returns `undefined` whenever any of that fails; the script is then shown as generated code.
  */
 export function readExternalSourceMap(
@@ -61,6 +62,7 @@ export function readExternalSourceMap(
   const base = root ? toUrl(root.endsWith('/') || root.endsWith('\\') ? root : `${root}/`, mapUrl) : mapUrl;
   if (!base) return undefined;
   map.sources = map.sources.map((s: unknown) => (typeof s === 'string' ? (toUrl(s, base)?.href ?? s) : s));
+  map.sources = webpackSourcesToFiles(map.sources, dirname(fileURLToPath(mapUrl)), inWorkspace);
   delete map.sourceRoot;
   return `data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`;
 }
@@ -84,5 +86,84 @@ function toUrl(value: string, base: URL): URL | undefined {
     return new URL(value, base);
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The module path in a webpack URL, `webpack://<name>/./src/a.ts?hash` or `webpack-internal:///./src/a.ts`,
+ * or undefined for any other URL, a `node_modules` module or webpack's runtime. Same rule as
+ * `webpackModulePath` in packages/core/src/resolve.ts (D-087); copied because the agent has no
+ * runtime dependencies.
+ */
+export function webpackModule(url: string): string | undefined {
+  const match = /^webpack(?:-internal)?:\/\/[^/]*\/(.*)$/.exec(url);
+  if (!match) return undefined;
+  const request = (match[1] ?? '').split('!').pop()?.split(/[?#]/)[0] ?? '';
+  if (request === '' || /(^|[/\\])node_modules[/\\]/.test(request)) return undefined;
+  if (/^(webpack\/|\(webpack\)|external )/.test(request)) return undefined;
+  return request;
+}
+
+/**
+ * D-172: webpack writes sources relative to its `context` folder, which the map doesn't name. Each
+ * `webpack://` source with a relative module path becomes the file URL of the nearest folder, from
+ * `startDir` up to the workspace root, that has that file. Sources no folder has are left as they
+ * are. Returns `sources` itself when nothing changed.
+ */
+export function webpackSourcesToFiles(
+  sources: unknown[],
+  startDir: string,
+  inWorkspace: (fileUrl: string) => boolean,
+): unknown[] {
+  let changed = false;
+  const out = sources.map((s) => {
+    const rel = typeof s === 'string' ? webpackModule(s) : undefined;
+    if (rel === undefined || isAbsolute(rel) || WINDOWS_ABSOLUTE.test(rel)) return s;
+    for (let dir = startDir; inWorkspace(pathToFileURL(dir).href); dir = dirname(dir)) {
+      const file = join(dir, rel);
+      if (inWorkspace(pathToFileURL(file).href) && isFile(file)) {
+        changed = true;
+        return pathToFileURL(file).href;
+      }
+      if (dirname(dir) === dir) break;
+    }
+    return s;
+  });
+  return changed ? out : sources;
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An inline `data:` map with its webpack sources found on disk from `startDir` (D-172), or the same
+ * URL when it has none, nothing changed, or it can't be read.
+ */
+export function withWebpackFiles(
+  dataUrl: string,
+  startDir: string | undefined,
+  inWorkspace: (fileUrl: string) => boolean,
+): string {
+  const comma = dataUrl.indexOf(',');
+  if (startDir === undefined || comma < 0) return dataUrl;
+  try {
+    const body = dataUrl.slice(comma + 1);
+    const json = dataUrl.slice(0, comma).endsWith(';base64')
+      ? Buffer.from(body, 'base64').toString('utf8')
+      : decodeURIComponent(body);
+    if (!json.includes('webpack')) return dataUrl;
+    const map = JSON.parse(json) as RawSourceMap;
+    if (!Array.isArray(map.sources)) return dataUrl;
+    const sources = webpackSourcesToFiles(map.sources, startDir, inWorkspace);
+    if (sources === map.sources) return dataUrl;
+    map.sources = sources;
+    return `data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`;
+  } catch {
+    return dataUrl;
   }
 }

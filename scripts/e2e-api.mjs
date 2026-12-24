@@ -58,6 +58,11 @@ const checkoutLines = {
   },
 };
 
+const fastifyLines = {
+  ...checkoutLines,
+  'fastify/server.ts': { dark: ['reply.code(result.status)'], lit: ['reply.code(201)'] },
+};
+
 /**
  * Each run: where to start it, the command, the body to POST, the route file the trace must contain,
  * other files it must contain, lines that must be dark or lit (found by text), and the run whose
@@ -109,10 +114,7 @@ const RUNS = [
     command: [node, ...strip, 'fastify/server.ts'],
     order: backendOrder,
     files: ['fastify/server.ts', 'shared/checkout.ts'],
-    lines: {
-      ...checkoutLines,
-      'fastify/server.ts': { dark: ['reply.code(result.status)'], lit: ['reply.code(201)'] },
-    },
+    lines: fastifyLines,
   },
   {
     name: 'nest',
@@ -128,6 +130,52 @@ const RUNS = [
     // Nest's own code runs from node_modules and is dropped; the shared checkout must match Fastify's.
     sameAs: 'fastify',
     noDist: true,
+  },
+  // Bundled builds (D-172): the Fastify app and its dependencies in one file, built by
+  // examples/backends' esbuild.config.mjs and webpack.config.mjs. Same lines as type stripping.
+  {
+    name: 'fastify: esbuild',
+    cwd: backends,
+    build: () => esbuild('dist/esbuild'),
+    command: [node, 'dist/esbuild/server.mjs'],
+    ...bundled,
+  },
+  {
+    // Node's own source map support changes stack traces only; Lightpath reads the map itself.
+    name: 'fastify: esbuild, minified, inline map without sourcesContent, --enable-source-maps',
+    cwd: backends,
+    build: () => esbuild('dist/esbuild-min', { minify: true, sourcemap: 'inline', sourcesContent: false }),
+    command: [node, '--enable-source-maps', 'dist/esbuild-min/server.mjs'],
+    ...bundled,
+  },
+  {
+    name: 'fastify: webpack',
+    cwd: backends,
+    build: () => webpackBuild('dist/webpack'),
+    command: [node, 'dist/webpack/server.cjs'],
+    ...bundled,
+  },
+  {
+    // webpack's sources are relative to its `context` (examples/backends), not to where Lightpath runs.
+    name: 'fastify: webpack, run from the repo root',
+    cwd: repo,
+    build: () => webpackBuild('dist/webpack'),
+    command: [node, 'examples/backends/dist/webpack/server.cjs'],
+    ...bundled,
+    files: bundled.files.map((f) => `examples/backends/${f}`),
+    lines: Object.fromEntries(Object.entries(fastifyLines).map(([f, l]) => [`examples/backends/${f}`, l])),
+    prefix: 'examples/backends/',
+  },
+  {
+    // Each module runs as its own eval'd script with an inline map. Cheap maps have no columns: the
+    // route line `app.post(..., async (request, reply) => {` maps to `app`, which ran at start-up, so
+    // the handler's first line shows as not run (docs/bundled-backends.md). The rest must match.
+    name: 'fastify: webpack eval-cheap-module-source-map',
+    cwd: backends,
+    build: () => webpackBuild('dist/webpack-eval', { devtool: 'eval-cheap-module-source-map' }),
+    command: [node, 'dist/webpack-eval/server.cjs'],
+    ...bundled,
+    except: { 'fastify/server.ts': ['app.post<'] },
   },
   {
     // Everything comes from the config file: no `--` command and no `--no-browser` flag.
@@ -151,6 +199,12 @@ const CONFIG_NAME = 'lightpath.e2e.config.json';
 function tsc(cwd, project, outDir) {
   rmSync(join(cwd, outDir), { recursive: true, force: true });
   execFileSync(node, [tscBin, '-p', project], { cwd, stdio: 'inherit' });
+}
+
+/** Runs one of examples/backends' bundler configs (esbuild.config.mjs, webpack.config.mjs). */
+function bundle(config, outDir) {
+  rmSync(join(backends, outDir), { recursive: true, force: true });
+  execFileSync(node, [config], { cwd: backends, stdio: 'inherit' });
 }
 
 const API = 'http://127.0.0.1:3001';
@@ -305,6 +359,7 @@ try {
     run.build?.();
     const { trace, output } = await traceOrder(run);
     results[run.name] = trace;
+    console.log(`TMPDBG ${JSON.stringify({ files: trace.files.map((f) => [f.path, lineSet(f)]), dropped: trace.dropped })}`);
     check(
       trace.requests.some((r) => r.method === 'POST' && r.path === '/api/orders' && r.status === 201),
       `${run.name}: the trace records POST /api/orders 201`,
