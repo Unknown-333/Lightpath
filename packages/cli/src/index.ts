@@ -17,6 +17,7 @@ export {
   type Agent,
   agentsBlock,
   devCommand,
+  enableProfile,
   genericSnippet,
   INIT_AGENTS,
   type InitAgent,
@@ -25,5 +26,7 @@ export {
   mcpCommand,
   mcpEntry,
 } from './init.js';
+export { type LoginOptions, login } from './login.js';
 export { main, VERSION } from './main.js';
 export { type ProbeResult, probeMcpCommand, serverToolNames } from './mcp-probe.js';
+export { profileDir } from './profile.js';

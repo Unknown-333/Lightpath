@@ -14,7 +14,9 @@ import { CACHE_DIR, npm, REPO_DIR, run, SHOP_DIR, sha256, TRIALS_ROOT } from './
 
 // Bump when the way the template is built changes, so old caches aren't reused.
 const TEMPLATE_VERSION = 1;
-const SKIP = new Set(['node_modules', 'dist', '.lightpath']);
+// signin/ is the sign-in gate for scripts/e2e-signin.mjs (D-163), added after this suite's runs:
+// left out so a trial copy stays the shop it was.
+const SKIP = new Set(['node_modules', 'dist', '.lightpath', 'signin']);
 
 function shopFiles(dir = SHOP_DIR) {
   const files = [];

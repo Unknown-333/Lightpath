@@ -201,6 +201,32 @@ export interface InitOptions {
   warm?: typeof warmNpx;
   /** `--with-playwright` (D-161): also a Playwright MCP entry on Lightpath's debugging port. */
   withPlaywright?: boolean;
+  /** `--profile` (D-163): also `"profile": true`. */
+  profile?: boolean;
+}
+
+/** What `--profile` prints after writing the key (D-163). */
+export const PROFILE_NOTE =
+  'note      "profile": true keeps cookies and sign-ins between runs, in a folder outside the project. Use a test account. Sign in once with: lightpath login. Delete it with: lightpath profile clear';
+
+/**
+ * `lightpath init --profile` with no `--agent` (D-163): sets `"profile": true` in
+ * lightpath.config.json and touches nothing else. The file is plain JSON (`loadConfig` reads it
+ * with JSON.parse), so one that doesn't parse is left as is, with the line to add by hand.
+ */
+export async function enableProfile(cwd: string, out: (line: string) => void = console.log): Promise<number> {
+  const path = join(cwd, CONFIG_FILE);
+  const raw = await readFile(path, 'utf8').catch(() => undefined);
+  const lp = raw === undefined ? {} : parseJson(raw);
+  if (!isPlainObject(lp)) {
+    out(`skipped   ${CONFIG_FILE} (isn't valid JSON; left as is)`);
+    out(`Add this to ${CONFIG_FILE} by hand: "profile": true`);
+    return 1;
+  }
+  const next = lp.profile === true ? raw : `${JSON.stringify({ ...lp, profile: true }, null, 2)}\n`;
+  out(`${(await writeIfChanged(path, raw, next as string)).padEnd(9)} ${CONFIG_FILE}`);
+  out(PROFILE_NOTE);
+  return 0;
 }
 
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped';
@@ -297,8 +323,10 @@ export async function init(options: InitOptions): Promise<number> {
       add.autoStart = true;
     }
     if (cdpPort !== undefined && lp.cdpPort === undefined) add.cdpPort = cdpPort;
+    if (options.profile && lp.profile !== true) add.profile = true;
     const next = { ...lp, ...add };
     report(await writeIfChanged(lpPath, lpRaw, `${JSON.stringify(next, null, 2)}\n`), CONFIG_FILE);
+    if (options.profile) out(PROFILE_NOTE);
     if (lp.command === undefined && !command) {
       out(
         'note      package.json has no "dev" script, so no "command" was written and auto-start stays off.',

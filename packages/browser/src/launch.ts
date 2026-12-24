@@ -1,4 +1,5 @@
-import { chmod, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, readlink, writeFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, type BrowserContext, chromium } from 'playwright-core';
 
@@ -101,19 +102,39 @@ export async function launchPersistent(
   );
 }
 
-/** The lock file in a profile folder, if there is one (a dangling symlink counts). */
+/**
+ * The lock file in a profile folder, if there is one (a dangling symlink counts). Except a stale
+ * `SingletonLock` (D-163): Chrome's symlink names `<host>-<pid>`, and on this host with that
+ * process gone, Chrome itself takes the profile over, so it isn't held. Seen in CI on Linux:
+ * `lightpath login` found a `SingletonLock` right after `lightpath dev` stopped.
+ */
 export async function heldLock(userDataDir: string): Promise<string | undefined> {
   for (const name of LOCK_FILES) {
     const path = join(userDataDir, name);
     if (
-      await lstat(path).then(
+      !(await lstat(path).then(
         () => true,
         () => false,
-      )
+      ))
     )
-      return path;
+      continue;
+    if (name === 'SingletonLock' && (await staleSingleton(path))) continue;
+    return path;
   }
   return undefined;
+}
+
+async function staleSingleton(path: string): Promise<boolean> {
+  const target = await readlink(path).catch(() => undefined);
+  const m = target ? /^(.+)-(\d+)$/.exec(target) : null;
+  if (!m || m[1] !== hostname()) return false;
+  try {
+    process.kill(Number(m[2]), 0);
+    return false;
+  } catch (err) {
+    // EPERM: the process is there, run by another user.
+    return (err as NodeJS.ErrnoException).code === 'ESRCH';
+  }
 }
 
 /** The held-lock error, with the command that removes the lock in cmd and in a POSIX shell. */

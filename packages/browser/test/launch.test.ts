@@ -1,9 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserContext } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { launchPersistent, lockMessage, type PersistentLauncher, PROFILE_META } from '../src/launch.js';
+import {
+  heldLock,
+  launchPersistent,
+  lockMessage,
+  type PersistentLauncher,
+  PROFILE_META,
+} from '../src/launch.js';
 
 // The saved profile's launch rules (D-158), with a fake launcher: no browser starts.
 let dir: string;
@@ -59,6 +65,25 @@ describe('launchPersistent (D-158)', () => {
     expect((err as Error).message).toContain(`cmd:   del "${lock.replace(/\//g, '\\')}"`);
     expect((err as Error).message).toContain(`POSIX: rm -f "${lock.replace(/\\/g, '/')}"`);
   });
+
+  // Symlinks need admin rights on Windows, and Chrome's Windows lock is a plain file.
+  it.skipIf(process.platform === 'win32')(
+    "doesn't count a SingletonLock whose process is gone on this host (D-163)",
+    async () => {
+      mkdirSync(dir, { recursive: true });
+      const lock = join(dir, 'SingletonLock');
+      symlinkSync(`${hostname()}-${process.pid}`, lock);
+      expect(await heldLock(dir)).toBe(lock);
+      rmSync(lock);
+      // A pid above Linux's and macOS's limits is never running.
+      symlinkSync(`${hostname()}-99999999`, lock);
+      expect(await heldLock(dir)).toBeUndefined();
+      rmSync(lock);
+      // Another host's lock (a shared folder) counts: its process can't be checked from here.
+      symlinkSync('another-host-99999999', lock);
+      expect(await heldLock(dir)).toBe(lock);
+    },
+  );
 
   it.skipIf(process.platform === 'win32')('makes the folder user-only on macOS and Linux', async () => {
     await launchPersistent(dir, {}, fake(['chrome']).launch);
