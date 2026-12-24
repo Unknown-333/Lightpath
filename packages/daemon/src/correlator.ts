@@ -138,6 +138,7 @@ export class Correlator {
         const p = this.#pending.get(message.traceId);
         if (p) {
           p.trace.endedAt = message.at;
+          if (message.settleTimeout) p.trace.settleTimeout = message.settleTimeout;
           this.#publish(p);
         }
         return;

@@ -74,6 +74,10 @@
       "description": "Run the browser without a window",
       "type": "boolean"
     },
+    "profile": {
+      "description": "true: keep the browser profile (cookies, sign-ins) between runs, in a cache folder outside the project. Use a test account. lightpath profile clear deletes it",
+      "type": "boolean"
+    },
     "autoStart": {
       "description": "true: lightpath mcp runs \"command\" with lightpath dev when a tool needs it and it isn't running",
       "type": "boolean"

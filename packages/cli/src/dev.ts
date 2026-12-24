@@ -32,6 +32,8 @@ export interface DevOptions {
   maxSettleMs?: number | undefined;
   browser?: boolean | undefined;
   headless?: boolean | undefined;
+  /** Saved browser profile folder ("profile": true, D-158); unset: a fresh profile each run. */
+  profileDir?: string | undefined;
   debug?: boolean | undefined;
   cwd?: string | undefined;
 }
@@ -94,6 +96,7 @@ export async function dev(options: DevOptions): Promise<number> {
       ...(options.settleMs !== undefined ? { settleMs: options.settleMs } : {}),
       ...(options.maxSettleMs !== undefined ? { maxSettleMs: options.maxSettleMs } : {}),
       ...(options.headless !== undefined ? { headless: options.headless } : {}),
+      ...(options.profileDir ? { profileDir: options.profileDir } : {}),
       send: (m) => ingestLocal(daemon, m),
       notice: (m) => say(pc.yellow(m)),
       ...(options.debug ? { log: say } : {}),
@@ -103,6 +106,8 @@ export async function dev(options: DevOptions): Promise<number> {
       // run_action (POST /v1/action) acts on this page from now on (D-115).
       const runner = collector;
       daemon.setActionRunner((request) => runner.runAction(request));
+      if (options.profileDir)
+        say(`saved browser profile: ${pc.dim(options.profileDir)} (use a test account)`);
       say(`watching ${pc.cyan(url)}. Click anything in the browser window.`);
     } catch (err) {
       say(pc.red((err as Error).message));

@@ -1,12 +1,14 @@
-import type {
-  FileHits,
-  FunctionHit,
-  Trace,
-  TracePhase,
-  TraceProblem,
-  TraceRequest,
+import {
+  type FileHits,
+  type FunctionHit,
+  MAX_IN_FLIGHT,
+  type Trace,
+  type TracePhase,
+  type TraceProblem,
+  type TraceRequest,
 } from '@lightpath-dev/protocol';
 import { droppedFiles, type FileBlock, fit, MAX_CHARS, type SummaryParts } from './budget.js';
+import { redact } from './redact.js';
 
 const MAX_REQUEST_LINES = 20;
 
@@ -98,7 +100,25 @@ export function problemLines(trace: Trace): string[] {
   if (errors.total > 0) out.push(`errors: ${errors.total}${first ? ` (first: ${problemText(first)})` : ''}`);
   const failed = failedRequestsOf(trace);
   if (failed.length > 0) out.push(`failed requests: ${failed.length} (first: ${failed[0]})`);
+  const late = timeoutLine(trace);
+  if (late) out.push(late);
   return out;
+}
+
+/**
+ * D-159: a browser window that ended at its cap, with the requests still running then (at most
+ * 5 named, query never kept, redacted). Their code, and what runs after them, may come later.
+ */
+export function timeoutLine(trace: Trace): string | undefined {
+  const t = trace.settleTimeout;
+  if (!t) return undefined;
+  const n = Math.max(t.total, t.inFlight.length);
+  const names = t.inFlight.slice(0, MAX_IN_FLIGHT).map((r) => redact(`${r.method} ${r.path.split('?')[0]}`));
+  if (n > names.length) names.push(`${n - names.length} more`);
+  const what = n
+    ? `with ${n} request${n === 1 ? '' : 's'} still in flight: ${names.join(', ')}`
+    : 'while the page was still loading';
+  return `timeout: the trace closed at ${t.afterMs} ms ${what}. Lines marked "not run" may only be not run yet.`;
 }
 
 /** `checkout 21-33 ×1 not run: 29`. */
