@@ -75,7 +75,7 @@ npx @lightpath-dev/cli doctor                     # checks what init wrote
 
 That's all. The first time the agent calls a Lightpath tool, Lightpath starts your dev server and its own browser by itself, and stops them when the agent closes.
 
-Needs Node.js 22.12+ and Chrome or Edge. Latest release: 0.1.2 ([release notes](https://github.com/Unknown-333/Lightpath/releases/tag/v0.1.2), [CHANGELOG](CHANGELOG.md)).
+Needs Node.js 22.12+ and Chrome or Edge. What changed: [latest release notes](https://github.com/Unknown-333/Lightpath/releases/latest), [CHANGELOG](CHANGELOG.md).
 
 ## What your agent gets
 
@@ -135,8 +135,9 @@ Options on `run_action`, new in 0.1.1:
 | `compareTo`   | Re-runs the action and returns the new trace plus what ran in only one of the two, so a fix is checked in one call ([D-144](decisions.md), `scripts/e2e-invoices-fix.mjs`)     |
 | `times`       | Repeats the same action, up to 5 times, in one call and one trace ([D-142](decisions.md))                                                                                      |
 | `includeCode` | Adds the code of the lines that ran, with not-run lines folded. Off by default, because it makes answers about 4-6 times longer ([D-145](decisions.md), [D-146](decisions.md)) |
+| `follow`      | New in 0.1.6: later requests whose path contains this text, like a job's polls, join the trace ([docs](docs/follow-requests.md), [D-164](decisions.md))                        |
 
-When a target isn't found, the answer names the closest buttons and links on the page, and says when the page is a sign-in form ([D-139](decisions.md)). Code in any answer is redacted the same way as everything else: keys and tokens written in your source come back as `[redacted]`.
+When a target isn't found, the answer names the closest buttons and links on the page, and says when the page is a sign-in form ([D-139](decisions.md)). On a sign-in form it also names `lightpath login`, so a person can sign in once ([below](#apps-behind-a-sign-in-page)). Code in any answer is redacted the same way as everything else: keys and tokens written in your source come back as `[redacted]`.
 
 ## Set up your agent
 
@@ -216,6 +217,43 @@ That adds `"cdpPort": 9333` to `lightpath.config.json` and a second server next 
 - On Windows, `init` writes both servers with `"command": "cmd"` and `"args": ["/c", "npx", ...]`.
 - Tested with `@playwright/mcp` 0.0.88 on the example invoices app (`scripts/e2e-playwright-mcp.mjs`).
 
+## Apps behind a sign-in page
+
+New in 0.1.6. A person signs in once with a test account, and `lightpath dev` starts signed in from then on:
+
+```sh
+npx @lightpath-dev/cli init --profile   # sets "profile": true in lightpath.config.json
+npx @lightpath-dev/cli login http://localhost:5173/login   # your sign-in page; sign in, then close the window
+```
+
+Without a URL, `login` opens `"url"` from `lightpath.config.json`.
+
+`lightpath login` never reads, types or stores a password. The cookies stay in your user cache folder, outside the project; `lightpath profile clear` deletes them. Details and limits (OAuth pages, Google sign-in): [docs/sign-in.md](docs/sign-in.md) ([D-163](decisions.md)).
+
+## A trace as a web page
+
+New in 0.1.6. `lightpath open` writes one trace as one HTML file and opens it in your browser, with each file's code and every line marked "ran ×N", "not run" or "unknown":
+
+```sh
+npx @lightpath-dev/cli open last
+```
+
+The file goes to `.lightpath/html/`, is redacted like every answer, and loads nothing from the network, so you can send it to someone. It needs `lightpath dev` running: traces live in its memory. [docs/html-trace.md](docs/html-trace.md) ([D-165](decisions.md)).
+
+## Playwright Test
+
+New in 0.1.6. `@lightpath-dev/playwright` gives Playwright Test a `test` whose report shows the code each click ran:
+
+```sh
+npm install -D @lightpath-dev/playwright @playwright/test
+```
+
+```ts
+import { expect, test } from '@lightpath-dev/playwright';
+```
+
+It needs `lightpath dev` running with `"cdpPort"` set. Without it, your tests run as before. Only Playwright worker 0 is traced, so use `--workers=1` for traces in every test. Setup and limits: [docs/playwright-test.md](docs/playwright-test.md) ([D-166](decisions.md)).
+
 ## How it works
 
 ```
@@ -244,11 +282,11 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PROTOCOL.md](docs/PROT
 - Node backends. A Python agent is a preview and isn't joined into click traces yet.
 - `run_action` does click, Enter and Space, with fields filled first. Not hover, drag, file upload, dialogs, popups or iframes ([docs/design/agent-loop.md](docs/design/agent-loop.md), section 15).
 - Not traced yet: WebSocket messages (socket.io), Web Workers, Next.js server components, worker threads.
-- Overlapping requests in one process can't be told apart; their traces say "overlapped".
+- Overlapping requests in one process can't be told apart; their traces say "overlapped". When a timer the request didn't start fires during it, the trace says "other async work ran during this request"; its lines may be in the trace ([docs/shared-isolate.md](docs/shared-isolate.md), [D-167](decisions.md)).
 - In very large apps (over about 3,000 React components in dev mode), clicks are traced from the mouse release, so `pointerdown` and `mousedown` handlers are left out.
 - webpack needs source maps in development (`devtool: 'eval-cheap-module-source-map'`); Lightpath says so when they're missing. Vite needs nothing.
 - Service workers are off in Lightpath's browser, so requests stay visible to it. Offline mode and push don't work there.
-- A click's trace closes after `maxSettleMs` (5,000 ms) even if requests are still running. The answer then names them, and lines marked "not run" may only be not run yet.
+- A click's trace closes after `maxSettleMs` (5,000 ms) even if requests are still running. The answer then names them, and lines marked "not run" may only be not run yet. Requests that start later, like progress polls, join only with `follow`.
 
 Found another? [Open an issue](https://github.com/Unknown-333/Lightpath/issues) with your stack and what you clicked.
 
@@ -316,6 +354,7 @@ Flags are enough for most apps. To save them, or to hide generated code, put a `
 | `roots`                   | Folders whose files show in traces (default: this one)                                                                                                                                                                                                                                                   |
 | `ignore`                  | Globs for files to leave out of traces                                                                                                                                                                                                                                                                   |
 | `settleMs`, `maxSettleMs` | How long a click waits for quiet (300 ms) and at most (5,000 ms)                                                                                                                                                                                                                                         |
+| `follow`                  | The default `follow` text for `run_action` calls that pass none ([docs/follow-requests.md](docs/follow-requests.md))                                                                                                                                                                                     |
 | `browser`, `headless`     | `browser: false` traces backend requests only; `headless: true` hides the window                                                                                                                                                                                                                         |
 | `profile`                 | `true` keeps the browser's cookies and sign-ins between runs (off by default). They are saved in your user cache folder, outside the project, for whatever sites you sign in to; on macOS and Linux the browser encrypts them only weakly, so use a test account. `lightpath profile clear` deletes them |
 | `cdpPort`                 | Opens Chrome's debugging port on 127.0.0.1 at this port (off by default), for [Playwright MCP](#lightpath--playwright-mcp). Any program on your computer can drive the browser while it runs                                                                                                             |
@@ -357,17 +396,18 @@ corepack pnpm --filter invoices lightpath   # the app in the GIF; or: --filter s
 
 ## Packages
 
-| Package                                            | What it does                                           |
-| -------------------------------------------------- | ------------------------------------------------------ |
-| [`@lightpath-dev/cli`](packages/cli)               | `lightpath init`, `mcp`, `dev`, `doctor`               |
-| [`@lightpath-dev/mcp`](packages/mcp)               | The MCP tools                                          |
-| [`@lightpath-dev/daemon`](packages/daemon)         | Receives coverage, builds traces, runs actions         |
-| [`@lightpath-dev/browser`](packages/browser)       | Chrome launcher, click boundary, frontend coverage     |
-| [`@lightpath-dev/node-agent`](packages/node-agent) | Runs inside your Node process; no dependencies         |
-| [`@lightpath-dev/core`](packages/core)             | Coverage ranges to source lines; pure and fully tested |
-| [`@lightpath-dev/protocol`](packages/protocol)     | Message schemas and the daemon client                  |
-| [`lightpath-vscode`](extensions/vscode)            | Editor highlights and replay (0.0.1)                   |
-| [`lightpath-agent`](agents/python) (PyPI)          | Python agent with WSGI and ASGI middleware (preview)   |
+| Package                                            | What it does                                              |
+| -------------------------------------------------- | --------------------------------------------------------- |
+| [`@lightpath-dev/cli`](packages/cli)               | `lightpath init`, `mcp`, `dev`, `doctor`, `login`, `open` |
+| [`@lightpath-dev/playwright`](packages/playwright) | Playwright Test fixture: traces in each test's report     |
+| [`@lightpath-dev/mcp`](packages/mcp)               | The MCP tools                                             |
+| [`@lightpath-dev/daemon`](packages/daemon)         | Receives coverage, builds traces, runs actions            |
+| [`@lightpath-dev/browser`](packages/browser)       | Chrome launcher, click boundary, frontend coverage        |
+| [`@lightpath-dev/node-agent`](packages/node-agent) | Runs inside your Node process; no dependencies            |
+| [`@lightpath-dev/core`](packages/core)             | Coverage ranges to source lines; pure and fully tested    |
+| [`@lightpath-dev/protocol`](packages/protocol)     | Message schemas and the daemon client                     |
+| [`lightpath-vscode`](extensions/vscode)            | Editor highlights and replay (0.0.1)                      |
+| [`lightpath-agent`](agents/python) (PyPI)          | Python agent with WSGI and ASGI middleware (preview)      |
 
 ## Roadmap
 

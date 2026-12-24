@@ -39,6 +39,17 @@ Without an agent, `npx @lightpath-dev/cli dev -- npm run dev` opens your app and
 | `lightpath mcp`                                              | MCP server over stdio: `run_action`, `run_request`, `find_code_for_action`, `get_trace`, `diff_traces`, `list_traces` |
 | `lightpath dev`                                              | Runs your dev command with Lightpath and opens your app                                                               |
 | `lightpath doctor`                                           | Checks Node, the browser, the agent, your config file and what init wrote                                             |
+| `lightpath init --profile`                                   | Sets `"profile": true`, so sign-ins are kept between runs                                                             |
+| `lightpath login [url]`                                      | Opens the browser on the saved profile so you sign in once, with a test account                                       |
+| `lightpath open [traceId\|last]`                             | Writes one trace as a self-contained HTML page and opens it                                                           |
+
+New in 0.1.6:
+
+- [Sign in once](https://github.com/Unknown-333/Lightpath/blob/main/docs/sign-in.md) with `lightpath login`; `run_action`'s sign-in hint names the command.
+- [`follow` on `run_action`](https://github.com/Unknown-333/Lightpath/blob/main/docs/follow-requests.md): later requests to one path, like a job's progress polls, join the click's trace.
+- [`lightpath open`](https://github.com/Unknown-333/Lightpath/blob/main/docs/html-trace.md): one trace as one HTML page you can send to someone.
+- [`@lightpath-dev/playwright`](https://github.com/Unknown-333/Lightpath/blob/main/docs/playwright-test.md): each Playwright Test report shows the code its clicks ran.
+- [Shared isolate line](https://github.com/Unknown-333/Lightpath/blob/main/docs/shared-isolate.md): a Node trace says when a timer the request didn't start ran during it.
 
 Everything stays on your machine: the daemon listens on `127.0.0.1` only and needs a token, and secrets are redacted in every tool answer.
 

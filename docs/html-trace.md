@@ -6,7 +6,7 @@
 
 ## Use it
 
-`open` is new after 0.1.5: it is in the repo now and ships with the next release.
+`open` is new in 0.1.6.
 
 With `lightpath dev` running (or started by your agent), do the action, then:
 

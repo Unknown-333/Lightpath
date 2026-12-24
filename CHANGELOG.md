@@ -2,6 +2,31 @@
 
 All notable changes to Lightpath are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, any minor version can break things. Decision numbers (D-xxx) point into [decisions.md](decisions.md).
 
+## [0.1.6] - TBD (not published yet)
+
+Needs Node.js 22.12 or newer, as before.
+
+### Packages
+
+Only packages whose published files changed get 0.1.6 (D-107, D-168): `protocol`, `node-agent`, `daemon`, `mcp`, `browser` and `cli`, plus the new `@lightpath-dev/playwright` at 0.1.6 (D-166). Publish in this order: `protocol`, `node-agent`, `daemon`, `mcp`, `playwright`, `browser`, then `cli`. `core` stays at 0.1.2: no file under it changed since `v0.1.5`. `node-agent` moves from 0.1.0 to 0.1.6 (D-167).
+
+### Added
+
+- `lightpath login [url]` opens a browser window on the project's saved profile, so a person signs in once with a test account and `lightpath dev` starts signed in from then on. It never reads, types or stores a password. `lightpath init --profile` sets `"profile": true`. When `run_action` lands on a sign-in page, the hint now names the `lightpath login` command, and `doctor` points to it when no profile was made yet ([docs/sign-in.md](docs/sign-in.md), D-163).
+- `run_action` takes `follow`, a piece of a request path. After the click settles, fetch and XHR requests whose path contains it keep joining the click's trace until `timeoutMs` after the press, marked `follow-up`, so a job's progress polls are in the same trace. `"follow"` in `lightpath.config.json` sets a default. The answer says how many requests joined and names any still running when the window closed ([docs/follow-requests.md](docs/follow-requests.md), D-164).
+- `lightpath open [traceId|last]` writes one trace as one self-contained HTML page in `.lightpath/html/` and opens it: the requests, what ran in each phase, and each file's code with every line marked "ran ×N", "not run" or "unknown". The page is redacted, loads nothing from the network and runs no script ([docs/html-trace.md](docs/html-trace.md), D-165).
+- New package `@lightpath-dev/playwright`: a Playwright Test fixture. While `lightpath dev` runs with `"cdpPort"`, each test's report gets the trace of every click and Enter or Space press the test made. Without `lightpath dev`, the tests run as before. `@playwright/test` 1.40 or newer is an optional peer dependency. Traces come from Playwright worker 0 only ([docs/playwright-test.md](docs/playwright-test.md), D-166).
+- A Node request's trace now says `other async work ran during this request (N timer callbacks); its lines may be in this trace` when a timer the request did not create fired while it ran. Lines are never removed. Promise callbacks, `process.nextTick` and other work's I/O callbacks are not counted ([docs/shared-isolate.md](docs/shared-isolate.md), D-167).
+
+### Changed
+
+- `lightpath dev` prints the settle-timeout line (D-159) in the terminal too, and the `follow:` line (D-164).
+- A Chrome `SingletonLock` left by a process that is gone on this host no longer counts as a held profile lock (amends D-158, D-163).
+
+### Docs
+
+- README and the npm page: short sections for sign-in, `follow`, `lightpath open`, the Playwright Test fixture and the shared-isolate line.
+
 ## [0.1.5] - 2026-12-24
 
 Needs Node.js 22.12 or newer, as before.
