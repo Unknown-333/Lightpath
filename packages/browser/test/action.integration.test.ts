@@ -351,7 +351,7 @@ describe.skipIf(!enabled)('run_action on a real browser', () => {
         const typo = await c.runAction(action('text=Upcoming'));
         // The call from the hint, with real values in place of the placeholders, signs in.
         const message = missed.ok ? '' : missed.error.message;
-        const call = JSON.parse(message.split('run_action ')[1] ?? '{}') as ActionRequest;
+        const call = JSON.parse(message.split('run_action ')[1]?.split('\n')[0] ?? '{}') as ActionRequest;
         const followed = await c.runAction(
           action(call.target, {
             // An email field blocks the submit unless the value looks like an email.
@@ -369,6 +369,10 @@ describe.skipIf(!enabled)('run_action on a real browser', () => {
     if (!result.missed.ok) {
       expect(result.missed.error.message).toContain('This page is a sign-in form (it has a password field)');
       expect(result.missed.error.message).not.toContain(SECRET);
+      // D-163: and the command that signs in once, on this page's address.
+      expect(result.missed.error.message).toMatch(
+        /\nOr ask the user to sign in once with a test account: lightpath login http:\/\/127\.0\.0\.1:\d+\/login \(it needs "profile": true/,
+      );
       expect(result.missed.error.candidates?.[0]).toBe('button "Login"');
     }
     expect(result.call).toEqual({

@@ -49,6 +49,8 @@ jobs:
       - run: node scripts/e2e-invoices-fix.mjs
       # Lightpath + Playwright MCP (D-161): clicks over the debugging port are traced.
       - run: node scripts/e2e-playwright-mcp.mjs
+      # Past a sign-in page (D-163): the hint names lightpath login; after it, the same run_action traces.
+      - run: node scripts/e2e-signin.mjs
       - run: LIGHTPATH_BROWSER_TESTS=1 pnpm --filter @lightpath-dev/browser test
 
   editor:

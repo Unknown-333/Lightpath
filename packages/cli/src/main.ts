@@ -5,7 +5,8 @@ import { cac } from 'cac';
 import { CONFIG_FILE, ConfigError, loadConfig } from './config.js';
 import { dev } from './dev.js';
 import { doctor } from './doctor.js';
-import { INIT_AGENTS, type InitAgent, init } from './init.js';
+import { enableProfile, INIT_AGENTS, type InitAgent, init } from './init.js';
+import { login } from './login.js';
 import { serverToolNames, warmNpx } from './mcp-probe.js';
 import { profileCommand, profileDir, projectDirOf } from './profile.js';
 
@@ -105,13 +106,17 @@ export async function main(argv: string[]): Promise<number> {
     .command('init', 'Set up your coding agent: its MCP config and the AGENTS.md block')
     .option('--agent <agent>', `One of: ${INIT_AGENTS.join(', ')} (other: any MCP client; prints the entry)`)
     .option('--with-playwright', 'Also add Playwright MCP, attached to Lightpath\'s browser ("cdpPort")')
+    .option('--profile', 'Also set "profile": true (keep sign-ins between runs); alone, only that')
     .example('lightpath init --agent claude-code')
     .example('lightpath init --agent claude-code --with-playwright')
     .example('lightpath init --agent kiro')
     .example('lightpath init --agent other')
+    .example('lightpath init --profile')
     .action((options: Record<string, unknown>) => {
       result = (async () => {
         const agent = options.agent as string | undefined;
+        const profile = options.profile === true;
+        if (!agent && profile) return enableProfile(process.cwd());
         if (!agent || !(INIT_AGENTS as readonly string[]).includes(agent)) {
           process.stderr.write(
             `lightpath init: --agent must be one of ${INIT_AGENTS.join(', ')}${agent ? ` (got "${agent}")` : ''}\n`,
@@ -125,6 +130,7 @@ export async function main(argv: string[]): Promise<number> {
           tools: await serverToolNames(VERSION),
           warm: warmNpx,
           withPlaywright: options.withPlaywright === true,
+          profile,
         });
       })();
     });
@@ -134,6 +140,15 @@ export async function main(argv: string[]): Promise<number> {
     .option('--config <file>', `Config file to check (default: ${CONFIG_FILE})`)
     .action((options: Record<string, unknown>) => {
       result = doctor(process.cwd(), options.config as string | undefined);
+    });
+
+  cli
+    .command('login [url]', 'Open the browser on the saved profile so you sign in once (use a test account)')
+    .option('--config <file>', `Config file (default: ${CONFIG_FILE})`)
+    .example('lightpath login')
+    .example('lightpath login http://localhost:5173/login')
+    .action((url: string | undefined, options: Record<string, unknown>) => {
+      result = login({ cwd: process.cwd(), url, configFile: options.config as string | undefined });
     });
 
   cli

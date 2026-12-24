@@ -62,21 +62,39 @@ describe('signInHint (not_found on a sign-in page, D-139)', () => {
       [
         'This page is a sign-in form (it has a password field), so the app is not signed in here. Sign in first with its own fields, putting the real values in place of the <...> ones, then do your step again:',
         '  run_action {"target":"button \\"Login\\"","fill":[{"target":"textbox \\"Email\\"","value":"<email>"},{"target":"textbox \\"Password\\"","value":"<password>"}]}',
+        // D-163: the way past it without the values.
+        'Or ask the user to sign in once with a test account: lightpath login (it needs "profile": true; lightpath init --profile sets it), then do your step again.',
       ].join('\n'),
     );
     // The call is valid run_action input.
-    const call = JSON.parse(hint.split('run_action ')[1] ?? '');
+    const call = JSON.parse(hint.split('\n')[1]?.split('run_action ')[1] ?? '');
     expect(call.target).toBe('button "Login"');
     expect(call.fill).toHaveLength(2);
   });
 
   it('presses Enter in the last field when the form has no submit button', () => {
     const hint = signInHint({ fields: [{ target: 'css=input[type="password"]', label: 'password' }] });
-    const call = JSON.parse(hint.split('run_action ')[1] ?? '');
+    const call = JSON.parse(hint.split('\n')[1]?.split('run_action ')[1] ?? '');
     expect(call).toEqual({
       target: 'css=input[type="password"]',
       action: 'press',
       fill: [{ target: 'css=input[type="password"]', value: '<password>' }],
     });
+  });
+
+  it('names the sign-in page for lightpath login, without its query or fragment (D-163)', () => {
+    const form = {
+      fields: [{ target: 'textbox "Password"', label: 'password' }],
+      submit: 'button "Sign in"',
+    };
+    const hint = signInHint(form, 'http://localhost:5173/login?next=%2Fcart&token=abc#top');
+    expect(hint.split('\n').at(-1)).toBe(
+      'Or ask the user to sign in once with a test account: lightpath login http://localhost:5173/login (it needs "profile": true; lightpath init --profile sets it), then do your step again.',
+    );
+    expect(hint).not.toContain('token=abc');
+    expect(signInHint(form, 'about:blank')).toContain('lightpath login (it needs');
+    expect(signInHint({ fields: [] }, 'http://localhost:5173/signin')).toBe(
+      'This page is a sign-in form (it has a password field), so the app is not signed in here. Sign in first, then do your step again.\nOr ask the user to sign in once with a test account: lightpath login http://localhost:5173/signin (it needs "profile": true; lightpath init --profile sets it), then do your step again.',
+    );
   });
 });
