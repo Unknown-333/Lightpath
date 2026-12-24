@@ -48,6 +48,8 @@ export interface CollectorOptions {
    * can drive Lightpath's page, and its clicks are traced (D-161). Unset: no port.
    */
   cdpPort?: number;
+  /** D-164: run_action's `follow` for calls that pass none (`follow` in lightpath.config.json). */
+  follow?: string;
   /**
    * Coverage reads slower than this move the click boundary from pointer press to release
    * (default 20 ms). Tests set 0 to force the release boundary.
@@ -66,6 +68,22 @@ interface BoundaryTaken {
   boundary: 'press' | 'release' | 'key';
   /** Resolves with the settle reason once the trace's traceEnd has been sent. */
   done: Promise<SettleReason>;
+}
+
+/** run_action's open follow window (D-164). */
+interface Following {
+  traceId: TraceId;
+  /** Plain text a request path must contain. */
+  match: string;
+  startedAt: number;
+  forMs: number;
+  /** Matching requests tagged in the window that haven't ended. */
+  open: Map<Request, { method: string; path: string }>;
+  matched: number;
+  /** Closes the window now; `early` when the next run_action did it. */
+  close: (early: boolean) => void;
+  /** Resolves when the window closes: true when it closed early. */
+  closed: Promise<boolean>;
 }
 
 interface ScriptMeta {
@@ -230,7 +248,13 @@ export class BrowserCollector {
   /** run_action calls, one at a time (design section 4.2). */
   #actionChain: Promise<unknown> = Promise.resolve();
   /** Set while run_action waits for the boundary of its own input. */
-  #armed: { maxSettleMs: number; resolve: (b: BoundaryTaken) => void } | undefined;
+  #armed:
+    | { maxSettleMs: number; follow?: string | undefined; resolve: (b: BoundaryTaken) => void }
+    | undefined;
+  /** run_action's follow window, open from the click's settle until `timeoutMs` after its press (D-164). */
+  #following: Following | undefined;
+  /** run_action calls waiting behind the current one. */
+  #queued = 0;
   /** Resolves when the open trace (#active) has sent its traceEnd. */
   #activeDone: Promise<void> = Promise.resolve();
   /** Requests tagged with each open trace's header, for the daemon's backend wait. */
@@ -342,6 +366,7 @@ export class BrowserCollector {
     const ended = (r: Request) => {
       if (!countsTowardSettle(r.resourceType())) return;
       this.#inFlight.delete(r);
+      this.#following?.open.delete(r);
       this.#settle.requestEnded();
     };
     page.on('requestfinished', ended);
@@ -475,6 +500,7 @@ export class BrowserCollector {
 
   async stop(): Promise<void> {
     this.#settle.cancel();
+    this.#following?.close(true);
     await this.#clickChain;
     // A persistent context has no Browser object; closing it closes its browser.
     await (this.#browser ?? this.#context)?.close();
@@ -500,7 +526,14 @@ export class BrowserCollector {
    * action's requests. The daemon does the backend wait.
    */
   runAction(request: ActionRequest): Promise<ActionRunOutcome> {
-    const run = this.#actionChain.then(() => this.#runAction(request));
+    // D-164: the next action ends an open follow window now, so it never waits the window out; a
+    // window that opens while this call waits in the queue closes at once.
+    this.#following?.close(true);
+    this.#queued++;
+    const run = this.#actionChain.then(() => {
+      this.#queued--;
+      return this.#runAction(request);
+    });
     this.#actionChain = run.catch(() => {});
     return run;
   }
@@ -602,10 +635,11 @@ export class BrowserCollector {
       return fail({ code: 'not_actionable', message: `${what} is ${problem}; nothing was pressed.` });
 
     const maxSettleMs = request.timeoutMs ?? this.#opts.maxSettleMs ?? 5000;
+    const follow = request.follow ?? this.#opts.follow;
     const warnings: ActionWarning[] = [];
     let taken: BoundaryTaken | undefined;
     if (action === 'press') {
-      const boundary = this.#armBoundary(maxSettleMs);
+      const boundary = this.#armBoundary(maxSettleMs, follow);
       try {
         await found.locator.press(request.key ?? 'Enter', { timeout: 2000 });
       } catch (err) {
@@ -614,7 +648,7 @@ export class BrowserCollector {
       }
       taken = await boundary;
     } else {
-      const pressed = await this.#syncedPress(page, found.locator, maxSettleMs);
+      const pressed = await this.#syncedPress(page, found.locator, maxSettleMs, follow);
       if ('error' in pressed)
         return fail({ code: 'not_actionable', message: `${what} is ${pressed.error}.` });
       taken = pressed.taken;
@@ -632,6 +666,7 @@ export class BrowserCollector {
       });
     }
     const settled = await taken.done;
+    if (this.#following?.traceId === taken.traceId) await this.#closeFollow(this.#following);
     if (settled === 'timeout') {
       warnings.push({
         code: 'timeout',
@@ -655,12 +690,12 @@ export class BrowserCollector {
    * Waits for the next boundary this collector takes, for at most BOUNDARY_WAIT_MS after the call
    * starts waiting. Resolves undefined when none came.
    */
-  #armBoundary(maxSettleMs: number): Promise<BoundaryTaken | undefined> {
+  #armBoundary(maxSettleMs: number, follow?: string): Promise<BoundaryTaken | undefined> {
     let resolve: (b: BoundaryTaken | undefined) => void = () => {};
     const promise = new Promise<BoundaryTaken | undefined>((r) => {
       resolve = r;
     });
-    const armed = { maxSettleMs, resolve: (b: BoundaryTaken) => resolve(b) };
+    const armed = { maxSettleMs, follow, resolve: (b: BoundaryTaken) => resolve(b) };
     this.#armed = armed;
     const timer = setTimeout(() => {
       if (this.#armed === armed) this.#armed = undefined;
@@ -679,6 +714,7 @@ export class BrowserCollector {
     page: Page,
     locator: Locator,
     maxSettleMs: number,
+    follow: string | undefined,
   ): Promise<{ taken: BoundaryTaken | undefined; lost: boolean } | { error: string }> {
     await locator.scrollIntoViewIfNeeded({ timeout: 2000 });
     const box = await locator.boundingBox({ timeout: 2000 });
@@ -694,7 +730,7 @@ export class BrowserCollector {
       [EXPECT, CLICK_HIT] as const,
     );
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    const boundary = this.#armBoundary(maxSettleMs);
+    const boundary = this.#armBoundary(maxSettleMs, follow);
     let taken: BoundaryTaken | undefined;
     if (this.#release) {
       await page.mouse.down();
@@ -809,6 +845,9 @@ export class BrowserCollector {
               total: running.length,
             }
           : undefined;
+      // D-164: from now until `timeoutMs` after the press, matching requests keep this trace's header.
+      // Opened before traceEnd, so the trace never looks finished while it is open.
+      if (armed?.follow) this.#openFollow(traceId, armed.follow, at + armed.maxSettleMs);
       // A navigation that never loaded (a download, a cancelled leave) mustn't hold later windows open.
       if (this.#navigating) {
         this.#navigating = false;
@@ -851,19 +890,32 @@ export class BrowserCollector {
   }
 
   async #onRoute(route: Route, request: Request): Promise<void> {
-    const traceId = this.#active;
     // A main-frame page load started by this action (a link, a form post) is backend work for it.
     const type =
       request.isNavigationRequest() && request.frame() === this.#page?.mainFrame()
         ? 'navigation'
         : request.resourceType();
+    // D-164: outside an open trace, a fetch or XHR whose path contains the follow text keeps the
+    // followed trace's header. Plain `includes`, never a pattern from the agent.
+    const following = this.#following;
+    const matches =
+      following !== undefined &&
+      (type === 'fetch' || type === 'xhr') &&
+      requestKey(request).path.includes(following.match);
+    const traceId = this.#active ?? (matches ? following.traceId : undefined);
     if (traceId && shouldTag(request.url(), type, this.#backendOrigins)) {
       const leaving = { method: request.method(), path: new URL(request.url()).pathname };
       this.#tagged.get(traceId)?.push(leaving);
+      const followUp = matches && traceId === following.traceId;
+      if (followUp) {
+        following.matched++;
+        following.open.set(request, requestKey(request));
+      }
       // The browser code up to this request leaving the page is its "before" phase (D-116). Not for
       // a navigation: a read inside a held navigation deadlocks (ADR 0003); beforeunload covers it.
       // Only the action's first tagged request is read (D-128): later ones never wait for a read.
-      if (type !== 'navigation' && !this.#readBefore.has(traceId)) {
+      // A follow-up is never read: its window is after the click's code (D-164).
+      if (type !== 'navigation' && !followUp && !this.#readBefore.has(traceId)) {
         this.#readBefore.add(traceId);
         await this.#readBeforeRequest(traceId, leaving);
       }
@@ -871,6 +923,73 @@ export class BrowserCollector {
       return;
     }
     await route.continue();
+  }
+
+  /**
+   * Opens run_action's follow window (D-164) as the click settles, until `until` (the press plus
+   * `timeoutMs`), and tells the daemon, whose backend requests from now on are follow-ups.
+   */
+  #openFollow(traceId: TraceId, match: string, until: number): void {
+    const startedAt = Date.now();
+    const forMs = Math.max(0, until - startedAt);
+    let resolve: (early: boolean) => void = () => {};
+    const closed = new Promise<boolean>((r) => {
+      resolve = r;
+    });
+    const timer = setTimeout(() => resolve(false), forMs);
+    this.#following = {
+      traceId,
+      match,
+      startedAt,
+      forMs,
+      open: new Map(),
+      matched: 0,
+      close: (early) => {
+        clearTimeout(timer);
+        resolve(early);
+      },
+      closed,
+    };
+    if (this.#queued > 0) this.#following.close(true);
+    this.#opts.send({
+      type: 'follow',
+      traceId,
+      follow: { match: this.#scrub(match), startedAt, forMs, matched: 0, inFlight: [], total: 0 },
+    });
+  }
+
+  /**
+   * Waits for the follow window to close, then tells the daemon what it saw. Matching requests still
+   * running leave the backend wait's list: their lines may come later, and the answer says so.
+   */
+  async #closeFollow(f: Following): Promise<void> {
+    const early = await f.closed;
+    if (this.#following === f) this.#following = undefined;
+    const running = [...f.open.values()];
+    const tagged = this.#tagged.get(f.traceId);
+    for (const r of running) {
+      const i = tagged?.findLastIndex((t) => t.method === r.method && t.path === r.path) ?? -1;
+      if (i >= 0) tagged?.splice(i, 1);
+    }
+    this.#opts.send({
+      type: 'follow',
+      traceId: f.traceId,
+      follow: {
+        match: this.#scrub(f.match),
+        startedAt: f.startedAt,
+        forMs: f.forMs,
+        endedAt: Date.now(),
+        ...(early ? { endedEarly: true } : {}),
+        matched: f.matched,
+        inFlight: running
+          .slice(0, MAX_IN_FLIGHT)
+          .map((r) => ({ method: r.method, path: this.#scrub(r.path) })),
+        total: running.length,
+      },
+    });
+    this.#log(
+      `follow "${f.match}" on ${f.traceId}: ${f.matched} matched, ${running.length} still running${early ? ', closed by the next action' : ''}`,
+    );
   }
 
   /** Sends one problem for the open trace (D-121). Fill values never leave the collector. */

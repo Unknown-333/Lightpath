@@ -22,6 +22,7 @@ export { type ReadSource, type SourceFile, sliceTrace } from './slices.js';
 export {
   errorsOf,
   failedRequestsOf,
+  followLine,
   functionLine,
   numberRanges,
   phaseTitle,

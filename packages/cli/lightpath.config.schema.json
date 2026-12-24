@@ -66,6 +66,12 @@
       "minimum": 500,
       "maximum": 60000
     },
+    "follow": {
+      "description": "run_action default: after a click settles, also trace fetch and XHR requests whose path contains this text, until timeoutMs after the press (D-164)",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
     "browser": {
       "description": "false: trace backend requests only",
       "type": "boolean"

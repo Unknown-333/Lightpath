@@ -65,6 +65,7 @@ interface ScriptInfo {
 | `traceStart` | `traceId`, `label`, `target` (`{ role?, name?, testId?, text? }`), `at`                                                                                                                                                                                                                                                                                                                                                                                                        | Browser       | At pointer down                                                                                                                                        |
 | `traceEnd`   | `traceId`, `at`, `settled` (`'quiet' \| 'timeout'`), `settleTimeout?` (`{ afterMs, inFlight: { method, path }[], total }`, with `timeout` only: the first 5 requests still running, path without query, D-159)                                                                                                                                                                                                                                                                 | Browser       | After the settle window                                                                                                                                |
 | `lines`      | see below                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Python        | At the end of each request                                                                                                                             |
+| `follow`     | `traceId`, `follow` (`{ match, startedAt, forMs, endedAt?, endedEarly?, matched, inFlight: { method, path }[], total }`, D-164)                                                                                                                                                                                                                                                                                                                                                | Browser       | With run_action's `follow`: when the window opens (before `traceEnd`, no `endedAt`) and when it closes                                                 |
 | `problem`    | `traceId?`, `at`, `kind` (`'exception' \| 'console-error' \| 'request-failed' \| 'uncaught'`), `message` (at most 1,000 chars), `location?` (`{ url, line, column }`, generated), `request?` (`{ method, path, status?, failure? }`, path without query)                                                                                                                                                                                                                       | Browser, Node | An error or failed request during an action (D-121); without an open trace it is dropped. Node sends `uncaught` synchronously before the process exits |
 
 The daemon replies `204 No Content` on success. It never asks agents for anything, so agents need no listener.
@@ -121,7 +122,8 @@ interface ActionRequest {
   within?: string; // 1..200 chars: text of the row or section that holds the target
   action?: 'click' | 'press'; // default 'click'
   key?: 'Enter' | 'Space'; // only with 'press'; default 'Enter'
-  timeoutMs?: number; // integer 500..30000; settle cap for this trace, default 5000
+  timeoutMs?: number; // integer 500..30000; settle cap for this trace, default 5000; with follow, also when the follow window closes, counted from the press
+  follow?: string; // 1..200 chars, D-164: after the click settles, fetch and XHR requests whose path (no query) contains this text join the trace until timeoutMs after the press. Plain text, not a pattern
   fill?: { target: string; within?: string; value: string }[]; // at most 20, filled in order first; value at most 10,000 chars, never echoed, logged or stored
 }
 
@@ -178,6 +180,7 @@ interface Trace {
     status?: number;
     durationMs: number;
     overlapped: boolean;
+    follow?: boolean; // D-164: joined in run_action's follow window, after the click settled
     shared?: { timers: number }; // D-167: other timer callbacks ran inside this request's window; its lines may include theirs
   }[];
   dropped: {
@@ -188,6 +191,18 @@ interface Trace {
   functions?: FunctionHit[]; // outermost and nested; a function that runs in two phases appears twice
   problems?: TraceProblem[]; // D-121; at most 50
   problemsDropped?: number; // problems past the 50
+  settleTimeout?: { afterMs: number; inFlight: { method: string; path: string }[]; total: number }; // D-159
+  follow?: TraceFollow; // D-164: run_action's follow window
+}
+interface TraceFollow {
+  match: string; // plain text the request path must contain
+  startedAt: number; // the moment the click settled
+  forMs: number; // how long the window was to stay open
+  endedAt?: number; // unset while it is open
+  endedEarly?: boolean; // the next run_action closed it
+  matched: number; // matching requests that joined the trace
+  inFlight: { method: string; path: string }[]; // the first 5 still running at the close, no query
+  total: number; // how many were still running then
 }
 interface TraceProblem {
   collector: CollectorKind;
@@ -216,7 +231,7 @@ interface FunctionHit {
 }
 ```
 
-Phases are in time order: a `before-request` phase for the browser delta with `beforeRequest` (at most one per action, D-128), a `backend` phase for each backend delta or Python `lines` message, and one closing browser phase for the other browser reads, last. That last phase is `after-response` when any request was read before it, else `browser`. A `before-request` phase points at the first unmatched backend request with the same method and path. Python files have no functions; they are in `files` only. `TraceSummary` (`traces` replies) gains `problemCount?` when a trace has problems.
+Phases are in time order: a `before-request` phase for the browser delta with `beforeRequest` (at most one per action, D-128), a `backend` phase for each backend delta or Python `lines` message, and one closing browser phase for the other browser reads, last. That last phase is `after-response` when any request was read before it, else `browser`. Follow-up requests (D-164) come after it, each in its own `backend` phase, in time order. A `before-request` phase points at the first unmatched backend request with the same method and path. Python files have no functions; they are in `files` only. `TraceSummary` (`traces` replies) gains `problemCount?` when a trace has problems.
 
 `ignored` counts files that match an `ignore` glob in `lightpath.config.json`.
 
