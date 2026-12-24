@@ -242,8 +242,11 @@ describe('agentsBlock', () => {
         '',
         'This app runs under `lightpath dev`, which records the source files, functions and lines that ran, frontend and backend, for each click, key press or request.',
         '',
-        // D-134: the bug-report trigger and one step per call.
-        '- When the user reports a bug they see in the app, or asks which code handles a button, page or request, reproduce it with the Lightpath MCP tool `run_action` before searching files. Each call is one step, like `button "Save"`, and the page, sign-in and data stay between calls: sign in with `fill`, do the setup steps, then the step that shows the bug. To read the last recorded action instead, call `find_code_for_action`.',
+        // D-134: the bug-report trigger and one step per call. D-160: the user's words as the
+        // trigger, every step through the bug, the agent's own setup, and when not to use it.
+        '- When the user reports a bug they see after a click or key press ("I click X and Y happens"), your first call is the Lightpath MCP tool `run_action`, before you search or read files. Do the report\'s steps one call each, like `button "Save"`: sign in with `fill`, do the setup steps, then X, and read X\'s trace. The page, sign-in and data stay between calls, and each call returns the code its step ran. If a step can\'t be done in the app, like changing a row in the database, do it yourself, then go on with `run_action`.',
+        '- Asked which code handles a button, page or request? Call `run_action` on it. To read the last recorded action instead, call `find_code_for_action`.',
+        "- Don't use Lightpath for type errors, CSS or layout, or build errors: a trace of what ran doesn't show them.",
         '- Output is capped. To see more, follow its "not shown" line.',
         // D-144: the fix check is one run_action call with compareTo.
         '- After a fix, call `run_action` again with the same target and `compareTo: "last"`: it returns the new trace and what changed, function by function.',

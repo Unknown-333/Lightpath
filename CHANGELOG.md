@@ -2,6 +2,12 @@
 
 All notable changes to Lightpath are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, any minor version can break things. Decision numbers (D-xxx) point into [decisions.md](decisions.md).
 
+## [Unreleased]
+
+### Changed
+
+- Agent texts: the AGENTS.md block, the server instructions and the `run_action` description make `run_action` the first call when the user says "I click X and Y happens", one call per step through X, and say not to use Lightpath for type errors, CSS or layout, or build errors (D-160).
+
 ## [0.1.4] - 2026-11-05
 
 ### Packages
