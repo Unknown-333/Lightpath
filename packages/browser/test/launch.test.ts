@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserContext } from 'playwright-core';
@@ -70,6 +70,7 @@ describe('launchPersistent (D-158)', () => {
   it.skipIf(process.platform === 'win32')(
     "doesn't count a SingletonLock whose process is gone on this host (D-163)",
     async () => {
+      mkdirSync(dir, { recursive: true });
       const lock = join(dir, 'SingletonLock');
       symlinkSync(`${hostname()}-${process.pid}`, lock);
       expect(await heldLock(dir)).toBe(lock);
