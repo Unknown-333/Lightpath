@@ -167,72 +167,62 @@ export function renderScore(gain = 1, level = 1) {
   const ROOT = { Am: 33, F: 29, C: 36, G: 31 };
   const PROG = ['Am', 'F', 'C', 'G'];
   const bar = 4 * BEAT;
-  const ask = shotStart('ask');
-  const app = shotStart('app');
-  const bug = shotStart('bug');
-  const drop = shotStart('name');
+  const habit = shotStart('habit');
+  const name = shotStart('name');
+  const montage = shotStart('montage');
   const end = shotStart('end');
-  // hook: a low pulse that tightens, hats getting busier, a kick on every beat
-  for (let s = 0; s < ask; s += BEAT / 2) {
-    synth(s, BEAT * 0.4, ROOT.Am, { amp: 0.16 + s * 0.03, cut: 500 + s * 300, env: 10, detune: [0, 5] });
-    hat(s, 0.05 + s * 0.015);
-    if (s >= 1) hat(s + BEAT / 4, 0.06);
-    if (Math.abs((s / BEAT) % 1) < 1e-6) kick(s, 0.7);
-  }
-  // ask: air, a soft pad
-  for (const n of CH.Am)
-    synth(ask, app - ask - 0.15, n, { amp: 0.05, cut: 900, env: 1, attack: 0.25, pan: (n % 3) * 0.3 - 0.3 });
-  // app: the groove comes in, until the click
-  for (let s = app; s < app + 2 - 1e-6; s += BEAT) {
-    const ch = s < app + 1 ? 'Am' : 'F';
-    kick(s, 0.75);
-    hat(s + BEAT / 2, 0.1);
-    synth(s, BEAT * 0.45, ROOT[ch], { amp: 0.2, cut: 900, env: 8, detune: [0, 6] });
-    synth(s + BEAT / 2, BEAT * 0.35, ROOT[ch] + 12, { amp: 0.12, cut: 900, env: 9, detune: [0, 6] });
-  }
-  // after the click nothing happens: a low drone, then the build into the drop
-  synth(app + 2.05, drop - app - 2.1, ROOT.Am, { amp: 0.1, cut: 300, env: 1, attack: 0.1 });
-  for (let k = 0; k < 16; k++) snare(bug + 0.5 + k * (1 / 16) * (1 - k * 0.012), 0.08 + k * 0.016);
-  // the drop, from the name to the end card: kick on the beat, snare and clap on 2 and 4, bass in
-  // eighths, chord stabs, an arp in sixteenths
-  for (let s = drop; s < end - 1e-6; s += BEAT) {
-    const beatN = Math.round((s - drop) / BEAT);
-    const chord = PROG[Math.floor((s - drop) / bar) % 4];
-    kick(s, 0.85);
-    if (beatN % 2 === 1) {
-      snare(s, 0.38);
-      clap(s, 0.22);
+  const chordAt = (s) => PROG[Math.floor(s / bar + 1e-6) % 4];
+  // The groove: kick on the beat, snare and clap on 2 and 4, bass in eighths, chord stabs on the
+  // bar, an arp in sixteenths. thin: the contrast section, kick and a muffled bass only.
+  const groove = (from, to, { thin = false, open = false } = {}) => {
+    for (let s = from; s < to - 1e-6; s += BEAT) {
+      const beatN = Math.round(s / BEAT);
+      const chord = chordAt(s);
+      kick(s, thin ? 0.6 : 0.85);
+      for (const o of [0, BEAT / 2])
+        synth(s + o, BEAT * 0.42, ROOT[chord] + (o ? 12 : 0), {
+          amp: thin ? 0.12 : 0.2,
+          cut: thin ? 380 : 1100,
+          env: 7,
+          detune: [0, 6],
+        });
+      if (thin) continue;
+      if (beatN % 2 === 1) {
+        snare(s, 0.38);
+        clap(s, 0.22);
+      }
+      hat(s + BEAT / 2, 0.11, open || beatN % 4 === 3);
+      hat(s + BEAT / 4, 0.05);
+      hat(s + (3 * BEAT) / 4, 0.05);
+      if (beatN % 4 === 0)
+        for (const n of CH[chord])
+          synth(s, BEAT * 0.9, n + 12, { amp: 0.045, cut: 3200, env: 5, pan: (n % 3) * 0.4 - 0.4 });
+      const tones = [...CH[chord], CH[chord][0] + 12];
+      for (let q = 0; q < 4; q++)
+        synth(s + (q * BEAT) / 4, (BEAT / 4) * 0.6, tones[(beatN * 4 + q) % 4] + 12, {
+          amp: 0.03,
+          cut: 2600,
+          env: 14,
+          wave: 'square',
+          detune: [0],
+          pan: q % 2 ? 0.35 : -0.35,
+        });
     }
-    hat(s + BEAT / 2, 0.11, beatN % 4 === 3);
-    hat(s + BEAT / 4, 0.05);
-    hat(s + (3 * BEAT) / 4, 0.05);
-    for (const o of [0, BEAT / 2])
-      synth(s + o, BEAT * 0.42, ROOT[chord] + (o ? 12 : 0), { amp: 0.2, cut: 1100, env: 7, detune: [0, 6] });
-    if (beatN % 4 === 0)
-      for (const n of CH[chord])
-        synth(s, BEAT * 0.9, n + 12, { amp: 0.045, cut: 3200, env: 5, pan: (n % 3) * 0.4 - 0.4 });
-    // the arp: chord tones in sixteenths, up an octave
-    const tones = [...CH[chord], CH[chord][0] + 12];
-    for (let q = 0; q < 4; q++)
-      synth(s + (q * BEAT) / 4, (BEAT / 4) * 0.6, tones[(beatN * 4 + q) % 4] + 12, {
-        amp: 0.03,
-        cut: 2600,
-        env: 14,
-        wave: 'square',
-        detune: [0],
-        pan: q % 2 ? 0.35 : -0.35,
-      });
-  }
+  };
+  groove(0, habit); // the hook: the beat is there on frame 0
+  groove(habit, name - BEAT, { thin: true }); // the old way: the air goes out of it
+  groove(name, montage);
+  groove(montage, end, { open: true });
   // end: the logo lands on a bright C major that rings out
   for (const n of [...CH.C, 64 + 12])
-    synth(end + 0.7, LENGTH - end - 0.8, n + 12, {
+    synth(end + 0.6, LENGTH - end - 0.7, n + 12, {
       amp: 0.07,
       cut: 2600,
       env: 1.2,
       pan: (n % 3) * 0.3 - 0.3,
     });
-  synth(end + 0.7, LENGTH - end - 0.8, ROOT.C, { amp: 0.22, cut: 500, env: 1.5, detune: [0, 6] });
-  kick(end + 0.7, 0.9);
+  synth(end + 0.6, LENGTH - end - 0.7, ROOT.C, { amp: 0.22, cut: 500, env: 1.5, detune: [0, 6] });
+  kick(end + 0.6, 0.9);
 
   // ---- the cues ------------------------------------------------------------------------------
   for (const c of CUES) {

@@ -119,7 +119,10 @@ function invoices() {
   const b1 = m1.slice(m1.findIndex((l) => /^POST \/api\/invoices\/INV-2041\/pay /.test(l)));
   const one = {
     header: line(m1, /^Trace t_[a-z0-9]{12}: button: Mark as paid$/, '1-run_action.txt'),
+    request: b1[0],
+    file: line(b1, /^ {2}server\/services\/ledger\.ts$/, '1-run_action.txt'),
     getSummary: line(b1, /^ {4}getSummary 14-28 ×1 not run: 16-27$/, '1-run_action.txt'),
+    markPaid: line(b1, /^ {4}markPaid \d+-\d+ ×1$/, '1-run_action.txt'),
   };
   const m2 = read('2-compare.txt');
   const diff = m2.slice(
@@ -150,14 +153,22 @@ function invoices() {
   const code = ledger.replace(FIX_LINE, '').split('\n');
   if (!code[13].startsWith('export function getSummary') || code[27] !== '}')
     throw new Error('ledger.ts: getSummary is no longer lines 14-28');
+  // markPaid as it is in the repo (the fixed file): the trace after the fix says 38-47
+  const fixed = ledger.split('\n');
+  const mp = fixed.findIndex((l) => l.startsWith('export function markPaid'));
+  const mpEnd = fixed.findIndex((l, i) => i > mp && l === '}');
+  if (mp + 1 !== 38 || mpEnd + 1 !== 47) throw new Error('ledger.ts: markPaid is no longer lines 38-47');
+  const markPaid = fixed
+    .slice(mp, mpEnd + 1)
+    .map((l, i) => ({ n: mp + 1 + i, l, fix: `${l}\n` === FIX_LINE }));
   const shots = meta.screenshots;
   if (shots['0-start'].text !== shots['1-bug'].text)
     throw new Error('capture: Outstanding moved with the bug');
   if (shots['2-fixed'].text === shots['1-bug'].text)
     throw new Error('capture: Outstanding did not move after the fix');
   mkdirSync(join(pub, 'real'), { recursive: true });
-  for (const k of ['1-bug', '2-fixed', '3-before', '3-playwright'])
-    copyFileSync(real(shots[k].file), join(pub, `real/${shots[k].file}`));
+  const KEYS = ['0-start', '1-bug', '2-fixed', '3-before', '3-playwright'];
+  for (const k of KEYS) copyFileSync(real(shots[k].file), join(pub, `real/${shots[k].file}`));
   return {
     one,
     two,
@@ -171,6 +182,10 @@ function invoices() {
     ],
     pwCall: ['browser_click', '  element: "Mark as paid button', '    in the Mira Health row"'],
     code: code.slice(13, 28).map((l, i) => ({ n: i + 14, l })),
+    markPaidCode: markPaid,
+    // the source files the first trace names, in its order: what an agent would open one by one
+    files: [...new Set(m1.filter((l) => /^ {2}(src|server)\/\S+$/.test(l)).map((l) => l.trim()))],
+    kestrel: { button: shots['0-start'].at.kestrelButton, row: shots['0-start'].at.kestrelRow },
     fixLine: FIX_LINE.trim(),
     outstanding: {
       bug: shots['1-bug'].text,
@@ -178,9 +193,7 @@ function invoices() {
       box: shots['1-bug'].at.outstanding,
     },
     mira: shots['3-before'].at.miraButton,
-    shots: Object.fromEntries(
-      ['1-bug', '2-fixed', '3-before', '3-playwright'].map((k) => [k, `real/${shots[k].file}`]),
-    ),
+    shots: Object.fromEntries(KEYS.map((k) => [k, `real/${shots[k].file}`])),
   };
 }
 

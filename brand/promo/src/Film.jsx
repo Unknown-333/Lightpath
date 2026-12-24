@@ -9,8 +9,7 @@ import {
   useVideoConfig,
 } from 'remotion';
 import { GRAIN } from './kit.jsx';
-import { App, Ask, Bug, Hook, Name } from './shots-a.jsx';
-import { Compare, Duo, End, Fix, Run } from './shots-b.jsx';
+import { Check, Click, End, Fix, Habit, Hook, Montage, Name, TraceShot } from './scenes.jsx';
 import story from './story.json';
 import { SHOTS } from './timeline.js';
 
@@ -37,14 +36,13 @@ if (typeof document !== 'undefined' && !document.getElementById('lp-fonts')) {
 
 const DRAW = {
   hook: Hook,
-  ask: Ask,
-  app: App,
-  bug: Bug,
+  habit: Habit,
   name: Name,
-  run: Run,
+  click: Click,
+  trace: TraceShot,
   fix: Fix,
-  compare: Compare,
-  duo: Duo,
+  check: Check,
+  montage: Montage,
   end: End,
 };
 
@@ -52,7 +50,7 @@ export function Film({ sound = true, grain = true }) {
   const { fps } = useVideoConfig();
   GRAIN.on = grain !== false;
   return (
-    <AbsoluteFill style={{ backgroundColor: '#2b0c52' }}>
+    <AbsoluteFill style={{ backgroundColor: '#fcf5ec' }}>
       {SHOTS.map((s) => {
         const C = DRAW[s.name];
         return (

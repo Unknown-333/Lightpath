@@ -1,50 +1,50 @@
 {
-  "seconds": 29.5,
+  "seconds": 24.5,
   "fps": 60,
   "score": {
-    "lufs": -14.1,
-    "truePeakDb": -2.7
+    "lufs": -14,
+    "truePeakDb": -3.1
   },
   "files": {
     "lightpath-promo-16x9.mp4": {
-      "bytes": 13562206,
-      "mb": 12.93,
+      "bytes": 5778111,
+      "mb": 5.51,
       "codec": "h264",
       "width": 1920,
       "height": 1080,
       "fps": "60/1",
       "audio": "aac",
-      "seconds": 29.5
+      "seconds": 24.51
     },
     "lightpath-promo-1x1.mp4": {
-      "bytes": 9845483,
-      "mb": 9.39,
+      "bytes": 4722739,
+      "mb": 4.5,
       "codec": "h264",
       "width": 1080,
       "height": 1080,
       "fps": "60/1",
       "audio": "aac",
-      "seconds": 29.5
+      "seconds": 24.51
     },
     "lightpath-promo-9x16.mp4": {
-      "bytes": 12783737,
-      "mb": 12.19,
+      "bytes": 5588706,
+      "mb": 5.33,
       "codec": "h264",
       "width": 1080,
       "height": 1920,
       "fps": "60/1",
       "audio": "aac",
-      "seconds": 29.5
+      "seconds": 24.51
     },
     "lightpath-promo.gif": {
-      "bytes": 6131406,
-      "mb": 5.85,
+      "bytes": 5171431,
+      "mb": 4.93,
       "codec": "gif",
-      "width": 560,
-      "height": 315,
-      "fps": "10/1",
+      "width": 640,
+      "height": 360,
+      "fps": "12/1",
       "audio": null,
-      "seconds": 29.5
+      "seconds": 24.5
     }
   },
   "ok": true
