@@ -168,7 +168,9 @@ if (ports.length > 0) {
 if (flag('try')) {
   // `lightpath try` (D-171): the bundled demo with its planted bug, no page opened.
   const exited = step('try (the bundled demo)', `npx ${spec} try --no-open`);
-  const text = lastOutput;
+  // picocolors colours output on GitHub Actions even through a pipe.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: removing ANSI colour codes is the point.
+  const text = lastOutput.replace(/\u001b\[[0-9;]*m/g, '');
   const copy = / in (\S+lightpath-try-\w+) with Lightpath/.exec(text)?.[1];
   const appUrl = /^page: (http:\/\/127\.0\.0\.1:\d+)\//m.exec(text)?.[1];
   const page = /^The same trace as a page, with the code: (.+\.html)$/m.exec(text)?.[1]?.trim();
