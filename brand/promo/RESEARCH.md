@@ -1,4 +1,49 @@
-# Promo film v2: research and choices
+# Promo film: research and choices
+
+## v3 (2026-12-24): fully animated
+
+The owner found v1 (anime drawn in code, PR #84) and v2 (Apple-style still cards, PR #86) weak, and asked for a fully animated film with the energy of a top anime opening (MAPPA, ufotable), made to a high standard and not looking like AI slop. The story spine stays: the old habit first, no logo intro; the name and one payoff line; real working moments with short captions; one audience; one next step. The lead ruled that glow, light flares and motion blur are allowed in the film (the riso and no-blur rules were for the landing page), that code and trace text stay crisp, and that a real open-source app should carry a moment. Findings below are paraphrased; each links its source. Content was rephrased for compliance with licensing restrictions.
+
+### What the sources say
+
+**Anime opening editing**
+
+- **Cut to the music, not the story.** A TV opening is cut to its song: about a cut per bar in a verse and per half bar in a chorus reads as "on the music". Motion retimed to 12 or 8 drawings a second (on twos or threes) is what gives it the hand-drawn look. ([ScreenWeaver guide](https://www.screenweaver.ai/blog/how-to-make-an-anime-opening-with-ai))
+- **Impact frames** are monochrome or colour-stylised drawings that flash for a fraction of a second inside a sequence to give a hit extra force. ([Sakugabooru glossary](https://blog.sakugabooru.com/glossary/impact-frames/))
+- **Smears** are deliberately distorted in-between drawings, one or two frames long, that carry extreme speed or impact between two key poses. ([Animation Cel glossary](https://animation-cel.com/fr/glossaire/smear-frame))
+- **Anticipation** is short for small actions (2-4 frames) and longer for big beats, about one part anticipation to two or three parts action. ([animation principles skill on LobeHub](https://lobehub.com/skills/dylantarre-animation-principles-anticipation-mastery))
+
+**What makes a launch film look made, not generated**
+
+- **One world, one signature move.** Pick one visual idea grown from what the project is, a world with its own camera, instead of a sequence of panels; build it as a flat world under a moving camera with depth from parallax, scale and light. A shot described as "a card appears" gets redesigned. Picture and score read one timing source so hits land on hits; synthesizing the music in code keeps that lock exact. Review rendered frames with a fresh-eyes reviewer who has not seen the plan. ([dzhng/skills launch-video](https://github.com/dzhng/skills/blob/main/skills/graphics/launch-video/SKILL.md))
+- **Motion that looks "AI".** The common mistakes are easing to a stop at every key, everything moving in lockstep, settling too fast, scaling linearly (big scale changes should move in log space), and easing in at the start of a shot instead of cutting in on motion. ([per-simmons/launch-video-clone, motion-feel.md](https://github.com/per-simmons/launch-video-clone/blob/main/references/motion-feel.md))
+- **Measured pro motion.** Across 53 frame-measured professional moments: the median move is about 10 frames at 30 fps; landings decelerate and exits accelerate; overshoot is rare (under 9%) and late; things arrive from larger than life rather than growing from zero; elements arrive by moving far more often than by fading; cuts happen on motion. The loudest slop tells are page chrome (corner labels, counters), held left headlines beside a card, letter-by-letter typed headlines and fades everywhere. ([motionmaxxing](https://github.com/Tejashmakwana/motionmaxxing))
+
+**Toolchain**
+
+- **Remotion** renders React components frame by frame into video, with springs, interpolation with easing, a motion-blur package and audio. It is free for individuals and companies of up to 3 people, with all features; bigger companies need a Company License. It is source-available, not open source, and server-side rendering has no automatic telemetry. ([pricing](https://www.remotion.dev/docs/license/pricing), [licence FAQ](https://www.remotion.dev/docs/license/faq))
+- **Motion Canvas** is MIT and made for vector explainer animation in TypeScript, but it renders from its editor in the browser, which is harder to run as one headless build command. ([motion-canvas on GitHub](https://github.com/motion-canvas/motion-canvas), [docs](https://motioncanvas.io/docs/quickstart/))
+
+### Choices for v3
+
+| Choice   | Decision                                                                                                                                                                                                                                                                     | Why                                                                                                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool     | Remotion 4.0.551, in its own small pnpm project under `brand/promo` (not in the main workspace), 60 fps                                                                                                                                                                      | One headless command renders all three cuts, stills and sound; the owner is an individual, so the Free License covers him. The licence limit is in README.md. |
+| World    | A night world in the brand's indigo overprints; one character (your agent); one signature move: the pink light running the path a click took, browser to server, through code                                                                                                | The logo is that path; the product's job is showing it. One idea carried through every shot.                                                                  |
+| Real app | tududi (MIT) carries moment 1 from the committed real run in `docs/media/tududi-run/` (no new capture, no new credits); examples/invoices keeps moments 2 and 3, whose runs are also real (`real/`)                                                                          | The owner's rule: demos use a real polished open-source app. The invoices runs show the early return and the Playwright duo, which the tududi run does not.   |
+| Timing   | 120 BPM; every shot and hit is placed on the grid in `src/timeline.js`; the score is synthesized from the same file                                                                                                                                                          | Cut and hit on the beat; the lock is exact.                                                                                                                   |
+| Motion   | Characters and effects on twos (12 drawings a second), the camera on every frame and always moving; anticipation before the click and the turn; impact frames on the hits; speed lines and smear copies on fast moves; titles rise from a mask or land from larger than life | The anime opening and pro-motion findings above.                                                                                                              |
+| Text     | Burned in; code and tool text flat and crisp, never under glow or grain; at least about 30 px on 1080 wide                                                                                                                                                                   | Muted autoplay and phone reading (v2 findings below).                                                                                                         |
+| Sound    | Synthesized in code: a 120 BPM A minor track and the sound effects, trimmed to -14 LUFS by measurement                                                                                                                                                                       | Licence-clear by construction; loudness checked by meter, since it cannot be checked by ear here.                                                             |
+| Length   | 29.5 s                                                                                                                                                                                                                                                                       | Under the 30 s line where X completion drops (v2 findings).                                                                                                   |
+
+### What a coded film cannot reach
+
+MAPPA- or ufotable-level animation is hand-drawn key animation by teams of animators. This film is drawn in code: its character is a vector puppet whose poses change, not drawings made frame by frame. Reaching that level would need a hired animator, which costs money and is the owner's call.
+
+---
+
+## v2 (2026-12-24): research and choices
 
 Research done on 2026-12-24 for the second Lightpath film. The owner's brief: open on the old habit, name the product with a one-sentence payoff, show 2 or 3 real moments of it working, narrow to one audience, end on one next step, and make it feel like an Apple product film. Findings are paraphrased; each one links its source.
 

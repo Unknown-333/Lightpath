@@ -1,78 +1,88 @@
 # Lightpath promo film
 
-A 28.8-second product film, drawn in code around real runs. Every frame is an SVG made by `story.mjs`, rendered by Chrome through `playwright-core` and piped into ffmpeg. The tool answers and the app screenshots on screen come from one real capture run; nothing that looks like tool output is typed into the scene code. There are no AI images and no recorded screen video. The film is silent and every line is burned in, so it works muted.
+A 29.5-second animated film, drawn and timed in code around real runs. It is rendered with [Remotion](https://www.remotion.dev) at 60 fps. Every frame is React + SVG: an original character, the light that runs the path, kinetic type, a moving camera, and the real app screens and tool answers. The score is synthesized in code from the same timeline, so hits in the sound land on hits in the picture. All words are burned into the picture, so the film works muted.
 
-Why it looks the way it does (length, pacing, type, no anime, no sound) is in [RESEARCH.md](RESEARCH.md), with sources.
+Why it looks the way it does is in [RESEARCH.md](RESEARCH.md) (v3 section), with sources. Credits and licences are in [CREDITS.md](CREDITS.md).
 
 ## Rebuild
 
 ```sh
-pnpm build && pnpm promo:capture                     # only when the runs should be recorded again
-FFMPEG=<full path to ffmpeg> pnpm promo:build        # all three cuts, the GIF, posters, stills, then the checks
-pnpm promo:build --only wide                         # one cut: wide | square | tall
-pnpm promo:build --peek 2.6,14.6                     # design loop: a few PNG frames in brand/promo/.peek/, no video
+FFMPEG=<full path to ffmpeg> pnpm promo:build     # installs this folder's tools, then every output and the checks
+node brand/promo/build.mjs --only wide           # one cut: wide | square | tall
+node brand/promo/peek.mjs --stills 1.3,20.6      # design loop: PNG frames in brand/promo/.peek/
+node brand/promo/peek.mjs --range 0-10 --sound   # a short MP4 of part of the film
+pnpm --dir brand/promo studio                    # Remotion Studio, to scrub the timeline
 ```
 
-`promo:build` only reads `brand/promo/real/`, so it does not need the app running. It needs Google Chrome (or set `LP_BROWSER_CHANNEL`) and ffmpeg with ffprobe next to it (the gyan.dev essentials build 9.0.2 was used, as in `brand/`).
+`promo:build` installs this folder's own dependencies (`brand/promo` is its own small pnpm project, outside the main workspace, so Remotion and React never reach the published packages or the root lockfile). The first render downloads Remotion's Chrome Headless Shell. ffmpeg with ffprobe next to it is needed for the loudness meter and the GIF (the gyan.dev essentials build 9.0.2 was used).
 
-The build fails if any output is 8 MB or larger, if an MP4 is not H.264, if the film is not 20 to 40 s long, if a poster is missing, or if the scene code, this file or RESEARCH.md contains a banned claim word. The numbers go to `docs/media/promo/check.json`.
+The build fails if an MP4 is 15 MB or larger, is not H.264 with AAC sound, or is not 20 to 35 s long; if the GIF is 8 MB or larger; if a poster is missing; if the score is more than 1 LU away from -14 LUFS; or if the scene code, this file, RESEARCH.md or CREDITS.md contains a banned claim word. The numbers go to `docs/media/promo/check.json`.
 
-## The real runs (`brand/promo/real/`)
+### Remotion's licence
 
-`capture.mjs` runs Lightpath on `examples/invoices` the way `scripts/e2e-invoices-fix.mjs` and `scripts/e2e-playwright-mcp.mjs` do: `lightpath dev --headless` with a debugging port, and an MCP client calling Lightpath's tools. It plants the demo bug (`markPaid()` no longer clears the summary cache), and puts `ledger.ts` back at the end.
+Remotion is source-available, not open source. Its [Free License](https://www.remotion.dev/docs/license/pricing) covers individuals and companies of up to 3 people, which covers this repo's owner. Someone who rebuilds the film for a company of 4 or more people needs a Remotion Company License. Server-side rendering sends no telemetry under the Free License. The film files themselves carry no Remotion terms.
 
-| File                                        | What it is                                                                                                |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `1-run_action.txt`                          | `run_action` on button "Mark as paid" within "Kestrel Labs", bug planted                                  |
-| `2-compare.txt`                             | the fix put back, `run_action` within "Oakline Coffee" with `compareTo: "last"`                           |
-| `3-playwright-click.txt`, `3-lightpath.txt` | Playwright MCP's `browser_click` in the "Mira Health" row, then Lightpath's `find_code_for_action`        |
-| `app-*.png`                                 | the app's page in Lightpath's browser at each step, 1280x820                                              |
-| `capture.json`                              | date, Lightpath commit, trace ids, and where the button and the Outstanding figure are in each screenshot |
+## Where the content comes from
 
-`loadStory()` picks the lines it shows by pattern and stops the build if one is missing, for example if `getSummary 14-28 ×1 not run: 16-27` is not in the first answer or `getSummary: now runs 16-27` is not in the diff. It also stops if Outstanding moved with the bug or did not move after the fix. A `…` row marks lines of an answer left out; long lines wrap the way a terminal wraps them. The code panel is lines 14-28 of `examples/invoices/server/services/ledger.ts` with the demo bug planted, the code the first trace ran.
+`prepare.mjs` reads it from files already in the repo and stops the build if a line it needs is missing or has changed. Nothing that looks like tool output is typed into the scenes.
 
-The browser window, the panels and the pointer are drawn in code; the page inside the window is the real screenshot.
+| Moment               | Source                                                                                                                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hook: the file names | The source files the real tududi trace names (`docs/media/tududi-run/transcript.jsonl`), shortened to their last two path parts.                                                                                                                                                                              |
+| The app and its bug  | [tududi](https://github.com/chrisvel/tududi) (MIT), the real run in `docs/media/tududi-run/` (D-138): `frames/f0000.jpg` before the click, `frames/f0014.jpg` after it with the planted bug, `after.jpg` after the fix. Priorities come from `run.json`; the list order after the fix from `after.json`.      |
+| 1. run_action        | The agent's real call (`target: link "Plan your day"`) and the trace it got: `GET /api/daily-plan/candidates`, `ranking.js`, `orderCandidates 98-113 ×1`. The one-line fix is `agent-fix.diff`. The "after" list was clicked by `record-tududi.mjs --after`, not by the agent; the film says "After the fix". |
+| 2. Early return      | `examples/invoices`: `getSummary 14-28 ×1 not run: 16-27` from `real/1-run_action.txt`, the code of `server/services/ledger.ts` 14-28 with the demo bug planted, and `getSummary: now runs 16-27` from `real/2-compare.txt` (`compareTo: "last"`).                                                            |
+| 3. Playwright MCP    | `real/3-playwright-click.txt` (its `browser_click` in the Mira Health row) and `real/3-lightpath.txt` (Lightpath's trace of that click). The screen is `real/app-3-before.png`.                                                                                                                               |
+
+`brand/promo/real/` is recorded by `pnpm build && pnpm promo:capture` (see `capture.mjs`; it uses ports 3002, 5174 and 9333). The tududi run is redone with `scripts/demo-gif/record-tududi.mjs` (costs Kiro credits).
 
 ## Shots
 
-| Shot     | Time        | On screen                                                                                                          |
-| -------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
-| hook     | 0.0-3.6 s   | "Your agent reads file after file." over the files the trace names, then "It doesn’t see which lines a click ran." |
-| bug      | 3.6-7.0 s   | "You use Claude Code or Cursor on a React + Node app." The real page: a click on Mark as paid, Outstanding stays.  |
-| name     | 7.0-10.0 s  | The Lightpath logo, "See the exact lines one click ran.", "An MCP server for coding agents."                       |
-| moment-1 | 10.0-15.6 s | 1: the `run_action` call and its answer, getSummary lit; then ledger.ts 14-28 with 16-27 "not run".                |
-| moment-2 | 15.6-20.2 s | 2: `compareTo: "last"` after the fix, "getSummary: now runs 16-27"; Outstanding with the bug and after the fix.    |
-| moment-3 | 20.2-24.4 s | 3: Playwright MCP's `browser_click`, then Lightpath's trace of that click.                                         |
-| end      | 24.4-28.8 s | Logo, `npx @lightpath-dev/cli init`, `github.com/Unknown-333/Lightpath`, "Free · local · MIT".                     |
+| Shot    | Time        | On screen                                                                                                                                |
+| ------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| hook    | 0.0-3.0 s   | "Your agent reads file after file." The agent at its laptop; file cards fly out, pile on its head and fall.                              |
+| ask     | 3.0-5.0 s   | Close-up. The agent turns to you: "Can you click it and tell me what you see?"                                                           |
+| app     | 5.0-7.5 s   | "You use Claude Code or Cursor on a React + Node app." The real tududi page; the pointer clicks "Plan your day" (impact frame).          |
+| bug     | 7.5-9.0 s   | The real list, with each task's priority: "High priority comes last."                                                                    |
+| name    | 9.0-12.0 s  | The light runs the path of the logo; the name lands; "See the exact lines one click ran."                                                |
+| run     | 12.0-14.5 s | 1: "Your agent clicks it." The run_action call; the light runs from the button to the server; the request it made.                       |
+| fix     | 14.5-19.0 s | "The trace names what ran." orderCandidates lights up. "The agent fixes one line." The diff. "After the fix: high priority first."       |
+| compare | 19.0-23.5 s | 2: "An early return: lines 16-27 never ran." The light leaves getSummary at line 15. After the fix it runs every line: "now runs 16-27". |
+| duo     | 23.5-26.5 s | 3: "Playwright MCP clicks. Lightpath traces it." Its browser_click, the real row, Lightpath's trace.                                     |
+| end     | 26.5-29.5 s | The light draws the logo; `npx @lightpath-dev/cli init`; `github.com/Unknown-333/Lightpath`; "Free · local · MIT".                       |
 
-Each cut is laid out for its own shape, not cropped from the wide one. On 9:16 the text stays out of the strips phone apps cover.
+Each cut (16:9, 1:1, 9:16) is laid out for its own shape. On 9:16 the words stay out of the strips phone apps cover.
 
 ## Outputs (`docs/media/promo/`)
 
-| File                       | What                                          |
-| -------------------------- | --------------------------------------------- |
-| `lightpath-promo-16x9.mp4` | 1920x1080, 30 fps, H.264 (README, X, YouTube) |
-| `lightpath-promo-1x1.mp4`  | 1080x1080 (X and Reddit feeds)                |
-| `lightpath-promo-9x16.mp4` | 1080x1920 (phones, shorts)                    |
-| `lightpath-promo.gif`      | 960x540, 15 fps, from the 16:9 cut            |
-| `poster*.png`              | the "not run: 16-27" frame of each cut        |
-| `stills/`                  | three frames of the 16:9 cut, for review      |
-
-Sizes and lengths of the last build are in `check.json`.
+| File                       | What                                                                       |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `lightpath-promo-16x9.mp4` | 1920x1080, 60 fps, H.264 + AAC (README, X, YouTube)                        |
+| `lightpath-promo-1x1.mp4`  | 1080x1080 (X and LinkedIn feeds)                                           |
+| `lightpath-promo-9x16.mp4` | 1080x1920 (phones, shorts)                                                 |
+| `lightpath-promo.gif`      | the 16:9 film drawn again small with no grain; size and rate in check.json |
+| `poster*.png`              | the "not run: 16-27" frame of each cut                                     |
+| `stills/`                  | eight frames of the 16:9 cut, for review                                   |
 
 ## Look
 
-- Palette: the brand inks from `brand/src/palette.mjs`: marshmallow paper, deep indigo and bubblegum pink with their tints. Pink marks lit things only: the click and the lines that ran.
-- Type: IBM Plex Sans and IBM Plex Mono (SIL Open Font License, from `site/src/fonts/`), one line or two per shot, centred or set on the left edge of the frame. Code and tool text are never blurred or textured.
-- Motion: plain cuts between shots, entries that finish in 8 frames, a slow push-in of 1.5-2.5% over a shot.
-- The GIF uses a 128-colour palette made from the film, because the screenshots carry the app's own colours.
+- Palette: the brand inks from `brand/src/palette.mjs`. Night scenes use the indigo overprints; pink marks lit things: the light, the click, the lines that ran. Glow, motion streaks and grain are used in the film only, never on code or tool text.
+- Motion: characters and effects are drawn on twos (12 drawings a second), the camera moves on every frame. Landings decelerate with a long tail, exits accelerate, big scale changes move in log space. Impact frames (two or three frames of two inks) mark the hits.
+- Type: IBM Plex Sans and IBM Plex Mono (SIL OFL). Titles rise out of a mask or land from larger than life; code and tool text are set flat and crisp.
 
 ## Files
 
-| File          | What                                                           |
-| ------------- | -------------------------------------------------------------- |
-| `capture.mjs` | records the real runs into `real/`                             |
-| `build.mjs`   | renders frames, runs ffmpeg, writes posters, stills and checks |
-| `story.mjs`   | loads the real runs, the timeline, the seven shots per shape   |
-| `art.mjs`     | type, panels, the browser frame, the click ring, motion curves |
-| `RESEARCH.md` | what makes launch films work, and the choices made here        |
+| File              | What                                                                      |
+| ----------------- | ------------------------------------------------------------------------- |
+| `build.mjs`       | the whole build: content, score, three cuts, posters, stills, GIF, checks |
+| `prepare.mjs`     | reads the real runs into `src/story.json`, copies images and fonts        |
+| `sound.mjs`       | the synthesized score and sound effects                                   |
+| `peek.mjs`        | stills or short clips for the design loop                                 |
+| `capture.mjs`     | records the invoices runs into `real/`                                    |
+| `src/timeline.js` | shots and sound cues: the one timing source                               |
+| `src/Film.jsx`    | one Sequence per shot, the score                                          |
+| `src/shots-a.jsx` | hook, ask, app, bug, name                                                 |
+| `src/shots-b.jsx` | run, fix, compare, duo, end                                               |
+| `src/kit.jsx`     | eases, camera, impact frames, speed and focus lines, the light, type      |
+| `src/cast.jsx`    | the agent                                                                 |
+| `src/layers.jsx`  | the browser window around the real screens                                |

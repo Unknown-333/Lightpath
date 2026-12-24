@@ -1,262 +1,235 @@
-// Builds the Lightpath promo film from code: every frame is an SVG drawn by story.mjs around the
-// real runs in brand/promo/real/ (made by capture.mjs), rendered by Chrome (playwright-core) and
-// piped into ffmpeg.
-//   FFMPEG=<full path to ffmpeg> pnpm promo:build            all cuts, GIF, posters, stills, checks
-//   pnpm promo:build --only wide                               one cut (wide | square | tall)
-//   pnpm promo:build --peek 1.5,7.2 [--to <dir>]               a few PNG frames, no video
-// Outputs go to docs/media/promo/.
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+// Builds the Lightpath promo film (v3) with Remotion: gathers the real runs (prepare.mjs),
+// synthesizes the score (sound.mjs) and trims it to -14 LUFS, renders the three cuts at 60 fps,
+// the posters and the review stills, makes the GIF, then checks every output.
+//   FFMPEG=<full path to ffmpeg> pnpm promo:build            everything
+//   pnpm promo:build --only wide                              one cut (wide | square | tall)
+// Outputs go to docs/media/promo/. The numbers of the last build go to check.json.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpus } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
-import { resetIds } from './art.mjs';
-import { duration, frame, loadStory, SCENES } from './story.mjs';
+import { parseArgs } from 'node:util';
+import { bundle } from '@remotion/bundler';
+import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { prepare } from './prepare.mjs';
+import { renderScore } from './sound.mjs';
+import { FPS, LENGTH } from './src/timeline.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
-const args = process.argv.slice(2);
-const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
+const out = join(repo, 'docs/media/promo');
+const { values } = parseArgs({ options: { only: { type: 'string' } } });
 const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
 const FFPROBE = FFMPEG.replace(/ffmpeg(\.exe)?$/i, (_m, ext) => `ffprobe${ext ?? ''}`);
-const FPS = 30;
-const MAX_BYTES = 8 * 1024 * 1024;
-const LENGTH = [20, 40]; // seconds; RESEARCH.md
+const MP4_MAX = 15 * 1024 * 1024;
+const GIF_MAX = 8 * 1024 * 1024;
+const SECONDS = [20, 35];
 const BANNED = ['prevents hallucinations', 'faster', 'guess', 'nothing else does this'];
 
 const SHAPES = {
-  wide: { w: 1920, h: 1080, file: 'lightpath-promo-16x9', poster: 'poster.png' },
-  square: { w: 1080, h: 1080, file: 'lightpath-promo-1x1', poster: 'poster-1x1.png' },
-  tall: { w: 1080, h: 1920, file: 'lightpath-promo-9x16', poster: 'poster-9x16.png' },
+  wide: { file: 'lightpath-promo-16x9', poster: 'poster.png' },
+  square: { file: 'lightpath-promo-1x1', poster: 'poster-1x1.png' },
+  tall: { file: 'lightpath-promo-9x16', poster: 'poster-9x16.png' },
 };
-// Frames saved as PNG: a poster per cut and three stills of the wide cut (scene name, seconds into it).
+// The poster: the frame where the first trace says lines 16-27 never ran.
+const POSTER_AT = 20.6;
+// Eight stills of the wide cut, across the film, for review.
 const STILLS = [
-  { file: 'still-1-bug', scene: 'bug', at: 2.6 },
-  { file: 'still-2-not-run', scene: 'moment-1', at: 4.6 },
-  { file: 'still-3-compare', scene: 'moment-2', at: 3.8 },
+  ['still-1-hook', 1.3],
+  ['still-2-ask', 4.2],
+  ['still-3-bug', 8.2],
+  ['still-4-name', 11.0],
+  ['still-5-run', 13.4],
+  ['still-6-fix', 16.8],
+  ['still-7-not-run', 20.6],
+  ['still-8-end', 28.6],
 ];
-const POSTER = { scene: 'moment-1', at: 4.6 };
 
-const scenes = SCENES;
-const out = join(repo, 'docs/media/promo');
-
-// The words on screen must not use the project's banned claims.
-for (const f of ['story.mjs', 'art.mjs', 'RESEARCH.md', 'README.md']) {
-  const src = readFileSync(join(here, f), 'utf8').toLowerCase();
-  for (const w of BANNED) {
-    if (src.includes(w)) throw new Error(`${f} uses a banned word: ${w}`);
-  }
+// The words on screen and in the docs must not use the project's banned claims.
+const words = [
+  ...readdirSync(join(here, 'src'))
+    .filter((f) => /\.(jsx|js)$/.test(f))
+    .map((f) => join(here, 'src', f)),
+  ...['README.md', 'RESEARCH.md', 'CREDITS.md'].map((f) => join(here, f)),
+];
+for (const f of words) {
+  const src = readFileSync(f, 'utf8').toLowerCase();
+  for (const w of BANNED) if (src.includes(w)) throw new Error(`${f} uses a banned word: ${w}`);
 }
 
-const story = loadStory(repo);
-const total = duration(scenes);
-const frames = Math.round(total * FPS);
-const sceneStart = (name) => {
-  let t = 0;
-  for (const s of scenes) {
-    if (s.name === name) return t;
-    t += s.dur;
-  }
-  throw new Error(`no scene ${name}`);
-};
-const frameAt = ({ scene, at }) => Math.round((sceneStart(scene) + at) * FPS);
-
-const font = (file, family, weight) =>
-  `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${readFileSync(join(repo, 'site/src/fonts', file)).toString('base64')}) format('woff2')}`;
-const PAGE = `<!doctype html><html><head><style>
-${font('ibm-plex-sans-latin-400-normal.woff2', 'Plex Sans', 400)}
-${font('ibm-plex-sans-latin-600-normal.woff2', 'Plex Sans', 600)}
-${font('ibm-plex-mono-latin-400-normal.woff2', 'Plex Mono', 400)}
-${font('ibm-plex-mono-latin-600-normal.woff2', 'Plex Mono', 600)}
-html,body{margin:0;padding:0;overflow:hidden}svg{display:block}
-</style></head><body><div id="d"></div><div id="r"></div></body></html>`;
-
-function encoder(file) {
-  const ff = spawn(
-    FFMPEG,
-    [
-      ...['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-'],
-      ...['-c:v', 'libx264', '-preset', 'slow', '-tune', 'animation', '-crf', '20'],
-      ...['-pix_fmt', 'yuv420p', '-movflags', '+faststart', file],
-    ],
-    { stdio: ['pipe', 'inherit', 'inherit'] },
-  );
-  const done = new Promise((res, rej) => {
-    ff.on('error', rej);
-    ff.on('close', (code) => (code === 0 ? res() : rej(new Error(`ffmpeg exited ${code} for ${file}`))));
-  });
-  const write = (buf) =>
-    new Promise((res) => {
-      if (ff.stdin.write(buf)) res();
-      else ff.stdin.once('drain', res);
-    });
-  const end = () => {
-    ff.stdin.end();
-    return done;
-  };
-  return { write, end };
+function run(cmd, args) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`${cmd} failed: ${r.stderr?.slice(-800)}`);
+  return `${r.stdout}${r.stderr}`;
 }
 
-async function openPage(page) {
-  await page.setContent(PAGE);
-  await page.evaluate(() =>
-    Promise.all(
-      ['400 40px "Plex Sans"', '600 40px "Plex Sans"', '400 40px "Plex Mono"', '600 40px "Plex Mono"'].map(
-        (f) => document.fonts.load(f, 'Ag×·…→›⋯’'),
-      ),
-    ),
-  );
-  // The screenshots go into the page once, as defs every frame uses; each is decoded before frame 0.
-  await page.evaluate(async (defs) => {
-    document.getElementById('d').innerHTML = defs;
-    await Promise.all(
-      [...document.querySelectorAll('#d image')].map((im) => {
-        const img = new Image();
-        img.src = im.getAttribute('href');
-        return img.decode();
-      }),
-    );
-  }, story.defs);
-}
-
-async function show(page, svg) {
-  await page.evaluate((s) => {
-    document.getElementById('r').innerHTML = s;
-  }, svg);
-}
-
-async function renderCut(browser, shape) {
-  const { w, h, file, poster } = SHAPES[shape];
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
-  await openPage(page);
-  // Warm-up: draw every screenshot once so none is still loading on its first frame.
-  for (const s of Object.values(story.shots)) {
-    await show(
-      page,
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><use href="#${s.id}"/></svg>`,
-    );
-    await page.screenshot({ type: 'png' });
-  }
-
-  const mp4 = join(out, `${file}.mp4`);
-  const enc = encoder(mp4);
-  const keep = new Map();
-  if (shape === 'wide') for (const s of STILLS) keep.set(frameAt(s), `stills/${s.file}.png`);
-  const posterFrame = frameAt(POSTER);
-  const t0 = Date.now();
-  for (let i = 0; i < frames; i++) {
-    resetIds();
-    await show(page, frame(story, scenes, shape, w, h, i / FPS));
-    const png = await page.screenshot({ type: 'png' });
-    await enc.write(png);
-    if (keep.has(i)) writeFileSync(join(out, keep.get(i)), png);
-    if (i === posterFrame) writeFileSync(join(out, poster), png);
-    if (i % 150 === 0)
-      console.log(`${shape}: frame ${i}/${frames} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-  }
-  await enc.end();
-  await ctx.close();
-  return mp4;
-}
-
-function gif(mp4) {
-  // 960 px, 15 fps. The palette comes from the film itself (the real screenshots carry the app's
-  // own colours), with ordered dither so flat brand areas stay flat.
-  const file = join(out, 'lightpath-promo.gif');
-  const fc =
-    '[0:v]fps=15,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle';
-  const r = spawnSync(
-    FFMPEG,
-    ['-y', '-loglevel', 'error', '-i', mp4, '-filter_complex', fc, '-loop', '0', file],
-    {
-      stdio: 'inherit',
-    },
-  );
-  if (r.status !== 0) throw new Error('ffmpeg gif failed');
-  return file;
+/** Integrated loudness and true peak of a file, by ffmpeg's EBU R128 meter. */
+function loudness(file) {
+  const log = run(FFMPEG, [
+    '-hide_banner',
+    '-nostats',
+    '-i',
+    file,
+    '-af',
+    'ebur128=peak=true',
+    '-f',
+    'null',
+    '-',
+  ]);
+  const i = Number(/I:\s+(-?[\d.]+) LUFS/.exec(log.slice(log.lastIndexOf('Summary')))?.[1]);
+  const tp = Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(log.slice(log.lastIndexOf('Summary')))?.[1]);
+  return { lufs: i, truePeakDb: tp };
 }
 
 function probe(file) {
-  const r = spawnSync(
-    FFPROBE,
-    [
+  const j = JSON.parse(
+    run(FFPROBE, [
       '-v',
       'error',
       '-show_entries',
-      'stream=codec_name,width,height,r_frame_rate:format=duration',
+      'stream=codec_type,codec_name,width,height,r_frame_rate:format=duration',
       '-of',
       'json',
       file,
-    ],
-    { encoding: 'utf8' },
+    ]),
   );
-  if (r.status !== 0) throw new Error(`ffprobe failed on ${file}`);
-  const j = JSON.parse(r.stdout);
-  const s = j.streams[0];
+  const v = j.streams.find((s) => s.codec_type === 'video');
+  const a = j.streams.find((s) => s.codec_type === 'audio');
   return {
-    codec: s.codec_name,
-    width: s.width,
-    height: s.height,
-    fps: s.r_frame_rate,
+    codec: v.codec_name,
+    width: v.width,
+    height: v.height,
+    fps: v.r_frame_rate,
+    audio: a?.codec_name ?? null,
     seconds: Number(Number(j.format.duration).toFixed(2)),
   };
 }
 
-const browser = await chromium.launch({ channel: process.env.LP_BROWSER_CHANNEL ?? 'chrome' });
-const shapes = only ? [only] : Object.keys(SHAPES);
+// 1. the real runs, 2. the score at -14 LUFS
+prepare();
+mkdirSync(join(here, 'public'), { recursive: true });
+const wav = join(here, 'public/score.wav');
+writeFileSync(wav, renderScore(1, 1));
+const first = loudness(wav);
+const level = 10 ** ((-14 - first.lufs) / 20);
+writeFileSync(wav, renderScore(1, level));
+const score = loudness(wav);
+console.log(`score: ${score.lufs} LUFS, true peak ${score.truePeakDb} dBFS`);
 
-if (args.includes('--peek')) {
-  // design loop: a few frames as PNG, no video. --peek 1.5,7.2 (seconds) [--to <dir>]
-  const times = args[args.indexOf('--peek') + 1].split(',').map(Number);
-  const dir = args.includes('--to') ? args[args.indexOf('--to') + 1] : join(here, '.peek');
-  mkdirSync(dir, { recursive: true });
-  for (const s of shapes) {
-    const { w, h } = SHAPES[s];
-    const page = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage();
-    await openPage(page);
-    for (const t of times) {
-      resetIds();
-      await show(page, frame(story, scenes, s, w, h, t));
-      await page.screenshot({ path: join(dir, `${s}-${t}.png`) });
-    }
-  }
-  await browser.close();
-  process.exit(0);
-}
+// 3. render
+const serveUrl = await bundle({ entryPoint: join(here, 'src/index.jsx') });
+const shapes = values.only ? [values.only] : Object.keys(SHAPES);
 mkdirSync(join(out, 'stills'), { recursive: true });
-const mp4s = {};
-try {
-  await Promise.all(
-    shapes.map(async (s) => {
-      mp4s[s] = await renderCut(browser, s);
-    }),
-  );
-} finally {
-  await browser.close();
-}
-const outputs = [];
-for (const s of shapes) outputs.push(mp4s[s]);
-if (mp4s.wide) outputs.push(gif(mp4s.wide));
-
-const report = {
-  seconds: Number(total.toFixed(2)),
-  fps: FPS,
-  sceneSeconds: Object.fromEntries(scenes.map((s) => [s.name, s.dur])),
-  files: {},
+const opts = {
+  concurrency: Math.max(2, Math.min(8, Math.floor(cpus().length / 2))),
+  chromiumOptions: { gl: 'angle' },
 };
+const mp4s = {};
+for (const shape of shapes) {
+  const composition = await selectComposition({ serveUrl, id: shape, inputProps: { sound: true } });
+  const file = join(out, `${SHAPES[shape].file}.mp4`);
+  const t0 = Date.now();
+  await renderMedia({
+    serveUrl,
+    composition,
+    codec: 'h264',
+    outputLocation: file,
+    inputProps: { sound: true },
+    crf: 25,
+    x264Preset: 'slow',
+    pixelFormat: 'yuv420p',
+    audioCodec: 'aac',
+    audioBitrate: '320k',
+    onProgress: ({ progress }) => {
+      if (Math.round(progress * 100) % 10 === 0)
+        process.stdout.write(`\r${shape}: ${Math.round(progress * 100)}%   `);
+    },
+    ...opts,
+  });
+  console.log(`\n${shape}: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  mp4s[shape] = file;
+  // Posters and stills are drawn with no grain: crisp, and PNGs a tenth of the size.
+  const flat = { sound: false, grain: false };
+  const still = await selectComposition({ serveUrl, id: shape, inputProps: flat });
+  const frameAt = (s) => Math.round(s * FPS);
+  await renderStill({
+    serveUrl,
+    composition: still,
+    frame: frameAt(POSTER_AT),
+    output: join(out, SHAPES[shape].poster),
+    inputProps: flat,
+    ...opts,
+  });
+  if (shape === 'wide') {
+    for (const f of readdirSync(join(out, 'stills'))) rmSync(join(out, 'stills', f));
+    for (const [name, at] of STILLS)
+      await renderStill({
+        serveUrl,
+        composition: still,
+        frame: frameAt(at),
+        output: join(out, 'stills', `${name}.png`),
+        inputProps: flat,
+        ...opts,
+      });
+  }
+}
+
+// 4. the GIF: the wide cut drawn again at half size with no grain (grain makes a GIF huge),
+// then 15 fps and a palette made from the film
+let gifFile = null;
+if (mp4s.wide) {
+  const composition = await selectComposition({
+    serveUrl,
+    id: 'wide',
+    inputProps: { sound: false, grain: false },
+  });
+  const src = join(here, '.peek', 'gif-source.mp4');
+  mkdirSync(dirname(src), { recursive: true });
+  await renderMedia({
+    serveUrl,
+    composition,
+    codec: 'h264',
+    outputLocation: src,
+    inputProps: { sound: false, grain: false },
+    scale: 0.5,
+    crf: 16,
+    muted: true,
+    ...opts,
+  });
+  gifFile = join(out, 'lightpath-promo.gif');
+  for (const [w, fps, colours] of [
+    [960, 15, 128],
+    [800, 12, 96],
+    [640, 12, 64],
+    [640, 10, 64],
+    [560, 10, 48],
+  ]) {
+    const fc = `[0:v]fps=${fps},scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colours}:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`;
+    run(FFMPEG, ['-y', '-loglevel', 'error', '-i', src, '-filter_complex', fc, '-loop', '0', gifFile]);
+    if (statSync(gifFile).size < GIF_MAX) break;
+  }
+}
+
+// 5. checks
+const report = { seconds: LENGTH, fps: FPS, score, files: {} };
 const fails = [];
-for (const f of outputs) {
+for (const f of [...Object.values(mp4s), ...(gifFile ? [gifFile] : [])]) {
   const bytes = statSync(f).size;
   const info = { bytes, mb: Number((bytes / 1048576).toFixed(2)), ...probe(f) };
   report.files[f.slice(out.length + 1)] = info;
-  if (bytes >= MAX_BYTES) fails.push(`${f} is ${info.mb} MB (limit 8 MB)`);
-  if (f.endsWith('.mp4') && info.codec !== 'h264') fails.push(`${f} is ${info.codec}, not h264`);
+  if (f.endsWith('.mp4')) {
+    if (bytes >= MP4_MAX) fails.push(`${f} is ${info.mb} MB (limit 15 MB)`);
+    if (info.codec !== 'h264') fails.push(`${f} is ${info.codec}, not h264`);
+    if (info.audio !== 'aac') fails.push(`${f} has no AAC sound`);
+  } else if (bytes >= GIF_MAX) fails.push(`${f} is ${info.mb} MB (limit 8 MB)`);
+  if (info.seconds < SECONDS[0] || info.seconds > SECONDS[1])
+    fails.push(`${f} is ${info.seconds} s, not ${SECONDS.join('-')} s`);
 }
-if (total < LENGTH[0] || total > LENGTH[1]) fails.push(`film is ${total} s, not ${LENGTH[0]}-${LENGTH[1]} s`);
 for (const s of shapes) if (!existsSync(join(out, SHAPES[s].poster))) fails.push(`no ${SHAPES[s].poster}`);
+if (Math.abs(score.lufs + 14) > 1) fails.push(`score is ${score.lufs} LUFS, not -14`);
 report.ok = fails.length === 0;
-writeFileSync(join(out, 'check.json'), `${JSON.stringify(report, null, 2)}\n`);
+if (!values.only) writeFileSync(join(out, 'check.json'), `${JSON.stringify(report, null, 2)}\n`);
 console.log(JSON.stringify(report, null, 2));
 if (fails.length) {
   console.error(`promo check failed:\n${fails.join('\n')}`);
