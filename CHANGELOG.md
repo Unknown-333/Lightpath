@@ -31,10 +31,10 @@ Only packages whose published files changed get 0.1.5 (D-107, D-162). Publish in
 - The result is descriptive only. Limits: one model (`claude-sonnet-5.5`), one agent (kiro-cli), Windows only, and v01's fix is public, so the model may have seen it.
 - Step 4 ([results](bench/agent-suite-v2/results/2026-11-05-step4.md)), 72 runs on 0.1.2: wins minus losses over the 10 headline bugs 0 (1 win, 1 loss, 8 no difference), no measured gain from Lightpath on that suite.
 
-### Repo
+### Docs
 
 - README top: Glama badge, Blog link, pitch line and star line. A root `Dockerfile`, `.dockerignore` and `glama.json` let Glama build the published `@lightpath-dev/cli` (0.1.5 from this release) and check that `lightpath mcp` answers `initialize` and `tools/list` over stdio, with no Chrome and no app.
-- A promo film drawn in code from a real trace (16:9, 1:1, 9:16, GIF, posters), built with `pnpm promo:build`.
+- README: a 29-second promo film (16:9, 1:1, 9:16 and GIF in `docs/media/promo/`), drawn in code around real runs. `pnpm promo:capture` records the runs and `pnpm promo:build` renders it ([how it is made](brand/promo/README.md)).
 
 ## [0.1.4] - 2026-11-05
 
