@@ -28,6 +28,7 @@ export {
   phaseTitle,
   problemText,
   requestLine,
+  sharedLine,
   summarizeTrace,
   timeoutLine,
 } from './summary.js';

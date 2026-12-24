@@ -242,6 +242,14 @@ describe('renderTraceHtml', () => {
     expect(page).toContain('3 more problems happened than the trace keeps');
     expect(page).toContain('the trace closed at 5000 ms with 1 request still in flight: GET /api/jobs/7');
   });
+
+  it('says when other timer callbacks ran during a request (D-167)', () => {
+    expect(html).not.toContain('other async work');
+    const requests = trace.requests.map((r) => ({ ...r, shared: { timers: 2 } }));
+    expect(renderTraceHtml({ ...trace, requests }, { version: '9.9.9', sources })).toContain(
+      'other async work ran during',
+    );
+  });
 });
 
 describe('openTrace against a daemon', () => {

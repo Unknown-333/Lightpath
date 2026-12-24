@@ -9,6 +9,8 @@ export interface ParsedScript {
   sourceMapURL: string;
 }
 
+const FN_KEY = Symbol.for('lightpath.functionUrl');
+
 /** Called after each coverage read with its duration and how many functions it returned. */
 export type TakeObserver = (ms: number, functions: number) => void;
 
@@ -67,6 +69,39 @@ export class InspectorSession {
     for (const script of result) functions += script.functions.length;
     this.#onTake(performance.now() - started, functions);
     return result;
+  }
+
+  /**
+   * The URL of the script that defines `fn` (D-167), through bound functions; undefined when V8
+   * gives no location (a promise's resolve function, a builtin).
+   */
+  functionUrl(fn: unknown): string | undefined {
+    const g = globalThis as Record<symbol, unknown>;
+    g[FN_KEY] = fn;
+    const release: string[] = [];
+    try {
+      let { result } = this.post<{ result: { objectId?: string } }>('Runtime.evaluate', {
+        expression: `globalThis[Symbol.for('${FN_KEY.description}')]`,
+      });
+      for (let i = 0; i < 4 && result.objectId; i++) {
+        release.push(result.objectId);
+        const { internalProperties = [] } = this.post<{
+          internalProperties?: {
+            name: string;
+            value?: { objectId?: string; value?: { scriptId?: string } };
+          }[];
+        }>('Runtime.getProperties', { objectId: result.objectId, ownProperties: true });
+        const at = internalProperties.find((p) => p.name === '[[FunctionLocation]]')?.value?.value?.scriptId;
+        if (at !== undefined) return this.scripts.get(at)?.url;
+        const target = internalProperties.find((p) => p.name === '[[TargetFunction]]')?.value;
+        if (!target) return undefined;
+        result = target;
+      }
+      return undefined;
+    } finally {
+      delete g[FN_KEY];
+      for (const objectId of release) this.post('Runtime.releaseObject', { objectId });
+    }
   }
 
   source(scriptId: string): string {
