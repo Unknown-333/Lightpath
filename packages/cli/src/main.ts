@@ -69,6 +69,7 @@ export async function main(argv: string[]): Promise<number> {
           browser: noBrowser ? false : config.browser,
           headless: options.headless === true ? true : config.headless,
           profileDir: config.profile ? profileDir(projectDirOf(process.cwd(), loaded?.path)) : undefined,
+          cdpPort: config.cdpPort,
           debug: options.debug as boolean | undefined,
         });
       })();
@@ -103,7 +104,9 @@ export async function main(argv: string[]): Promise<number> {
   cli
     .command('init', 'Set up your coding agent: its MCP config and the AGENTS.md block')
     .option('--agent <agent>', `One of: ${INIT_AGENTS.join(', ')} (other: any MCP client; prints the entry)`)
+    .option('--with-playwright', 'Also add Playwright MCP, attached to Lightpath\'s browser ("cdpPort")')
     .example('lightpath init --agent claude-code')
+    .example('lightpath init --agent claude-code --with-playwright')
     .example('lightpath init --agent kiro')
     .example('lightpath init --agent other')
     .action((options: Record<string, unknown>) => {
@@ -121,6 +124,7 @@ export async function main(argv: string[]): Promise<number> {
           version: VERSION,
           tools: await serverToolNames(VERSION),
           warm: warmNpx,
+          withPlaywright: options.withPlaywright === true,
         });
       })();
     });

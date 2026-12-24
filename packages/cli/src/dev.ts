@@ -34,6 +34,8 @@ export interface DevOptions {
   headless?: boolean | undefined;
   /** Saved browser profile folder ("profile": true, D-158); unset: a fresh profile each run. */
   profileDir?: string | undefined;
+  /** Chrome's local debugging port ("cdpPort", D-161); unset: none. */
+  cdpPort?: number | undefined;
   debug?: boolean | undefined;
   cwd?: string | undefined;
 }
@@ -97,6 +99,7 @@ export async function dev(options: DevOptions): Promise<number> {
       ...(options.maxSettleMs !== undefined ? { maxSettleMs: options.maxSettleMs } : {}),
       ...(options.headless !== undefined ? { headless: options.headless } : {}),
       ...(options.profileDir ? { profileDir: options.profileDir } : {}),
+      ...(options.cdpPort !== undefined ? { cdpPort: options.cdpPort } : {}),
       send: (m) => ingestLocal(daemon, m),
       notice: (m) => say(pc.yellow(m)),
       ...(options.debug ? { log: say } : {}),

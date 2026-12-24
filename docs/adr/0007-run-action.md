@@ -41,3 +41,12 @@ Option A.
 - Press code (`pointerdown`, `mousedown`) is missing from Enter traces and from clicks once the boundary has moved to the release (D-082), as for a person.
 - Only one page is driven: the one the collector opened. Popups, new tabs and iframes are out of scope until measured.
 - Revert: remove the tool, the route and `setActionRunner`. The endpoint is additive, so `protocolVersion` stays 1 and older clients are unaffected.
+
+## Update, 2026-12-24: an opt-in debugging port for Playwright MCP (D-161)
+
+Option A stays the default, and Lightpath still opens no port unless asked. `"cdpPort"` in `lightpath.config.json` now opens Chrome's debugging port on 127.0.0.1, so Playwright MCP (`--cdp-endpoint`) can drive Lightpath's own page while `run_action` keeps working. Two things changed from Option B's measurement:
+
+- The page Playwright MCP drives is Lightpath's. It uses `browser.contexts()[0]`, the browser's default context (read in `@playwright/mcp` 0.0.88). With the port on, the collector starts a persistent context, which is that default context, so its first page is the instrumented one.
+- Its clicks keep their release. With the port on, the boundary starts at the mouse release (D-082). Measured on `examples/invoices` with connectOverCDP: at the press boundary, the click on "Mark as paid" never reached the app (the toast never showed), and at the release boundary it did, with the right trace. The cost: `pointerdown` and `mousedown` handlers are not in click traces while the port is on.
+
+The Tier 3 risk in Option B is real and is said where it applies. While `lightpath dev` runs, any local process can drive that browser with no token. `lightpath dev` prints that line, and the README and `doctor` say so. The collector refuses a port another program already holds, because Chrome would start without one and a client would reach that program instead.
