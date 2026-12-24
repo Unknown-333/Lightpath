@@ -1,695 +1,498 @@
-// The promo story: seven scenes on one timeline, each drawn for three frame shapes.
-// Every trace line and code line comes from files in the repo (see loadStory); nothing is typed in.
+// The promo film: seven shots on one timeline, each laid out for three frame shapes.
+// Every tool answer, screenshot and code line comes from files in the repo (see loadStory): the real
+// runs saved by capture.mjs in brand/promo/real/, and examples/invoices itself. Nothing is typed in.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  agent,
-  at,
-  bubble,
-  clamp,
+  badge,
+  browser,
+  clickRing,
+  ENTRY,
   easeInOut,
-  easeOut,
-  esc,
+  enter,
+  fitMono,
   INDIGO,
   INDIGO_TINT,
-  laptop,
   lerp,
+  lines,
+  logoAt,
   MONO,
   MONO_W,
-  mascot,
+  monoLines,
   PAPER,
-  PINK,
-  PINK_TINT,
-  PLUM,
-  paperBackground,
-  place,
-  pop,
+  panel,
+  pointer,
   prog,
-  rng,
-  speedLines,
-  streaks,
+  pushIn,
+  shotPoint,
   svgInner,
   text,
-  twos,
 } from './art.mjs';
 
-/** Lines picked from a file by exact match; the build fails if the file no longer has them. */
-function pick(lines, wanted, file) {
-  return wanted.map((w) => {
-    const hit = lines.find((l) => l === w);
-    if (hit === undefined) throw new Error(`${file} has no line ${JSON.stringify(w)}`);
-    return hit;
-  });
+const FIX_LINE = '  summaryCache = null; // the totals changed\n';
+const CLICK = { target: 'button "Mark as paid"' };
+
+/** The one line of `text` that matches `re`; the build stops if there is none. */
+function line(arr, re, file) {
+  const hit = arr.find((l) => re.test(l));
+  if (hit === undefined) throw new Error(`${file} has no line matching ${re}`);
+  return hit;
 }
 
 export function loadStory(repo) {
-  const traceFile = 'docs/media/case-study/d1/run_action.txt';
-  const trace = readFileSync(join(repo, traceFile), 'utf8').replace(/\r/g, '').split('\n');
-  // The server half of the real trace, as one unbroken block of lines.
-  const start = trace.findIndex((l) => l.startsWith('POST /api/invoices/INV-2041/pay'));
-  if (start < 0) throw new Error(`${traceFile}: no server block`);
-  const block = trace.slice(start, start + 9);
-  if (!block[7]?.includes('getSummary 14-28') || !block[7].includes('not run: 16-27')) {
-    throw new Error(`${traceFile}: getSummary line moved`);
-  }
-  const [header] = pick(trace, ['Trace t_ra0uz9kfihbo: button: Mark as paid'], traceFile);
-  const action = trace.find((l) => l.startsWith('action: click button "Mark as paid"'));
-  const request = trace.find((l) => l.startsWith('request: POST /api/invoices/INV-2041/pay'));
-  if (!action || !request) throw new Error(`${traceFile}: action or request line missing`);
+  const real = (f) => join(repo, 'brand/promo/real', f);
+  const read = (f) => readFileSync(real(f), 'utf8').replace(/\r/g, '').split('\n');
+  const meta = JSON.parse(readFileSync(real('capture.json'), 'utf8'));
+  if (!meta.ok || !meta.ledgerRestored)
+    throw new Error('brand/promo/real/capture.json: the capture did not finish');
 
-  // The ledger the trace ran against: examples/invoices with the demo bug planted (D-136).
-  const codeFile = 'docs/media/case-study/planted-ledger.ts';
-  const code = readFileSync(join(repo, codeFile), 'utf8').replace(/\r/g, '').split('\n');
+  // 1. run_action with the bug planted.
+  const m1 = read('1-run_action.txt');
+  const m1Server = m1.findIndex((l) => /^POST \/api\/invoices\/INV-2041\/pay /.test(l));
+  if (m1Server < 0) throw new Error('1-run_action.txt: no server block');
+  const m1Block = m1.slice(m1Server);
+  const one = {
+    header: line(m1, /^Trace t_[a-z0-9]{12}: button: Mark as paid$/, '1-run_action.txt'),
+    request: m1[m1Server],
+    file: line(m1Block, /^ {2}server\/services\/ledger\.ts$/, '1-run_action.txt'),
+    getSummary: line(m1Block, /^ {4}getSummary 14-28 ×1 not run: 16-27$/, '1-run_action.txt'),
+    markPaid: line(m1Block, /^ {4}markPaid \d+-\d+ ×1$/, '1-run_action.txt'),
+  };
+
+  // 2. After the fix: run_action with compareTo "last". The diff is at the end of the answer.
+  const m2 = read('2-compare.txt');
+  const diffAt = m2.findLastIndex((l) => /^Trace t_[a-z0-9]{12} \(button: Mark as paid\) → t_/.test(l));
+  if (diffAt < 0) throw new Error('2-compare.txt: no diff');
+  const diff = m2.slice(diffAt);
+  const two = {
+    note: line(m2, /^compareTo: t_[a-z0-9]{12}; what changed against it is at the end\.$/, '2-compare.txt'),
+    branches: line(diff, /^branches changed/, '2-compare.txt'),
+    nowRuns: line(diff, /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/, '2-compare.txt'),
+  };
+
+  // 3. Playwright MCP clicked; Lightpath's find_code_for_action read the trace.
+  const m3 = read('3-lightpath.txt');
+  const m3Server = m3.findIndex((l) => /^POST \/api\/invoices\/INV-2043\/pay /.test(l));
+  if (m3Server < 0) throw new Error('3-lightpath.txt: no server block');
+  const m3Block = m3.slice(m3Server);
+  const three = {
+    header: line(m3, /^Trace t_[a-z0-9]{12}: button: Mark as paid$/, '3-lightpath.txt'),
+    request: m3[m3Server],
+    file: line(m3Block, /^ {2}server\/services\/ledger\.ts$/, '3-lightpath.txt'),
+    getSummary: line(m3Block, /^ {4}getSummary 14-28 ×1$/, '3-lightpath.txt'),
+    markPaid: line(m3Block, /^ {4}markPaid \d+-\d+ ×1$/, '3-lightpath.txt'),
+  };
+  read('3-playwright-click.txt'); // must exist: the click the trace above is of
+
+  // The source files the first trace names, in its order: what the agent would read one by one.
+  const files = [...new Set(m1.filter((l) => /^ {2}(src|server)\/\S+$/.test(l)).map((l) => l.trim()))];
+
+  // The ledger the first trace ran against: examples/invoices with the demo bug planted.
+  const ledger = readFileSync(join(repo, 'examples/invoices/server/services/ledger.ts'), 'utf8').replace(
+    /\r/g,
+    '',
+  );
+  if (!ledger.includes(FIX_LINE)) throw new Error('ledger.ts: the fix line moved');
+  const code = ledger.replace(FIX_LINE, '').split('\n');
   if (!code[13].startsWith('export function getSummary') || code[27] !== '}') {
-    throw new Error(`${codeFile}: getSummary is no longer lines 14-28`);
+    throw new Error('ledger.ts: getSummary is no longer lines 14-28');
   }
-  // The total the user saw, quoted from the case-study prompt.
-  const lk = readFileSync(join(repo, 'docs/media/case-study/lk.mjs'), 'utf8');
-  const amount = /Outstanding at the top stays at (\$[\d,.]+\d)/.exec(lk)?.[1];
-  if (!amount) throw new Error('lk.mjs: Outstanding amount not found');
 
-  const logo = svgInner(
-    readFileSync(join(repo, 'brand/logo/svg/lightpath-lockup-horizontal-colour.svg'), 'utf8'),
-  );
-  const logoDark = svgInner(
-    readFileSync(join(repo, 'brand/logo/svg/lightpath-lockup-horizontal-reversed.svg'), 'utf8'),
-  );
+  // Screenshots: images in the page's defs, used by id in every frame.
+  const shots = {};
+  let defs = '';
+  for (const [name, s] of Object.entries(meta.screenshots)) {
+    const b64 = readFileSync(real(s.file)).toString('base64');
+    shots[name] = { id: `shot-${name}`, w: s.width, h: s.height, at: s.at, text: s.text };
+    defs += `<image id="shot-${name}" width="${s.width}" height="${s.height}" href="data:image/png;base64,${b64}"/>`;
+  }
+  if (shots['0-start'].text !== shots['1-bug'].text)
+    throw new Error('capture: Outstanding moved with the bug');
+  if (shots['2-fixed'].text === shots['1-bug'].text)
+    throw new Error('capture: Outstanding did not move after the fix');
+
+  const logo = (f) => svgInner(readFileSync(join(repo, 'brand/logo/svg', f), 'utf8'));
   return {
-    header,
-    block,
-    clickLabel: /click button "Mark as paid"/.exec(action)[0],
-    requestLabel: /POST \/api\/invoices\/INV-2041\/pay \S+ 200/.exec(request)[0],
+    one,
+    two,
+    three,
+    files,
     code: code.slice(13, 28).map((l, i) => ({ n: i + 14, l })),
-    amount,
-    files: [
-      'src/App.tsx',
-      'src/api.ts',
-      'src/InvoiceTable.tsx',
-      'src/SummaryCards.tsx',
-      'src/format.ts',
-      'server/data.ts',
-      'server/routes/invoices.ts',
-      'server/services/ledger.ts',
-    ],
-    logo,
-    logoDark,
+    shots,
+    defs: `<svg width="0" height="0" style="position:absolute"><defs>${defs}</defs></svg>`,
+    within: { one: 'Kestrel Labs', two: 'Oakline Coffee' },
+    element: 'Mark as paid button in the Mira Health row',
+    logo: logo('lightpath-lockup-horizontal-colour.svg'),
+    logoDark: logo('lightpath-lockup-horizontal-reversed.svg'),
   };
 }
 
-// Text and art regions per frame shape: A = characters, B = words.
-const REGIONS = {
-  wide: { A: [60, 90, 820, 900], B: [900, 90, 960, 900] },
-  square: { B: [50, 40, 980, 560], A: [50, 610, 980, 430] },
-  tall: { B: [50, 150, 980, 940], A: [50, 1120, 980, 700] },
+// ---------------------------------------------------------------------------------------------
+// Layout per frame shape. B is the box text and panels stay inside: on 9:16 it keeps out of the
+// strips phone apps draw over (top 180 px, bottom 380 px, right 150 px; RESEARCH.md).
+
+const LAYOUT = {
+  wide: { B: [120, 80, 1680, 920], head: 112, cap: 62, kick: 44, mono: 46 },
+  square: { B: [70, 70, 940, 940], head: 84, cap: 54, kick: 38, mono: 40 },
+  tall: { B: [70, 200, 860, 1340], head: 92, cap: 62, kick: 44, mono: 42 },
+};
+const WRAP = {
+  hook1: {
+    wide: ['Your agent reads', 'file after file.'],
+    square: ['Your agent reads', 'file after file.'],
+    tall: ['Your agent', 'reads file', 'after file.'],
+  },
+  hook2: {
+    wide: ['It doesn’t see which', 'lines a click ran.'],
+    square: ['It doesn’t see', 'which lines', 'a click ran.'],
+    tall: ['It doesn’t see', 'which lines', 'a click ran.'],
+  },
+  kicker: {
+    wide: ['You use Claude Code or Cursor on a React + Node app.'],
+    square: ['You use Claude Code or Cursor', 'on a React + Node app.'],
+    tall: ['You use Claude Code', 'or Cursor on a', 'React + Node app.'],
+  },
+  bug: {
+    wide: ['Mark as paid. Outstanding doesn’t move.'],
+    square: ['Mark as paid.', 'Outstanding doesn’t move.'],
+    tall: ['Mark as paid.', 'Outstanding', 'doesn’t move.'],
+  },
+  payoff: {
+    wide: ['See the exact lines one click ran.'],
+    square: ['See the exact lines', 'one click ran.'],
+    tall: ['See the exact lines', 'one click ran.'],
+  },
+  cap1: {
+    wide: ['Your agent clicks it.'],
+    square: ['Your agent clicks it.'],
+    tall: ['Your agent', 'clicks it.'],
+  },
+  cap1b: {
+    wide: ['Lines 16-27 never ran.'],
+    square: ['Lines 16-27 never ran.'],
+    tall: ['Lines 16-27', 'never ran.'],
+  },
+  cap2: {
+    wide: ['After the fix, it shows what changed.'],
+    square: ['After the fix, it', 'shows what changed.'],
+    tall: ['After the fix,', 'it shows', 'what changed.'],
+  },
+  cap3: {
+    wide: ['Playwright MCP clicks. Lightpath traces it.'],
+    square: ['Playwright MCP clicks.', 'Lightpath traces it.'],
+    tall: ['Playwright MCP', 'clicks. Lightpath', 'traces it.'],
+  },
 };
 
-const shake = (T, amt, seed = 3) => {
-  if (amt <= 0) return [0, 0];
-  const r = rng(Math.floor(T * 30) * 7 + seed);
-  return [(r() - 0.5) * amt * 2, (r() - 0.5) * amt * 2];
-};
-const blink = (T, every = 2.6, off = 0) => (T + off) % every < 0.07;
-const talk = (T, from, len) => (T > from && T < from + len && Math.floor(T * 8) % 2 === 0 ? 'open' : null);
+const centred = (W, y, arr, opts) => lines(W / 2, y, arr, { ...opts, anchor: 'middle' });
+const cut = (l, n) => (l.length > n ? `${l.slice(0, n - 1)}…` : l);
+/** A terminal-style soft wrap at a space, the rest indented 4 more. */
+function wrap(l, n) {
+  if (l.length <= n) return [l];
+  const pad = /^ */.exec(l)[0].length + 4;
+  const at = l.lastIndexOf(' ', n);
+  if (at <= pad) return [cut(l, n)];
+  return [l.slice(0, at), ...wrap(`${' '.repeat(pad)}${l.slice(at + 1)}`, n)];
+}
+
+/** Caption with its moment number, top-left of B. Returns [svg, bottom y]. */
+function caption(L, n, arr) {
+  const [x, y] = L.B;
+  const s = L.cap;
+  const top = y + s;
+  const head = n ? badge(x, top, n, s) : '';
+  const tx = n ? x + s * 1.6 : x;
+  return [head + lines(tx, top, arr, { size: s, lh: s * 1.18 }), top + (arr.length - 1) * s * 1.18 + s * 0.6];
+}
+
+/** A dark agent panel: the call (tint), then the answer (paper), lit lines pink. */
+function agentPanel(t, x, y, w, call, answer, { size, lit = [], from = 0, every = 0.09, maxH = Infinity }) {
+  const all = [...call, '', ...answer];
+  const pad = size * 1.1;
+  const sz = Math.min(size, fitMono(all, w - pad * 2, size), maxH / ((all.length + 0.6) * 1.45) - 0.5);
+  const lh = sz * 1.45;
+  const h = all.length * lh + pad * 1.4;
+  const shown = Math.floor((t - from - ENTRY) / every) + 1;
+  const callPart = monoLines(x + pad, y + pad * 0.7, w - pad * 2, call, {
+    size: sz,
+    dark: true,
+    dim: call.map((_, i) => i),
+  });
+  const ansY = y + pad * 0.7 + (call.length + 1) * lh;
+  const ans = monoLines(x + pad, ansY, w - pad * 2, answer, {
+    size: sz,
+    dark: true,
+    lit: lit.filter((i) => i < Math.max(0, shown - call.length)),
+    shown: Math.max(0, shown - call.length),
+  });
+  return { svg: enter(t, from, panel(x, y, w, h, { dark: true }) + callPart + ans), h };
+}
+
+const callLines = (tool, args) => [`› ${tool}`, ...Object.entries(args).map(([k, v]) => `  ${k}: ${v}`)];
 
 // ---------------------------------------------------------------------------------------------
 
-function title({ t, W, H, shape }) {
-  const T = twos(t);
-  const lines = shape === 'wide' ? ['The click', 'that did nothing'] : ['The click', 'that did', 'nothing'];
-  const size = shape === 'wide' ? 150 : 140;
-  const [sx, sy] = shake(t, t > 0.45 && t < 0.7 ? 14 : t < 0.25 ? 10 : 0);
-  const lh = size * 1.12;
-  const top = H / 2 - ((lines.length - 1) * lh) / 2 + size * 0.34;
-  const words = lines
-    .map((l, i) => {
-      const p = pop(prog(t, 0.08 + i * 0.3, 0.38 + i * 0.3));
-      if (p <= 0) return '';
-      const y = top + i * lh;
-      return `<g transform="translate(${W / 2} ${y}) scale(${p}) skewX(-8)">${text(8, 8, l, { size, fill: INDIGO, anchor: 'middle' })}${text(0, 0, l, { size, fill: PAPER, anchor: 'middle' })}</g>`;
-    })
-    .join('');
-  const z = 1 + t * 0.03;
-  return `<rect width="${W}" height="${H}" fill="${INDIGO}"/>
-<g transform="translate(${W / 2} ${H / 2}) scale(${z}) translate(${-W / 2} ${-H / 2})">${speedLines(W, H, W / 2, H / 2, { seed: Math.floor(T * 15) + 1, color: PLUM, inner: 0.28 })}</g>
-<g transform="translate(${sx} ${sy})">${words}</g>
-${text(W / 2, H - (shape === 'tall' ? 220 : 90), 'a Lightpath short', { size: 40, fill: INDIGO_TINT, anchor: 'middle' })}`;
-}
-
-function invoiceCard(t, story) {
-  // a drawing of the example app's card, not a screenshot
-  const press = t > 1.15 && t < 1.35 ? 6 : 0;
-  const [qx, qy] = shake(t, t > 1.8 && t < 2.2 ? 6 : 0, 9);
-  const o = [];
-  o.push(`<rect x="18" y="18" width="900" height="600" rx="26" fill="${INDIGO_TINT}"/>`);
-  o.push(`<rect width="900" height="600" rx="26" fill="${PAPER}" stroke="${INDIGO}" stroke-width="10"/>`);
-  o.push(text(56, 92, 'Outstanding', { size: 44, fill: INDIGO, weight: 400 }));
-  o.push(`<g transform="translate(${qx} ${qy})">${text(56, 182, story.amount, { size: 84 })}</g>`);
-  o.push(`<path d="M40 232H860" stroke="${INDIGO_TINT}" stroke-width="6"/>`);
-  o.push(`<circle cx="104" cy="320" r="46" fill="${INDIGO_TINT}" stroke="${INDIGO}" stroke-width="6"/>`);
-  o.push(text(104, 336, 'KL', { size: 40, anchor: 'middle' }));
-  o.push(text(178, 314, 'Kestrel Labs', { size: 50 }));
-  o.push(text(178, 362, 'INV-2041', { size: 36, font: MONO, weight: 400 }));
-  o.push(
-    `<g transform="translate(0 ${press})"><rect x="420" y="438" width="440" height="110" rx="20" fill="${INDIGO}"/>${text(640, 508, 'Mark as paid', { size: 50, fill: PAPER, anchor: 'middle' })}</g>`,
-  );
-  // the "?!" when the total does not move
-  const q = pop(prog(t, 1.75, 2.05));
-  if (q > 0) {
-    o.push(
-      `<g transform="translate(650 150) scale(${q}) rotate(12)">${text(0, 0, '?!', { size: 120, fill: INDIGO })}</g>`,
-    );
-    o.push(
-      `<path d="M610 80L638 106M612 160L642 150M740 50L730 86" stroke="${INDIGO}" stroke-width="9" stroke-linecap="round" opacity="${q}"/>`,
-    );
-  }
-  // cursor flies in, clicks (the click is lit: pink)
-  const c = easeInOut(prog(t, 0.2, 1.05));
-  const cx = lerp(880, 650, c);
-  const cy = lerp(720, 500, c);
-  const burst = prog(t, 1.15, 1.6);
-  if (burst > 0 && burst < 1) {
-    const r = 20 + burst * 110;
-    o.push(
-      `<circle cx="650" cy="500" r="${r}" fill="none" stroke="${PINK}" stroke-width="${16 * (1 - burst) + 4}"/>`,
-    );
-    let d = '';
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.3;
-      d += `M${650 + Math.cos(a) * (r + 14)} ${500 + Math.sin(a) * (r + 14)}L${650 + Math.cos(a) * (r + 48)} ${500 + Math.sin(a) * (r + 48)}`;
-    }
-    o.push(`<path d="${d}" stroke="${PINK}" stroke-width="12" stroke-linecap="round"/>`);
-  }
-  o.push(
-    `<path transform="translate(${cx} ${cy}) scale(1.6)" d="M0 0L0 46L12 35L21 56L30 52L21 32L37 32Z" fill="${PAPER}" stroke="${INDIGO}" stroke-width="5" stroke-linejoin="round"/>`,
-  );
-  return o.join('');
-}
-
-function user({ t, W, H, shape, story }) {
-  const R = REGIONS[shape];
-  const b = pop(prog(t, 2.15, 2.45));
-  const lines = ['I click Mark as paid', 'and nothing changes'];
-  return `${paperBackground(W, H)}
-${place(940, 640, R.A, invoiceCard(t, story))}
-${b > 0 ? place(900, 380, R.B, bubble(20, 60, 860, 280, lines, { size: 62, scale: b, who: 'you', tail: [120, 380] })) : ''}`;
-}
-
-function fileCards(t, files) {
-  const o = [];
-  const every = 0.36;
-  files.forEach((name, i) => {
-    const t0 = 0.1 + i * every;
-    const p = prog(t, t0, t0 + every * 2.4);
-    if (p <= 0 || p >= 1) return;
-    // in fast, linger in the middle, out fast
-    const x =
-      p < 0.35
-        ? lerp(1100, 470, easeOut(p / 0.35))
-        : p < 0.65
-          ? 470 - (p - 0.35) * 160
-          : lerp(422, -700, easeOut((p - 0.65) / 0.35) ** 2);
-    const y = 60 + (i % 3) * 120;
-    const w = name.length * 40 * MONO_W + 90;
-    o.push(`<g transform="translate(${x - w / 2} ${y}) rotate(${i % 2 ? -3 : 2})">`);
-    o.push(`<rect x="12" y="12" width="${w}" height="96" rx="14" fill="${INDIGO}"/>`);
-    o.push(`<rect width="${w}" height="96" rx="14" fill="${PAPER}" stroke="${INDIGO}" stroke-width="7"/>`);
-    o.push(`<path d="M28 26h26l12 12v34h-38z" fill="${INDIGO_TINT}" stroke="${INDIGO}" stroke-width="4"/>`);
-    o.push(text(80, 62, name, { size: 40, font: MONO, weight: 600 }));
-    o.push('</g>');
-  });
-  return `${streaks(-100, 1000, 40, 460, { seed: Math.floor(twos(t) * 15) + 40, n: 16, color: INDIGO_TINT })}${o.join('')}`;
-}
-
-function agentScene({ t, W, H, shape, story }) {
-  const R = REGIONS[shape];
-  const T = twos(t);
-  const reading = t < 3.3;
-  const b = pop(prog(t, 3.3, 3.6));
-  const art = `<g transform="translate(350 230)">${agent({
-    eyes: reading ? 'spiral' : blink(T, 2.2) ? 'closed' : 'open',
-    brows: 'worried',
-    mouth: talk(T, 3.4, 1.4) ?? (reading ? 'wobble' : 'flat'),
-    sweat: true,
-    bob: Math.sin(T * 9) * 4,
-    look: [-8, 0],
-  })}${laptop()}</g>`;
-  const words = `${fileCards(t, story.files)}
-${text(20, 520, reading ? 'the agent reads file after file' : '', { size: 40, fill: INDIGO, weight: 400 })}
-${b > 0 ? bubble(20, 560, 900, 300, ['can you click it and', 'tell me what you see?'], { size: 60, scale: b, who: 'agent', tail: shape === 'wide' ? [-60, 760] : [200, 960] }) : ''}`;
-  return `${paperBackground(W, H)}
-${place(700, 760, R.A, art)}
-${place(940, 900, R.B, words)}`;
-}
-
-// Diagram geometry for the light run, per shape (full-frame coordinates).
-const DIAGRAM = {
-  wide: {
-    browser: [130, 150, 700, 430],
-    server: [1160, 560, 640, 360],
-    path: [
-      [480, 580],
-      [480, 740],
-      [1160, 740],
-    ],
-  },
-  square: {
-    browser: [70, 140, 600, 360],
-    server: [440, 640, 580, 330],
-    path: [
-      [250, 500],
-      [250, 805],
-      [440, 805],
-    ],
-  },
-  tall: {
-    browser: [90, 280, 900, 560],
-    server: [90, 1280, 900, 460],
-    path: [
-      [300, 840],
-      [300, 1060],
-      [700, 1060],
-      [700, 1280],
-    ],
-  },
-};
-
-function along(pts, p) {
-  const seg = [];
-  let total = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-    seg.push(l);
-    total += l;
-  }
-  let d = p * total;
-  const done = [pts[0]];
-  for (let i = 0; i < seg.length; i++) {
-    if (d <= seg[i]) {
-      const k = d / seg[i];
-      const pt = [lerp(pts[i][0], pts[i + 1][0], k), lerp(pts[i][1], pts[i + 1][1], k)];
-      done.push(pt);
-      return { pt, done, dir: [Math.sign(pts[i + 1][0] - pts[i][0]), Math.sign(pts[i + 1][1] - pts[i][1])] };
-    }
-    d -= seg[i];
-    done.push(pts[i + 1]);
-  }
-  const n = pts.length - 1;
-  return {
-    pt: pts[n],
-    done,
-    dir: [Math.sign(pts[n][0] - pts[n - 1][0]), Math.sign(pts[n][1] - pts[n - 1][1])],
-  };
-}
-
-const poly = (pts) => `M${pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}`;
-
-function head(x, y, s, eyes = 'determined') {
-  // only the mascot's head (the pink click dot), used as the light that runs
-  const m = mascot({ eyes, mouth: 'open' });
-  const cut = m.indexOf('<g transform="scale(');
-  return at(x, y, s, m.slice(cut));
-}
-
-function lightpathScene({ t, W, H, shape, story }) {
-  const T = twos(t);
-  if (t < 0.24) {
-    // impact frame: inverted ink, the mascot as a paper silhouette
-    return `<rect width="${W}" height="${H}" fill="${PLUM}"/>${speedLines(W, H, W / 2, H / 2, { seed: 77, color: PAPER, inner: 0.22, n: 110 })}
-${at(W / 2 - 120, H / 2 - 190, Math.min(W, H) / 900, mascot({ eyes: 'determined', mouth: 'open', inverse: true }))}`;
-  }
-  if (t < 1.7) {
-    const p = pop(prog(t, 0.24, 0.6));
-    const s = (Math.min(W, H) / 1000) * (0.4 + 0.6 * p);
-    const [sx, sy] = shake(t, t < 0.5 ? 12 : 0);
-    const cap = shape === 'wide' ? ['Lightpath clicks it.'] : ['Lightpath', 'clicks it.'];
-    const size = shape === 'wide' ? 112 : 110;
-    const cy = shape === 'wide' ? H - 150 : H - (shape === 'tall' ? 520 : 250);
-    const words = cap
-      .map((l, i) => {
-        const q = pop(prog(t, 0.55 + i * 0.18, 0.85 + i * 0.18));
-        return q > 0
-          ? `<g transform="translate(${W / 2} ${cy + i * size * 1.1}) scale(${q}) skewX(-8)">${text(7, 7, l, { size, fill: INDIGO_TINT, anchor: 'middle' })}${text(0, 0, l, { size, anchor: 'middle' })}</g>`
-          : '';
-      })
-      .join('');
-    const my = shape === 'wide' ? H * 0.36 : H * 0.3;
-    return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${speedLines(W, H, W / 2, my, { seed: Math.floor(T * 15) + 5, color: INDIGO, inner: 0.3, n: 70 })}
-<g transform="translate(${sx} ${sy})">${at(W / 2 - 168 * s, my - 168 * s, s, mascot({ eyes: blink(T, 3) ? 'closed' : 'determined', mouth: 'open', glow: 0 }))}</g>${words}`;
-  }
-  // the run: browser -> server
-  const D = DIAGRAM[shape];
-  const lt = t - 1.7;
-  const o = [paperBackground(W, H)];
-  const box = ([x, y, w, h], label, lit) => {
-    o.push(`<rect x="${x + 16}" y="${y + 16}" width="${w}" height="${h}" rx="22" fill="${INDIGO_TINT}"/>`);
-    o.push(
-      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="22" fill="${PAPER}" stroke="${INDIGO}" stroke-width="10"/>`,
-    );
-    o.push(
-      `<rect x="${x}" y="${y}" width="${w}" height="70" rx="22" fill="${INDIGO}"/><rect x="${x}" y="${y + 40}" width="${w}" height="30" fill="${INDIGO}"/>`,
-    );
-    o.push(text(x + 34, y + 50, label, { size: 42, fill: PAPER }));
-    for (let i = 0; i < 3; i++)
-      o.push(
-        `<circle cx="${x + w - 40 - i * 36}" cy="${y + 35}" r="11" fill="${lit ? PINK : INDIGO_TINT}"/>`,
-      );
-  };
-  const [bx, by, bw] = D.browser;
-  const [vx, vy, vw, vh] = D.server;
-  const travel = easeInOut(prog(lt, 0.75, 2.0));
-  const arrived = lt > 2.0;
-  box(D.browser, 'browser', lt > 0.55);
-  box(D.server, 'server', arrived);
-  // browser content: the button
-  const btnW = Math.min(bw - 120, 440);
-  const btnX = bx + (bw - btnW) / 2;
-  const btnY = by + 120;
-  o.push(`<rect x="${btnX}" y="${btnY}" width="${btnW}" height="100" rx="20" fill="${INDIGO}"/>`);
-  o.push(text(btnX + btnW / 2, btnY + 66, 'Mark as paid', { size: 46, fill: PAPER, anchor: 'middle' }));
-  o.push(
-    text(bx + bw / 2, btnY + 190, story.clickLabel, {
-      size: Math.min(36, (bw - 60) / (story.clickLabel.length * MONO_W)),
-      font: MONO,
-      weight: 400,
-      anchor: 'middle',
-    }),
-  );
-  // server content: request line and rack rows
-  const reqSize = Math.min(36, (vw - 60) / (story.requestLabel.length * MONO_W));
-  o.push(
-    text(vx + vw / 2, vy + 140, story.requestLabel, {
-      size: reqSize,
-      font: MONO,
-      weight: arrived ? 600 : 400,
-      fill: INDIGO,
-      anchor: 'middle',
-    }),
-  );
-  for (let i = 0; i < 3; i++) {
-    const ry = vy + 190 + i * 52;
-    if (ry + 36 > vy + vh - 20) break;
-    o.push(
-      `<rect x="${vx + 40}" y="${ry}" width="${vw - 80}" height="36" rx="8" fill="${arrived && i === 1 ? PINK_TINT : INDIGO_TINT}"/>`,
-    );
-    o.push(`<circle cx="${vx + 70}" cy="${ry + 18}" r="8" fill="${arrived ? PINK : INDIGO}"/>`);
-  }
-  // the wire, then the light running along it
-  o.push(
-    `<path d="${poly(D.path)}" fill="none" stroke="${INDIGO}" stroke-width="30" stroke-linejoin="round" stroke-dasharray="2 34" stroke-linecap="round"/>`,
-  );
-  if (travel > 0) {
-    const { pt, done, dir } = along(D.path, travel);
-    o.push(
-      `<path d="${poly(done)}" fill="none" stroke="${INDIGO}" stroke-width="44" stroke-linejoin="round" stroke-linecap="round"/>`,
-    );
-    o.push(
-      `<path d="${poly(done)}" fill="none" stroke="${PINK}" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>`,
-    );
-    if (!arrived) {
-      const r = rng(Math.floor(T * 15) + 9);
-      let d = '';
-      for (let i = 0; i < 6; i++) {
-        const off = (r() - 0.5) * 80;
-        const len = 60 + r() * 120;
-        const [ox, oy] = dir[0] ? [0, off] : [off, 0];
-        d += `M${pt[0] - dir[0] * 50 + ox} ${pt[1] - dir[1] * 50 + oy}L${pt[0] - dir[0] * (50 + len) + ox} ${pt[1] - dir[1] * (50 + len) + oy}`;
+function hook({ t, W, H, shape, story }) {
+  const L = LAYOUT[shape];
+  const [bx, by, bw, bh] = L.B;
+  const second = t >= 1.9;
+  const arr = WRAP[second ? 'hook2' : 'hook1'][shape];
+  const s = L.head;
+  const blockH = arr.length * s * 1.08;
+  const cy = by + bh * (second ? 0.5 : 0.36);
+  const head = centred(W, cy - blockH / 2 + s * 0.8, arr, { size: s, lh: s * 1.08, spacing: -0.015 });
+  let body = second ? enter(t, 1.9, head) : head; // the first frame already says it (feed thumbnail)
+  if (!second) {
+    // The files the agent would read one by one: the ones the trace names, in its order.
+    const fs = shape === 'wide' ? 34 : 30;
+    const ph = fs * 1.9;
+    const gap = fs * 0.6;
+    let x = bx;
+    let y = cy + blockH / 2 + s * 0.4;
+    const rows = [[]];
+    for (const name of story.files) {
+      const cw = name.length * MONO_W * fs + fs * 1.4;
+      if (x + cw > bx + bw && rows.at(-1).length) {
+        rows.push([]);
+        x = bx;
       }
-      o.push(`<path d="${d}" stroke="${INDIGO}" stroke-width="8" stroke-linecap="round"/>`);
+      rows.at(-1).push({ name, cw });
+      x += cw + gap;
     }
-    o.push(head(pt[0], pt[1], 0.62));
-  } else {
-    // the mascot dives into the button
-    const dive = easeOut(prog(lt, 0.0, 0.5));
-    const hx = lerp(btnX + btnW + 60, btnX + btnW / 2, dive);
-    const hy = lerp(btnY - 200, btnY + 50, dive);
-    if (lt > 0.5) {
-      const burst = prog(lt, 0.5, 0.75);
-      o.push(
-        `<circle cx="${btnX + btnW / 2}" cy="${btnY + 50}" r="${40 + burst * 120}" fill="none" stroke="${PINK}" stroke-width="${18 * (1 - burst) + 4}"/>`,
-      );
-    }
-    o.push(head(hx, hy, 0.62));
-  }
-  if (arrived) {
-    const q = pop(prog(lt, 2.0, 2.3));
-    o.push(
-      `<circle cx="${vx}" cy="${D.path.at(-1)[1]}" r="${30 + q * 60}" fill="none" stroke="${PINK}" stroke-width="${10 * (1 - prog(lt, 2.0, 2.6)) + 2}"/>`,
-    );
-  }
-  const [sx, sy] = shake(lt, lt > 0.5 && lt < 0.7 ? 10 : lt > 2.0 && lt < 2.2 ? 8 : 0);
-  return `<g transform="translate(${sx} ${sy})">${o.join('')}</g>`;
-}
-
-/** A code-ish panel with a title bar. Lines: [{ s, kind }] with kind 'gap' for the omitted-lines marker. */
-function panel(w, titleText, rows, fs, revealAt, t) {
-  const pad = 44;
-  const lh = fs * 1.36;
-  const h = 86 + pad + rows.length * lh + pad / 2;
-  const o = [];
-  o.push(`<rect x="16" y="16" width="${w}" height="${h}" rx="24" fill="${INDIGO_TINT}"/>`);
-  o.push(`<rect width="${w}" height="${h}" rx="24" fill="${PAPER}" stroke="${INDIGO}" stroke-width="10"/>`);
-  o.push(`<path d="M0 86V24A24 24 0 0 1 24 0H${w - 24}A24 24 0 0 1 ${w} 24V86Z" fill="${INDIGO}"/>`);
-  o.push(text(34, 58, titleText, { size: 38, fill: PAPER, font: MONO, weight: 600 }));
-  rows.forEach((row, i) => {
-    const y = 86 + pad + i * lh;
-    const t0 = revealAt(i);
-    if (t < t0) return;
-    const n = Math.ceil(clamp((t - t0) / 0.22) * row.s.length);
-    if (row.bg)
-      o.push(`<rect x="12" y="${y - fs * 1.02}" width="${w - 24}" height="${lh}" fill="${row.bg}"/>`);
-    if (row.bar) o.push(`<rect x="12" y="${y - fs * 1.02}" width="14" height="${lh}" fill="${row.bar}"/>`);
-    o.push(
-      text(pad, y, row.s.slice(0, n), {
-        size: fs,
-        font: MONO,
-        weight: row.weight ?? 400,
-        fill: row.fill ?? INDIGO,
-      }),
-    );
-  });
-  return { svg: o.join(''), h, lh, pad };
-}
-
-function traceScene({ t, W, H, shape, story }) {
-  const T = twos(t);
-  const rows = [
-    { s: story.header, weight: 600 },
-    { s: '…', fill: INDIGO_TINT },
-    ...story.block.map((s) => ({ s })),
-  ];
-  const hot = rows.length - 2; // the getSummary line
-  const maxChars = Math.max(...rows.map((r) => r.s.length));
-  const w = shape === 'wide' ? 1720 : 1000;
-  const fs = Math.min(40, (w - 88) / (maxChars * MONO_W));
-  const lit = t > 2.9;
-  if (lit) rows[hot] = { ...rows[hot], weight: 600, bg: PINK_TINT, bar: PINK };
-  const p = panel(w, 'run_action → trace', rows, fs, (i) => 0.15 + i * 0.24, t);
-  const o = [paperBackground(W, H)];
-  const px = (W - w) / 2;
-  const py = shape === 'wide' ? 50 : shape === 'tall' ? 150 : 40;
-  o.push(`<g transform="translate(${px} ${py})">${p.svg}</g>`);
-  // call-out: the one line, big
-  const q = pop(prog(t, 3.2, 3.55));
-  if (q > 0) {
-    const line = story.block[7].trim();
-    const cw = shape === 'wide' ? 1500 : 980;
-    const cfs = Math.min(60, (cw - 80) / (line.length * MONO_W));
-    const ch = cfs * 2.2;
-    const cx = W / 2;
-    const cy = shape === 'wide' ? py + p.h + 40 + ch / 2 : py + p.h + 70 + ch / 2;
-    const split = line.indexOf('not run');
-    const ranPart = line.slice(0, split).trimEnd();
-    const notPart = line.slice(split);
-    const x0 = cx - cw / 2 + 40;
-    const [sx, sy] = shake(t, t < 3.5 ? 10 : 0);
-    o.push(
-      `<g transform="translate(${sx} ${sy})"><g transform="translate(${cx} ${cy}) scale(${q}) rotate(-1.5) translate(${-cx} ${-cy})">`,
-    );
-    o.push(
-      `<rect x="${cx - cw / 2 + 16}" y="${cy - ch / 2 + 16}" width="${cw}" height="${ch}" rx="18" fill="${INDIGO}"/>`,
-    );
-    o.push(
-      `<rect x="${cx - cw / 2}" y="${cy - ch / 2}" width="${cw}" height="${ch}" rx="18" fill="${PAPER}" stroke="${INDIGO}" stroke-width="10"/>`,
-    );
-    const ranW = ranPart.length * cfs * MONO_W;
-    o.push(
-      `<rect x="${x0 - 8}" y="${cy - cfs * 0.78}" width="${ranW + 16}" height="${cfs * 1.18}" fill="${PINK}"/>`,
-    );
-    o.push(text(x0, cy + cfs * 0.34, ranPart, { size: cfs, font: MONO, weight: 600, fill: INDIGO }));
-    o.push(
-      text(x0 + split * cfs * MONO_W, cy + cfs * 0.34, notPart, {
-        size: cfs,
-        font: MONO,
-        weight: 600,
-        fill: INDIGO,
-      }),
-    );
-    o.push(
-      `<path d="M${x0 + split * cfs * MONO_W} ${cy + cfs * 0.6}h${notPart.length * cfs * MONO_W}" stroke="${INDIGO}" stroke-width="7" stroke-dasharray="14 10"/>`,
-    );
-    o.push('</g></g>');
-    if (shape !== 'wide') {
-      const my = cy + ch / 2 + 60;
-      const room = H - my - 40;
-      if (room > 200) {
-        const s = Math.min(room / 420, 0.9);
-        o.push(
-          at(
-            W / 2 - 168 * s,
-            my + 30 * s,
-            s,
-            mascot({ eyes: blink(T, 2.4) ? 'closed' : 'open', mouth: 'smile', look: [0, -6] }),
-          ),
+    let k = 0;
+    for (const row of rows) {
+      const rw = row.reduce((a, c) => a + c.cw, 0) + gap * (row.length - 1);
+      let cx = W / 2 - rw / 2;
+      for (const { name, cw } of row) {
+        const from = 0.15 + k * 0.17;
+        const reading = t >= from && t < from + 0.17 ? INDIGO : INDIGO_TINT;
+        body += enter(
+          t,
+          from,
+          `<rect x="${cx}" y="${y}" width="${cw}" height="${ph}" rx="${ph / 2}" fill="none" stroke="${reading}" stroke-width="3"/>${text(cx + cw / 2, y + ph * 0.66, name, { size: fs, font: MONO, weight: 400, fill: reading, anchor: 'middle' })}`,
+          { rise: 8 },
         );
+        cx += cw + gap;
+        k++;
       }
+      y += ph + gap;
     }
   }
-  return o.join('');
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${pushIn(t, 3.6, W, H, body, 0.02)}`;
 }
 
-function foundScene({ t, W, H, shape, story }) {
-  const T = twos(t);
-  const maxChars = shape === 'wide' ? 46 : 38;
-  const rows = story.code.map(({ n, l }) => {
-    const s = l.length > maxChars ? `${l.slice(0, maxChars - 1)}…` : l;
-    return { s: `${String(n).padStart(2)}  ${s}`, n };
-  });
-  const lit = t > 0.7;
-  const ran = (n) => n === 14 || n === 15 || n === 28;
-  for (const r of rows) {
-    if (lit && ran(r.n)) Object.assign(r, { bg: PINK_TINT, bar: PINK, weight: 600 });
-    else if (lit) r.fill = INDIGO;
-  }
-  const w = 1000;
-  const fs = (w - 88) / ((maxChars + 4) * MONO_W);
-  const p = panel(w, 'server/services/ledger.ts', rows, fs, () => 0.0, t + 1);
-  // the block that never ran: 16-27, glowing in cel-style indigo rings, with the trace's own words
-  let glow = '';
-  if (t > 1.1) {
-    const y0 = 86 + p.pad + 2 * p.lh - fs * 1.02;
-    const hgt = 12 * p.lh;
-    const pulse = Math.floor(T * 15) % 4 < 2 ? 1 : 0;
-    // brackets just outside the panel edges, so the lit rows 15 and 28 stay uncovered
-    for (const [x, dir] of [
-      [-14, -1],
-      [w + 14, 1],
-    ]) {
-      const gx = x + dir * pulse * 8;
-      glow += `<path d="M${gx - dir * 0} ${y0 + 6}h${dir * 16}v${hgt - 12}h${-dir * 16}" fill="none" stroke="${INDIGO_TINT}" stroke-width="${12 + pulse * 6}" stroke-linejoin="round"/>`;
-    }
-    glow += `<rect x="6" y="${y0 + 3}" width="${w - 12}" height="${hgt - 6}" fill="none" stroke="${INDIGO}" stroke-width="6" stroke-dasharray="22 12"/>`;
-    const tag = 'not run: 16-27';
-    const tq = pop(prog(t, 1.1, 1.4));
-    const tw = tag.length * 40 * MONO_W + 50;
-    glow += `<g transform="translate(${w - tw - 30} ${y0 + 8 * p.lh + 4}) scale(${tq})"><rect width="${tw}" height="76" rx="14" fill="${INDIGO}"/>${text(25, 52, tag, { size: 40, font: MONO, weight: 600, fill: PAPER })}</g>`;
-  }
-  const codeSvg = `${p.svg}${glow}`;
-  const L = {
-    wide: { code: [800, 60, 1060, 960], agent: [40, 300, 740, 760], bub: [70, 70, 640, 260] },
-    square: { code: [40, 30, 1000, 640], agent: [30, 640, 520, 430], bub: [540, 740, 500, 280] },
-    tall: { code: [40, 120, 1000, 1000], agent: [40, 1180, 1000, 720], bub: [520, 1100, 520, 300] },
-  }[shape];
-  const showAgent = t > 1.6;
-  const found = t > 2.3;
-  const o = [paperBackground(W, H)];
-  if (found) {
-    const [ax, ay, aw, ah] = L.agent;
-    o.push(
-      `<g opacity="1">${speedLines(W, H, ax + aw / 2, ay + ah / 2, { seed: Math.floor(T * 15) + 31, color: INDIGO_TINT, inner: 0.25, n: 60 })}</g>`,
-    );
-  }
-  o.push(place(1030, p.h + 40, L.code, codeSvg));
-  if (showAgent) {
-    const s = pop(prog(t, 1.6, 1.9));
-    const [sx, sy] = shake(t, t > 2.3 && t < 2.55 ? 12 : 0);
-    const face = agent({
-      eyes: blink(T, 2.5, 0.7) ? 'closed' : 'lit',
-      brows: 'sharp',
-      mouth: talk(T, 2.3, 0.9) ?? 'grin',
-      look: [-10, -4],
-    });
-    o.push(
-      `<g transform="translate(${sx} ${sy})">${place(620, 640, L.agent, `<g transform="translate(310 ${360 - 60 * (1 - s)}) scale(${s})">${face}</g>`)}</g>`,
-    );
-  }
-  if (found) {
-    const q = pop(prog(t, 2.3, 2.55));
-    o.push(
-      place(520, 300, L.bub, bubble(40, 50, 440, 200, ['found it'], { kind: 'shout', size: 78, scale: q })),
-    );
-  }
-  return o.join('');
-}
-
-function endCard({ t, W, H, shape, story }) {
-  const T = twos(t);
-  const o = [paperBackground(W, H)];
-  const cx = W / 2;
-  const wide = shape === 'wide';
-  const logoW = wide ? 940 : 880;
-  const ls = logoW / story.logo.w;
-  const lq = pop(prog(t, 0.05, 0.4));
-  const ly = wide ? 150 : shape === 'tall' ? 360 : 110;
+function bug({ t, W, H, shape, story }) {
+  const L = LAYOUT[shape];
+  const [_bx, by, bw, bh] = L.B;
+  const start = story.shots['0-start'];
+  const after = story.shots['1-bug'];
+  const btn = start.at.kestrelButton;
+  const row = start.at.kestrelRow;
+  const crop = [0, 0, start.w, Math.min(start.h, row.y + row.height + 40)];
+  const kick = WRAP.kicker[shape];
+  const kTop = by + L.kick;
+  const kBottom = kTop + (kick.length - 1) * L.kick * 1.2;
+  const capArr = WRAP.bug[shape];
+  const capH = capArr.length * L.cap * 1.18;
+  const room = bh - (kBottom - by) - capH - L.cap * 1.6;
+  const fw = Math.min(bw, room / (crop[3] / crop[2] + 0.05));
+  const fx = W / 2 - fw / 2;
+  const fy = kBottom + L.cap * 0.8;
+  const shot = t < 1.05 ? start : after;
+  const [px, py] = shotPoint(fx, fy, fw, start, btn.x + btn.width / 2, btn.y + btn.height / 2, crop);
+  const m = easeInOut(prog(t, 0.3, 0.9));
+  const o = [];
+  o.push(enter(t, -1, centred(W, kTop, kick, { size: L.kick, weight: 400 })));
+  o.push(enter(t, 0, browser(fx, fy, fw, shot, { crop })));
+  o.push(clickRing(px, py, prog(t, 0.9, 1.45), fw * 0.018));
+  if (t < 1.6) o.push(pointer(lerp(px + fw * 0.12, px, m), lerp(py + fw * 0.1, py, m), fw / 1100));
+  const ob = after.at.outstanding;
+  const [ox, oy, sc] = shotPoint(fx, fy, fw, after, ob.x, ob.y, crop);
   o.push(
-    `<g transform="translate(${cx} ${ly + (story.logo.h * ls) / 2}) scale(${lq}) translate(${-logoW / 2} ${(-story.logo.h * ls) / 2}) scale(${ls})">${story.logo.inner}</g>`,
+    enter(
+      t,
+      1.4,
+      `<rect x="${ox - 14}" y="${oy - 10}" width="${ob.width * sc + 28}" height="${ob.height * sc + 20}" rx="12" fill="none" stroke="${INDIGO}" stroke-width="6"/>`,
+      { rise: 0 },
+    ),
   );
-  const head = wide ? ['See the exact lines one click ran.'] : ['See the exact lines', 'one click ran.'];
-  const hs = wide ? 86 : shape === 'tall' ? 96 : 84;
-  let y = ly + story.logo.h * ls + (wide ? 150 : 170);
-  head.forEach((l, i) => {
-    const q = pop(prog(t, 0.45 + i * 0.15, 0.75 + i * 0.15));
-    if (q > 0)
-      o.push(
-        `<g transform="translate(${cx} ${y}) scale(${q})">${text(0, 0, l, { size: hs, anchor: 'middle' })}</g>`,
-      );
-    y += hs * 1.2;
+  const cTop = fy + (fw / crop[2]) * crop[3] + Math.max(44, fw * 0.04) + L.cap * 1.5;
+  o.push(enter(t, 1.5, centred(W, cTop, capArr, { size: L.cap, lh: L.cap * 1.18 })));
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${o.join('')}`;
+}
+
+function name({ t, W, H, shape, story }) {
+  const L = LAYOUT[shape];
+  const lw = shape === 'wide' ? 820 : 640;
+  const lh = (lw / story.logoDark.w) * story.logoDark.h;
+  const pay = WRAP.payoff[shape];
+  const ps = shape === 'wide' ? 66 : 62;
+  const total = lh + ps * 1.4 + pay.length * ps * 1.15 + 80;
+  const top = H / 2 - total / 2;
+  const py = top + lh + ps * 1.6;
+  return `<rect width="${W}" height="${H}" fill="${INDIGO}"/>
+${enter(t, 0.05, logoAt(story.logoDark, W / 2, top, lw), { rise: 10 })}
+${enter(t, 0.55, centred(W, py, pay, { size: ps, lh: ps * 1.15, fill: PAPER }))}
+${enter(t, 1.05, centred(W, py + pay.length * ps * 1.15 + 40, ['An MCP server for coding agents.'], { size: L.kick, fill: INDIGO_TINT, weight: 400 }))}`;
+}
+
+function moment1({ t, W, H, shape, story }) {
+  const L = LAYOUT[shape];
+  const [bx, by, bw, bh] = L.B;
+  const s = story.one;
+  const phaseB = t >= 2.8;
+  const [cap, capBottom] = caption(L, 1, WRAP[phaseB ? 'cap1b' : 'cap1'][shape]);
+  const top = capBottom + L.cap * 0.7;
+  const avail = by + bh - top;
+  let body;
+  if (!phaseB) {
+    const call = callLines('run_action', { ...CLICK, within: `"${story.within.one}"` });
+    const n = shape === 'wide' ? 60 : 40;
+    const answer = [s.header, '…', ...wrap(s.request, n), s.file, ...wrap(s.getSummary, n), s.markPaid];
+    const lit = [answer.findIndex((l) => l.includes('getSummary'))];
+    body = agentPanel(t, bx, top, bw, call, answer, { size: L.mono, lit, from: 0.1, maxH: avail }).svg;
+  } else {
+    // The code of getSummary: lines 14, 15 and 28 ran, 16-27 did not.
+    const tall = shape === 'tall';
+    const rows = tall ? story.code : [...story.code.slice(0, 5), null, ...story.code.slice(12)];
+    const n = tall ? 34 : shape === 'wide' ? 58 : 36;
+    const textRows = rows.map((r) => (r ? `${String(r.n).padStart(2)}  ${cut(r.l, n)}` : '    ⋯'));
+    const pad = L.mono;
+    const size = Math.min(
+      L.mono,
+      fitMono(textRows, bw - pad * 2, L.mono),
+      avail / ((rows.length + 2.2) * 1.45),
+    );
+    const lh = size * 1.45;
+    const head = lh * 1.3;
+    const h = head + rows.length * lh + pad * 0.8;
+    const lit = rows.map((r, i) => (r && (r.n <= 15 || r.n === 28) ? i : -1)).filter((i) => i >= 0);
+    const dim = rows.map((r, i) => (!r || (r.n >= 16 && r.n <= 27) ? i : -1)).filter((i) => i >= 0);
+    const y0 = top + head;
+    const first = dim[0];
+    const last = dim.at(-1);
+    const tag = 'not run: 16-27';
+    const tw = tag.length * MONO_W * size * 1.1 + size * 1.2;
+    const tagY = y0 + ((first + last + 1) / 2) * lh;
+    body = enter(
+      t,
+      2.8,
+      `${panel(bx, top, bw, h)}${text(bx + pad, top + head * 0.72, 'server/services/ledger.ts', { size: size * 1.05, font: MONO })}
+<path d="M${bx} ${top + head}H${bx + bw}" stroke="${INDIGO}" stroke-width="3"/>
+${monoLines(bx + pad, y0 + pad * 0.2, bw - pad * 2, textRows, { size, lh, lit, dim })}`,
+      { rise: 0 },
+    );
+    body += enter(
+      t,
+      3.4,
+      `<rect x="${bx + bw - tw - pad * 0.6}" y="${tagY - size * 0.95}" width="${tw}" height="${size * 1.9}" rx="${size * 0.5}" fill="${INDIGO}"/>${text(bx + bw - tw / 2 - pad * 0.6, tagY + size * 0.38, tag, { size: size * 1.1, font: MONO, fill: PAPER, anchor: 'middle' })}`,
+      { rise: 10 },
+    );
+  }
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${enter(t, phaseB ? 2.8 : -1, cap, { rise: 0 })}${pushIn(t, 5.6, W, H, body, 0.015)}`;
+}
+
+function moment2({ t, W, H, shape, story }) {
+  const L = LAYOUT[shape];
+  const [bx, by, bw, bh] = L.B;
+  const [cap, capBottom] = caption(L, 2, WRAP.cap2[shape]);
+  const top = capBottom + L.cap * 0.7;
+  const wide = shape === 'wide';
+  const pw = wide ? bw * 0.6 : bw;
+  const n = wide ? 40 : 38;
+  const call = callLines('run_action', { ...CLICK, within: `"${story.within.two}"`, compareTo: '"last"' });
+  const answer = ['…', ...wrap(story.two.branches, n), ...wrap(story.two.nowRuns, n)];
+  const lit = answer
+    .map((_l, i) => (i >= answer.length - wrap(story.two.nowRuns, n).length ? i : -1))
+    .filter((i) => i >= 0);
+  const avail = by + bh - top;
+  const p = agentPanel(t, bx, top, pw, call, answer, {
+    size: L.mono,
+    lit,
+    from: 0,
+    maxH: wide ? avail : avail * 0.62,
   });
+  // Outstanding in the real page: with the bug, then after the fix.
+  const crops = ['1-bug', '2-fixed'].map((k) => {
+    const sh = story.shots[k];
+    const o = sh.at.outstanding;
+    const w = Math.max(o.width + 64, 420);
+    return { sh, crop: [Math.max(0, o.x - 32), Math.max(0, o.y - 70), w, o.height + 110] };
+  });
+  const labels = ['with the bug', 'after the fix'];
+  let right = '';
+  const cw = wide ? bw - pw - 70 : (bw - 50) / 2;
+  crops.forEach(({ sh, crop }, i) => {
+    const x = wide ? bx + pw + 70 : bx + i * (cw + 50);
+    const ch = (cw / crop[2]) * crop[3] + Math.max(44, cw * 0.04);
+    const y = wide ? top + i * (ch + L.kick * 2.4) + L.kick * 1.2 : top + p.h + L.kick * 2.2;
+    right += enter(
+      t,
+      1.9 + i * 0.5,
+      `${text(x, y - L.kick * 0.45, labels[i], { size: L.kick * 0.9, weight: 400 })}${browser(x, y, cw, sh, { crop })}`,
+    );
+  });
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${cap}${pushIn(t, 4.6, W, H, p.svg + right, 0.015)}`;
+}
+
+function moment3({ t, W, H, shape, story }) {
+  const L = LAYOUT[shape];
+  const [bx, by, bw, bh] = L.B;
+  const s = story.three;
+  const [cap, capBottom] = caption(L, 3, WRAP.cap3[shape]);
+  const top = capBottom + L.cap * 0.7;
+  const wide = shape === 'wide';
+  const n = wide ? 30 : 36;
+  // Playwright MCP's call, in a light card.
+  const pwCall = ['› browser_click', ...wrap(`  element: "${story.element}"`, n)];
+  const size = Math.min(L.mono * 0.9, fitMono(pwCall, (wide ? bw * 0.36 : bw) - L.mono * 2, L.mono));
+  const lh = size * 1.45;
+  const cardW = wide ? bw * 0.36 : bw;
+  const cardH = (pwCall.length + 1.4) * lh + L.mono * 0.8;
+  const card = enter(
+    t,
+    0,
+    `${panel(bx, top, cardW, cardH)}${text(bx + L.mono, top + lh * 1.05, 'Playwright MCP', { size: size * 1.05 })}${monoLines(bx + L.mono, top + lh * 1.5, cardW - L.mono * 2, pwCall, { size, lh })}`,
+  );
+  const px = wide ? bx + cardW + 50 : bx;
+  const py = wide ? top : top + cardH + 40;
+  const pw = wide ? bw - cardW - 50 : bw;
+  const m = wide ? 46 : 40;
+  const call = callLines('find_code_for_action', { action: '"Mark as paid"' });
+  const answer = [s.header, '…', ...wrap(s.request, m), s.file, s.getSummary, s.markPaid];
+  const lit = [answer.indexOf(s.getSummary)];
+  const p = agentPanel(t, px, py, pw, call, answer, { size: L.mono, lit, from: 0.8, maxH: by + bh - py });
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>${cap}${pushIn(t, 4.2, W, H, card + p.svg, 0.015)}`;
+}
+
+function end({ t, W, H, shape, story }) {
+  const wide = shape === 'wide';
+  const lw = wide ? 560 : 520;
+  const lh = (lw / story.logo.w) * story.logo.h;
+  const cmd = 'npx @lightpath-dev/cli init';
+  const cs = wide ? 72 : 50;
+  const cw = cmd.length * MONO_W * cs + cs * 1.6;
+  const ch = cs * 2;
   const url = 'github.com/Unknown-333/Lightpath';
-  const us = wide ? 52 : 48;
-  const uq = prog(t, 1.1, 1.3);
-  y += wide ? 30 : 50;
-  if (uq > 0)
-    o.push(
-      text(cx, y, url.slice(0, Math.ceil(uq * url.length)), {
-        size: us,
-        font: MONO,
-        weight: 600,
-        anchor: 'middle',
-      }),
-    );
-  const tag = 'free · local · MIT';
-  const ts = wide ? 48 : 50;
-  const tw = tag.length * ts * 0.56 + 80;
-  const tq = pop(prog(t, 1.5, 1.8));
-  y += wide ? 70 : 90;
-  if (tq > 0) {
-    o.push(`<g transform="translate(${cx} ${y + 45}) scale(${tq}) translate(${-tw / 2} -45)">`);
-    o.push(
-      `<rect x="12" y="12" width="${tw}" height="90" rx="45" fill="${INDIGO_TINT}"/><rect width="${tw}" height="90" rx="45" fill="${INDIGO}"/>`,
-    );
-    o.push(text(tw / 2, 62, tag, { size: ts, fill: PAPER, anchor: 'middle' }));
-    o.push('</g>');
-  }
-  // the mascot, happy, bouncing on twos
-  const mq = pop(prog(t, 0.8, 1.15));
-  if (mq > 0) {
-    const bounce = Math.abs(Math.sin(T * 5)) * 18;
-    const s = wide ? 0.62 : shape === 'tall' ? 0.8 : 0.42;
-    const mx = wide ? W - 330 : shape === 'tall' ? cx - 168 * s : W - 210;
-    const my = wide ? H - 330 : shape === 'tall' ? H - 470 : H - 210;
-    o.push(at(mx, my - bounce, s * mq, mascot({ eyes: blink(T, 2.2) ? 'closed' : 'happy', mouth: 'open' })));
-  }
-  return o.join('');
+  const us = wide ? 54 : 46;
+  const total = lh + 90 + ch + 80 + us + 60 + 40;
+  const top = H / 2 - total / 2 - (shape === 'tall' ? 60 : 0);
+  const cy = top + lh + 90;
+  return `<rect width="${W}" height="${H}" fill="${PAPER}"/>
+${enter(t, 0.05, logoAt(story.logo, W / 2, top, lw), { rise: 10 })}
+${enter(t, 0.4, `<rect x="${W / 2 - cw / 2}" y="${cy}" width="${cw}" height="${ch}" rx="${ch / 2}" fill="${INDIGO}"/>${text(W / 2, cy + ch * 0.64, cmd, { size: cs, font: MONO, fill: PAPER, anchor: 'middle' })}`)}
+${enter(t, 0.75, text(W / 2, cy + ch + 80 + us * 0.4, url, { size: us, anchor: 'middle' }))}
+${enter(t, 1.05, text(W / 2, cy + ch + 80 + us * 0.4 + 76, 'Free · local · MIT', { size: wide ? 40 : 36, weight: 400, anchor: 'middle' }))}`;
 }
 
 export const SCENES = [
-  { name: 'title', dur: 2.4, draw: title },
-  { name: 'user', dur: 4.2, draw: user },
-  { name: 'agent', dur: 5.2, draw: agentScene },
-  { name: 'lightpath', dur: 5.8, draw: lightpathScene },
-  { name: 'trace', dur: 5.6, draw: traceScene },
-  { name: 'found', dur: 5.0, draw: foundScene },
-  { name: 'end', dur: 5.0, draw: endCard },
+  { name: 'hook', dur: 3.6, draw: hook },
+  { name: 'bug', dur: 3.4, draw: bug },
+  { name: 'name', dur: 3.0, draw: name },
+  { name: 'moment-1', dur: 5.6, draw: moment1 },
+  { name: 'moment-2', dur: 4.6, draw: moment2 },
+  { name: 'moment-3', dur: 4.2, draw: moment3 },
+  { name: 'end', dur: 4.4, draw: end },
 ];
 
 export const duration = (scenes) => scenes.reduce((s, x) => s + x.dur, 0);
@@ -705,5 +508,3 @@ export function frame(story, scenes, shape, W, H, T) {
   }
   return '';
 }
-
-export { esc };
