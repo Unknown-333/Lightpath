@@ -1,8 +1,8 @@
 // @lightpath-dev/playwright (D-166) on examples/invoices: Playwright Test runs the example test in
 // examples/invoices/e2e, and its report must carry the Lightpath trace of the test's click.
 //
-// 1. No lightpath dev: Playwright starts the app itself (webServer), the test passes, and the report
-//    has no Lightpath attachment.
+// 1. No lightpath dev: the app runs on its own, the test passes, and the report has no Lightpath
+//    attachment.
 // 2. lightpath dev runs the app with "cdpPort" and the demo bug planted (markPaid() no longer
 //    clears the summary cache, as scripts/e2e-invoices-fix.mjs plants it). The test clicks
 //    "Mark as paid" in the Kestrel Labs row; its attachment must show getSummary not run: 16-27.
@@ -110,11 +110,24 @@ const lightpathAttachments = (result) =>
   result?.attachments.filter((a) => a.name.startsWith('lightpath')) ?? [];
 
 let dev;
+let plain;
+/** Stops a process started with spawn above, and its children. */
+const stop = (child) => {
+  if (!child?.pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
+  else process.kill(-child.pid, 'SIGTERM');
+};
 check(!(await answers(API)), 'nothing is listening on the API port before the test');
 check(!(await answers(`${CDP}/json/version`)), `nothing is listening on port ${CDP_PORT} before the test`);
 check(lf.includes(FIX_LINE), 'ledger.ts has the line the demo bug removes');
 try {
-  // 1. Lightpath not running: Playwright's webServer starts the app; nothing is attached.
+  // 1. Lightpath not running: the app runs on its own (npm run dev); nothing is attached.
+  plain = spawn(process.execPath, ['dev.mjs'], {
+    cwd: app,
+    stdio: 'ignore',
+    detached: process.platform !== 'win32',
+  });
+  check(await until(() => answers(WEB), 60_000), 'without Lightpath: the app answers');
   {
     const { status, tests } = playwright(['invoices.spec.ts', '--workers=1']);
     const [t] = tests;
@@ -123,8 +136,10 @@ try {
       Boolean(t) && lightpathAttachments(t.results[0]).length === 0,
       'without Lightpath: the report has no Lightpath attachment',
     );
-    check(await until(async () => !(await answers(API)), 20_000), "Playwright's webServer stopped the app");
   }
+  stop(plain);
+  plain = undefined;
+  check(await until(async () => !(await answers(API)), 20_000), 'without Lightpath: the app stopped');
 
   // 2. Under lightpath dev with cdpPort and the demo bug.
   writeFileSync(ledgerPath, lf.replace(FIX_LINE, ''));
@@ -161,7 +176,7 @@ try {
       'the attachment lists server/services/ledger.ts under server files',
     );
     check(
-      (trace?.body ?? '').includes('request: POST /api/invoices/INV-2041/pay  200'),
+      /^request: POST \/api\/invoices\/INV-2041\/pay \S+ 200 /m.test(trace?.body ?? ''),
       'the attachment has POST /api/invoices/INV-2041/pay 200',
     );
     check(
@@ -260,10 +275,8 @@ test('worker click All', async ({ page }) => {
   failures.push(String(err?.stack ?? err));
   console.error(err);
 } finally {
-  if (dev?.pid) {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(dev.pid), '/T', '/F']);
-    else process.kill(-dev.pid, 'SIGTERM');
-  }
+  stop(plain);
+  stop(dev);
   writeFileSync(ledgerPath, original);
   rmSync(config, { force: true });
   for (const f of tempSpecs) rmSync(f, { force: true });

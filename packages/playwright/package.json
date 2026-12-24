@@ -42,6 +42,11 @@
   "peerDependencies": {
     "@playwright/test": ">=1.40.0"
   },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    }
+  },
   "dependencies": {
     "@lightpath-dev/daemon": "workspace:*",
     "@lightpath-dev/mcp": "workspace:*",
