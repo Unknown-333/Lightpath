@@ -34,6 +34,7 @@ means the case runs in `pnpm e2e:api` on all three systems.
 | webpack, run from a parent folder (the repo root)                    | same lines, under `examples/backends/...` (was wrong before D-172, see below)               | yes |
 | webpack, `inline-source-map`                                         | same lines                                                                                  | no  |
 | webpack, `nosources-source-map`                                      | same lines                                                                                  | no  |
+| webpack, `eval-source-map`                                           | same lines                                                                                  | no  |
 | webpack, `cheap-module-source-map`                                   | one line differs: see "Cheap maps"                                                          | no  |
 | webpack, `eval-cheap-module-source-map`                              | the same one line differs; the rest match (was "no workspace code ran" before D-172)        | yes |
 | webpack, `eval` (webpack's default for `mode: 'development'`)        | no lines: the modules have no map, so they are hidden as `no-source-map` (D-087)             | no  |
@@ -60,7 +61,7 @@ means the case runs in `pnpm e2e:api` on all three systems.
   not run. Use `source-map` or `eval-source-map` for exact lines.
 - **No map** (webpack `eval`, or `devtool: false`): webpack modules are hidden as `no-source-map`.
   Lightpath never lights a bundle's lines by guessing where they came from.
-- **Maps over 3 MB** are not read (`MAX_MAP_BYTES` in `packages/node-agent/src/sourcemap-file.ts`),
+- **Maps over 3 MB** (read from the code, not run) are not read (`MAX_MAP_BYTES` in `packages/node-agent/src/sourcemap-file.ts`),
   and neither are maps outside the workspace folder. The bundle then shows as its own generated file,
   such as `dist/server.js`. The example's maps are 1.8 MB (webpack) and 2.3 MB (esbuild) with every
   dependency inside; a larger app can pass 3 MB. Keep dependencies out of the bundle
