@@ -155,7 +155,7 @@ beforeAll(async () => {
       }
       return res.writeHead(200, { 'content-type': 'application/json' }).end('["Kestrel Labs"]');
     }
-    if (path.startsWith('/api/jobs') || path === '/api/other') {
+    if (path !== undefined && (path.startsWith('/api/jobs') || path === '/api/other')) {
       seen.push({ path, trace: req.headers['x-lightpath-trace'] as string | undefined });
       if (path === '/api/jobs/c/progress') {
         setTimeout(() => res.writeHead(200).end('{}'), 5000);
