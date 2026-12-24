@@ -57,7 +57,7 @@ export const RUN_ACTION_DESCRIPTION =
 // No length bounds in the schema the agent loads (D-140): the daemon checks them and answers 400
 // (`ActionRequest` in @lightpath-dev/protocol), the same as D-129 did for `fill` items.
 const targetSchema = z.string().describe('button "Save", text, or css=<selector>');
-const withinSchema = z.string().describe('Text of its row or section');
+const withinSchema = z.string().describe('Row or section text');
 
 export interface McpOptions {
   workspaceRoot: string;
@@ -174,7 +174,7 @@ const text = (t: string) => ({ content: [{ type: 'text' as const, text: fitText(
 const sourceText = (t: string) => ({ content: [{ type: 'text' as const, text: fitText(t) }] });
 const traceIdSchema = z.string().regex(/^t_[a-z0-9]{12}$/);
 /** Opt-in (D-146): the trace answer adds the executed source lines (D-145). */
-const includeCodeSchema = z.boolean().optional().describe('Also return the code that ran');
+const includeCodeSchema = z.boolean().optional().describe('Add the code that ran');
 /**
  * Trace ids and `page` are checked in the handlers, not in the schema (D-146, as D-140 did for
  * run_action): the id pattern and zod's safe-integer bound cost 115 characters of tools/list.
@@ -268,7 +268,7 @@ export function createMcpServer(options: McpOptions): McpServer {
         target: targetSchema,
         within: withinSchema.optional(),
         // One key instead of `action` plus `key` (D-140); the daemon still takes both.
-        press: z.enum(['Enter', 'Space']).optional().describe('Press this key instead of clicking'),
+        press: z.enum(['Enter', 'Space']).optional().describe('Key to press, not a click'),
         // An integer from 500 to 30,000 (the settle cap, default 5,000), checked by the daemon
         // (D-140). Not `.int()` here: zod writes the whole safe-integer range into the schema for it,
         // 60 characters for nothing. No description, to make room for includeCode (D-146).
@@ -280,23 +280,27 @@ export function createMcpServer(options: McpOptions): McpServer {
             z.object({ target: z.string(), within: z.string().optional(), value: z.string() }),
           )
           .optional()
-          .describe('Filled first, in order; values never shown'),
-        times: z
-          .number()
-          .int()
-          .min(1)
-          .max(MAX_TIMES)
-          .optional()
-          .describe('Repeat it; one trace, counts added'),
+          .describe('Filled first; values never shown'),
+        // 1 to 5 runs, checked below, with no bounds or description (D-164 made room for follow): the
+        // answer's `repeated:` line says the counts are added up.
+        times: z.number().optional(),
         // A trace id or "last", checked below (a union would double the schema text, D-144).
-        compareTo: z.string().optional().describe('Trace id, or "last": adds the diff'),
+        compareTo: z.string().optional().describe('Trace id or "last": adds a diff'),
         includeCode: includeCodeSchema,
+        // D-164: one plain string, and the window is timeoutMs (no second number), to fit tools/list.
+        follow: z.string().optional().describe('Path text: trace later requests to it until timeoutMs'),
       },
     },
     async ({ press, times, compareTo, includeCode, ...rest }) => {
       const input = { ...rest, ...(press ? { action: 'press' as const, key: press } : {}) };
       const request: ActionRequest = { protocolVersion: PROTOCOL_VERSION, ...input };
       const values = (input.fill ?? []).map((f) => f.value);
+      if (times !== undefined && !(Number.isInteger(times) && times >= 1 && times <= MAX_TIMES)) {
+        return {
+          ...reply(`run_action did nothing: times must be a whole number from 1 to ${MAX_TIMES}.`),
+          isError: true,
+        };
+      }
       if (compareTo !== undefined && compareTo !== 'last' && !traceIdSchema.safeParse(compareTo).success) {
         return {
           ...reply('run_action did nothing: compareTo must be a trace id like "t_abc123def456", or "last".'),
@@ -497,7 +501,7 @@ export function createMcpServer(options: McpOptions): McpServer {
 
 /** Runs the MCP server over stdio. stdout belongs to the protocol, so nothing else may print to it. */
 /** A daemon that answers `GET /v1/health`, with the folder its discovery file is in. */
-interface Live {
+export interface Live {
   info: DaemonDiscovery;
   root: string;
   started?: boolean;
@@ -536,8 +540,11 @@ function repeatedLine(runs: readonly OkAction[], asked: number): string {
   return `repeated: ${runs.length} of ${asked} runs (${ids.join(', ')}); line and call counts below are added up over them. get_trace on ${ids.at(-1)} shows the last run alone.`;
 }
 
-/** The discovery file's daemon, if it is up: a stale file (a hard-killed daemon) counts as none. */
-async function liveDaemon(workspaceRoot: string): Promise<Live | undefined> {
+/**
+ * The discovery file's daemon, at or above `workspaceRoot`, if it is up: a stale file (a
+ * hard-killed daemon) counts as none. `lightpath open` finds the daemon the same way.
+ */
+export async function liveDaemon(workspaceRoot: string): Promise<Live | undefined> {
   let found: Live;
   try {
     found = await findDaemonWithRoot(workspaceRoot);

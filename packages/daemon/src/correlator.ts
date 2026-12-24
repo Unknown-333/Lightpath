@@ -152,7 +152,23 @@ export class Correlator {
       case 'problem':
         this.#onProblem(agentId, message);
         return;
+      case 'follow': {
+        // D-164: run_action's follow window opened or closed. Backend requests that start from
+        // `startedAt` on are its follow-ups.
+        const p = this.#pending.get(message.traceId) ?? this.#fromStore(message.traceId);
+        if (p) {
+          p.trace.follow = message.follow;
+          this.#publish(p);
+        }
+        return;
+      }
     }
+  }
+
+  /** D-164: a backend request that started inside the trace's follow window. */
+  #isFollowUp(p: PendingTrace, startedAt: number): boolean {
+    const follow = p.trace.follow;
+    return follow !== undefined && startedAt >= follow.startedAt;
   }
 
   /** Attaches an error or failed request to its trace (D-121). Without an open trace, dropped. */
@@ -232,6 +248,9 @@ export class Correlator {
       phase = { kind: 'backend', at: delta.startedAt, request: pending.trace.requests.length };
       pending.phases.push(phase);
     }
+    // D-164: a follow-up's lines are what run_action asked for, so the periodic rule (D-083) never
+    // marks them background, even for a poll that also runs while idle.
+    const followUp = delta.request !== undefined && this.#isFollowUp(pending, delta.startedAt);
 
     for (const coverage of delta.coverage) {
       const info = agent.scripts.get(coverage.scriptId);
@@ -255,7 +274,7 @@ export class Correlator {
       for (const [reason, n] of result.dropped) this.#drop(pending, reason, n);
       // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
       // happened to fire during the action) is marked background so clients can tone it down.
-      const fg = info ? agent.periodic.foreground(coverage, info.hash) : coverage;
+      const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
       const fgFiles = fg === coverage ? result.files : fg ? map(fg).files : new Map<string, LineCounts>();
       for (const [path, lines] of result.files) {
         const fgLines = fgFiles.get(path);
@@ -280,6 +299,8 @@ export class Correlator {
         ...(delta.request.status !== undefined ? { status: delta.request.status } : {}),
         durationMs: Math.max(0, delta.endedAt - delta.startedAt),
         overlapped: (delta.overlapped?.length ?? 0) > 0,
+        ...(followUp ? { follow: true } : {}),
+        ...(delta.shared ? { shared: delta.shared } : {}),
       });
     }
     // A browser trace ends only with traceEnd, after the frontend's own delta. Backend deltas
@@ -375,6 +396,7 @@ export class Correlator {
         ...(msg.request.status !== undefined ? { status: msg.request.status } : {}),
         durationMs: Math.max(0, msg.endedAt - msg.startedAt),
         overlapped: false,
+        ...(this.#isFollowUp(pending, msg.startedAt) ? { follow: true } : {}),
       });
     }
     if (pending.trace.origin === 'backend')
@@ -473,8 +495,13 @@ export class Correlator {
     published: ReadonlySet<string>,
   ): { phases: TracePhase[]; functions: FunctionHit[] } | undefined {
     if (p.phases.length === 0) return undefined;
-    const ordered = p.phases.filter((ph) => ph !== p.closing).sort((a, b) => a.at - b.at);
+    // D-164: follow-up requests come after the closing browser phase, in time order.
+    const isFollow = (ph: OpenPhase) =>
+      ph.kind === 'backend' && ph.request !== undefined && p.trace.requests[ph.request]?.follow === true;
+    const byTime = (a: OpenPhase, b: OpenPhase) => a.at - b.at;
+    const ordered = p.phases.filter((ph) => ph !== p.closing && !isFollow(ph)).sort(byTime);
     if (p.closing) ordered.push(p.closing);
+    ordered.push(...p.phases.filter(isFollow).sort(byTime));
     const hasBefore = ordered.some((ph) => ph.kind === 'before-request');
     const matched = new Set<number>();
     const phases: TracePhase[] = ordered.map((ph) => {
@@ -484,7 +511,12 @@ export class Correlator {
       if (ph.kind === 'before-request' && ph.leaving) {
         const { method, path } = ph.leaving;
         const i = p.trace.requests.findIndex(
-          (r, j) => !matched.has(j) && r.collector !== 'browser' && r.method === method && r.path === path,
+          (r, j) =>
+            !matched.has(j) &&
+            r.collector !== 'browser' &&
+            !r.follow &&
+            r.method === method &&
+            r.path === path,
         );
         if (i >= 0) {
           matched.add(i);

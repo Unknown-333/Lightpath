@@ -1,4 +1,4 @@
-import type { IngestMessage, RequestInfo, ScriptCoverage } from '@lightpath-dev/protocol';
+import type { IngestMessage, RequestInfo, ScriptCoverage, SharedWork } from '@lightpath-dev/protocol';
 import type { AgentConfig } from './config.js';
 import { normalizeRoot } from './config.js';
 import type { InspectorSession } from './inspector.js';
@@ -6,12 +6,19 @@ import { readExternalSourceMap } from './sourcemap-file.js';
 
 const TRACE_HEADER = 'x-lightpath-trace';
 const TRACE_ID = /^t_[a-z0-9]{12}$/;
+/** Distinct timer callbacks kept per request (D-167); more are counted without a lookup. */
+const MAX_CALLBACKS = 20;
+const OTHER = Symbol('other callbacks');
 
 interface InFlight {
   traceId: string | undefined;
   startedAt: number;
   request: RequestInfo;
   overlapped: Set<string>;
+  /** D-167: every async id below this one was made before the request started. */
+  watermark: number;
+  /** Timer callbacks made before the request that ran inside it, by function. */
+  timers?: Map<unknown, number>;
 }
 
 /** Minimal shape of the objects published on the http.server.* diagnostics channels. */
@@ -35,16 +42,21 @@ export class Agent {
   readonly #config: AgentConfig;
   readonly #send: (m: IngestMessage) => void;
   readonly #ownUrlPrefix: string;
+  readonly #watermark: () => number;
+  readonly #nodeOwn = new WeakMap<object, boolean>();
 
   constructor(
     session: InspectorSession,
     config: AgentConfig,
     send: (m: IngestMessage) => void,
     ownUrl: string,
+    /** A fresh async id (D-167); the default 0 turns timer counting off. */
+    watermark: () => number = () => 0,
   ) {
     this.#session = session;
     this.#config = config;
     this.#send = send;
+    this.#watermark = watermark;
     // Everything under the agent's own dist directory is excluded from deltas.
     this.#ownUrlPrefix = ownUrl.slice(0, ownUrl.lastIndexOf('/') + 1);
   }
@@ -68,6 +80,7 @@ export class Agent {
       startedAt: now,
       request: { method: req.method ?? 'GET', path: (req.url ?? '/').split('?')[0] ?? '/' },
       overlapped: new Set(),
+      watermark: this.#watermark(),
     };
     for (const other of this.#inFlight.values()) {
       if (other.traceId) entry.overlapped.add(other.traceId);
@@ -85,11 +98,63 @@ export class Agent {
     this.#emit('action', coverage, entry.startedAt, entry);
   }
 
+  /** True while a request is in flight; the async hook does nothing otherwise. */
+  get busy(): boolean {
+    return this.#inFlight.size > 0;
+  }
+
+  /**
+   * D-167: a Timeout or Immediate callback is about to run. It counts for each request in flight
+   * that started after the timer was made (its async id is below the request's watermark), so a
+   * timer the request made itself never counts.
+   */
+  onTimer(asyncId: number, callback: unknown): void {
+    for (const entry of this.#inFlight.values()) {
+      if (asyncId >= entry.watermark) continue;
+      entry.timers ??= new Map();
+      const key = entry.timers.has(callback) || entry.timers.size < MAX_CALLBACKS ? callback : OTHER;
+      entry.timers.set(key, (entry.timers.get(key) ?? 0) + 1);
+    }
+  }
+
+  /** The request's other timer callbacks, without Node's or the agent's own (no workspace lines). */
+  #shared(entry: InFlight): SharedWork | undefined {
+    let timers = 0;
+    for (const [callback, n] of entry.timers ?? []) if (!this.#isNodeOwn(callback)) timers += n;
+    return timers > 0 ? { timers } : undefined;
+  }
+
+  /**
+   * A function defined in Node's own code, like the http Date header cache, or in the agent's.
+   * `node:timers/promises`
+   * resumes the caller's code, so it is not Node's own here; neither is a function V8 can't place.
+   */
+  #isNodeOwn(callback: unknown): boolean {
+    if (typeof callback !== 'function') return false;
+    let own = this.#nodeOwn.get(callback);
+    if (own === undefined) {
+      let url: string | undefined;
+      try {
+        url = this.#session.functionUrl(callback);
+      } catch {
+        url = undefined;
+      }
+      // The agent's own timers (the transport's batching) are left out the same way.
+      own =
+        url !== undefined &&
+        ((url.startsWith('node:') && !url.startsWith('node:timers/promises')) ||
+          url.startsWith(this.#ownUrlPrefix));
+      this.#nodeOwn.set(callback, own);
+    }
+    return own;
+  }
+
   #emit(phase: 'background' | 'action', raw: ScriptCoverage[], startedAt: number, entry?: InFlight): void {
     const coverage = raw.filter((s) => this.#keep(s.url));
     if (coverage.length === 0 && phase === 'background') return;
     this.#pushSources(coverage);
     const overlapped = entry && entry.overlapped.size > 0 ? [...entry.overlapped] : undefined;
+    const shared = entry ? this.#shared(entry) : undefined;
     this.#send({
       type: 'delta',
       phase,
@@ -99,6 +164,7 @@ export class Agent {
       ...(entry?.traceId ? { traceId: entry.traceId } : {}),
       ...(entry ? { request: entry.request } : {}),
       ...(overlapped ? { overlapped } : {}),
+      ...(shared ? { shared } : {}),
     });
   }
 

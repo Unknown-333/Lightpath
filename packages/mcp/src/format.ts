@@ -1,7 +1,7 @@
 import type { ActionRequest, ActionResult, LineHit, Trace, TraceSummary } from '@lightpath-dev/protocol';
 import { fitText, MAX_CHARS } from './budget.js';
 import { redactFillValues } from './redact.js';
-import { summarizeTrace } from './summary.js';
+import { sharedLine, summarizeTrace } from './summary.js';
 
 /** Compresses sorted line numbers into ranges: [1,2,3,7,9,10] → "1-3, 7, 9-10". */
 export function lineRanges(lines: readonly LineHit[]): string {
@@ -28,6 +28,8 @@ export function describeTrace(trace: Trace): string {
       `  request: ${r.method} ${r.path}${r.status ? ` → ${r.status}` : ''} (${r.collector}, ${Math.round(r.durationMs)} ms${r.overlapped ? ', overlapped with another request' : ''})`,
     );
   }
+  const shared = sharedLine(trace);
+  if (shared) out.push(`  ${shared}`);
   if (trace.files.length === 0) out.push('  no workspace code ran');
   for (const f of trace.files) {
     const hottest = Math.max(...f.lines.map((l) => l.count));

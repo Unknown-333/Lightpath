@@ -2,6 +2,8 @@ packages:
   - packages/*
   - extensions/*
   - examples/*
+  # The Playwright Test example for examples/invoices (@lightpath-dev/playwright, D-166).
+  - examples/invoices/e2e
   # The trace accuracy audit (pnpm accuracy): its fixtures need React, Vite, webpack and tsx.
   - scripts/accuracy
 

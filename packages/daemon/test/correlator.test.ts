@@ -84,6 +84,7 @@ describe('Correlator', () => {
         overlapped: false,
       },
     ]);
+    expect(trace?.requests[0]).not.toHaveProperty('shared');
   });
 
   it('attaches backend deltas to the browser trace with the same id', () => {
@@ -239,8 +240,10 @@ describe('MemoryStore', () => {
     }
     const action = delta('t_aaaaaaaaaaaa');
     if (action.type !== 'delta') throw new Error('bad fixture');
-    send({ ...action, coverage: [...action.coverage, pollCoverage] });
+    // The timer fired inside the request (D-167): the request says so, and D-083 still applies.
+    send({ ...action, shared: { timers: 1 }, coverage: [...action.coverage, pollCoverage] });
     const trace = store.get('t_aaaaaaaaaaaa');
+    expect(trace?.requests[0]?.shared).toEqual({ timers: 1 });
     expect(trace?.files.find((f) => f.path === 'server/poll.js')).toMatchObject({ background: true });
     expect(trace?.files.find((f) => f.path === 'server/poll.js')?.lines).toEqual([
       { line: 1, count: 1 },
@@ -248,5 +251,70 @@ describe('MemoryStore', () => {
       { line: 3, count: 1 },
     ]);
     expect(trace?.files.find((f) => f.path === 'server/orders.js')?.background).toBeUndefined();
+  });
+});
+
+describe('run_action follow-ups (D-164)', () => {
+  const id = 't_abc123def456';
+  const window = { match: '/api/orders', startedAt: 1500, forMs: 3000, matched: 0, inFlight: [], total: 0 };
+  const at = (startedAt: number, status: number): IngestMessage => ({
+    ...(delta(id) as Extract<IngestMessage, { type: 'delta' }>),
+    startedAt,
+    endedAt: startedAt + 5,
+    request: { method: 'POST', path: '/api/orders', status },
+  });
+
+  it('marks requests that start in the window as follow-ups, after the closing browser phase', () => {
+    const { store, send } = setup();
+    send({ type: 'traceStart', traceId: id, label: 'button: Start', target: {}, at: 900 }, 'browser');
+    send(at(1000, 201));
+    send({ type: 'follow', traceId: id, follow: window }, 'browser');
+    // The click's closing browser read, after its own request.
+    send(
+      { type: 'delta', phase: 'action', traceId: id, startedAt: 1300, endedAt: 1390, coverage: [] },
+      'browser',
+    );
+    send({ type: 'traceEnd', traceId: id, at: 1400, settled: 'quiet' }, 'browser');
+    send(at(2000, 404));
+    send(at(3000, 200));
+    send({ type: 'follow', traceId: id, follow: { ...window, endedAt: 4500, matched: 2 } }, 'browser');
+    const trace = store.get(id);
+    expect(trace?.requests.map((r) => [r.status, r.follow])).toEqual([
+      [201, undefined],
+      [404, true],
+      [200, true],
+    ]);
+    expect(trace?.follow).toMatchObject({ endedAt: 4500, matched: 2 });
+    expect(trace?.phases).toEqual([
+      { kind: 'backend', request: 0 },
+      { kind: 'browser' },
+      { kind: 'backend', request: 1 },
+      { kind: 'backend', request: 2 },
+    ]);
+  });
+
+  it('keeps a follow-up foreground even when its code also runs while idle (D-083)', () => {
+    const { store, send } = setup();
+    const coverage = (delta() as Extract<IngestMessage, { type: 'delta' }>).coverage;
+    for (let i = 0; i < 5; i++)
+      send({ type: 'delta', phase: 'background', startedAt: i, endedAt: i, coverage });
+    send({ type: 'traceStart', traceId: id, label: 'button: Start', target: {}, at: 900 }, 'browser');
+    send(at(1000, 201));
+    send({ type: 'traceEnd', traceId: id, at: 1400, settled: 'quiet' }, 'browser');
+    expect(store.get(id)?.files[0]?.background).toBe(true);
+    send({ type: 'follow', traceId: id, follow: { ...window, startedAt: 1400 } }, 'browser');
+    send(at(2000, 200));
+    expect(store.get(id)?.files[0]?.background).toBeUndefined();
+  });
+
+  it('leaves traces without a follow window as before', () => {
+    const { store, send } = setup();
+    send({ type: 'traceStart', traceId: id, label: 'button: Start', target: {}, at: 900 }, 'browser');
+    send(at(1000, 201));
+    send({ type: 'traceEnd', traceId: id, at: 1400, settled: 'quiet' }, 'browser');
+    send(at(2000, 200));
+    const trace = store.get(id);
+    expect(trace?.follow).toBeUndefined();
+    expect(trace?.requests.every((r) => r.follow === undefined)).toBe(true);
   });
 });

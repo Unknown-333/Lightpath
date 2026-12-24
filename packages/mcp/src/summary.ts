@@ -31,7 +31,7 @@ export function numberRanges(lines: readonly number[]): string {
 }
 
 export const requestLine = (r: TraceRequest) =>
-  `${r.method} ${r.path}${r.status ? ` → ${r.status}` : ''} (${r.collector}, ${Math.round(r.durationMs)} ms${r.overlapped ? ', overlapped with another request' : ''})`;
+  `${r.method} ${r.path}${r.status ? ` → ${r.status}` : ''} (${r.collector}, ${Math.round(r.durationMs)} ms${r.overlapped ? ', overlapped with another request' : ''}${r.follow ? ', follow-up' : ''})`;
 
 /** The title of one phase: `before POST /api/orders [browser]`, `POST /api/orders [node, 3 ms]`. */
 export function phaseTitle(trace: Trace, phase: TracePhase): string {
@@ -41,7 +41,7 @@ export function phaseTitle(trace: Trace, phase: TracePhase): string {
       return r ? `before ${r.method} ${r.path} [browser]` : 'before a request [browser]';
     case 'backend':
       return r
-        ? `${r.method} ${r.path}${r.status ? ` → ${r.status}` : ''} [${r.collector}, ${Math.round(r.durationMs)} ms]`
+        ? `${r.follow ? 'follow-up: ' : ''}${r.method} ${r.path}${r.status ? ` → ${r.status}` : ''} [${r.collector}, ${Math.round(r.durationMs)} ms]`
         : 'a request [backend]';
     case 'after-response':
       return 'after the response [browser]';
@@ -102,7 +102,61 @@ export function problemLines(trace: Trace): string[] {
   if (failed.length > 0) out.push(`failed requests: ${failed.length} (first: ${failed[0]})`);
   const late = timeoutLine(trace);
   if (late) out.push(late);
+  const follow = followLine(trace);
+  if (follow) out.push(follow);
+  const shared = sharedLine(trace);
+  if (shared) out.push(shared);
   return out;
+}
+
+const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * D-164: what run_action's follow window did, in one line through `redact()`: how many matching
+ * requests joined, and the ones still running when it closed (at most 5 named, no query).
+ */
+export function followLine(trace: Trace): string | undefined {
+  const f = trace.follow;
+  if (!f) return undefined;
+  const text = JSON.stringify(f.match);
+  if (f.endedAt === undefined)
+    return redact(
+      `follow: open for ${f.forMs.toLocaleString('en-US')} ms after the click settled, for requests to paths containing ${text}.`,
+    );
+  if (f.forMs === 0)
+    return redact(
+      `follow: no time was left to follow requests to ${text}: the click used all of timeoutMs. Raise timeoutMs.`,
+    );
+  const ms = `${Math.max(0, f.endedAt - f.startedAt).toLocaleString('en-US')} ms`;
+  const early = f.endedEarly ? ', closed early by the next run_action' : '';
+  if (f.matched === 0)
+    return redact(`follow: no request path contained ${text} in the ${ms} after the click settled${early}.`);
+  let line = `follow: ${plural(f.matched, 'request')} to paths containing ${text} joined after the click settled (window ${ms}${early}); they are marked follow-up.`;
+  const n = Math.max(f.total, f.inFlight.length);
+  if (n > 0) {
+    const names = f.inFlight.slice(0, MAX_IN_FLIGHT).map((r) => `${r.method} ${r.path.split('?')[0]}`);
+    if (n > names.length) names.push(`${n - names.length} more`);
+    line += ` The window closed with ${n} still in flight: ${names.join(', ')}; their server lines may arrive later, get_trace shows them.`;
+  }
+  return redact(line);
+}
+
+/**
+ * D-167: timer callbacks the request did not create ran inside its window. V8 counts lines per
+ * process, so theirs may be in the trace. Lines are never removed; this says so instead.
+ */
+export function sharedLine(trace: Trace): string | undefined {
+  const hit = trace.requests.filter((r) => r.shared);
+  if (hit.length === 0) return undefined;
+  const n = (r: TraceRequest) => `${r.shared?.timers} timer callback${r.shared?.timers === 1 ? '' : 's'}`;
+  const where =
+    trace.requests.length === 1 && hit[0]
+      ? `this request (${n(hit[0])})`
+      : hit
+          .slice(0, 3)
+          .map((r) => `${r.method} ${r.path} (${n(r)})`)
+          .join(', ') + (hit.length > 3 ? ` and ${hit.length - 3} more requests` : '');
+  return `other async work ran during ${where}; its lines may be in this trace`;
 }
 
 /**
@@ -225,7 +279,10 @@ export function summarizeTrace(
     files.set(fn.path, [...(files.get(fn.path) ?? []), fn]);
   }
   // D-141: a backend file that ran in FOLD_MIN_REQUESTS or more requests is shown once, not under each.
-  const backend = phases.flatMap((p, i) => (p.kind === 'backend' ? [i] : []));
+  // D-164: follow-ups are never folded: each poll's own lines are what the agent asked for.
+  const backend = phases.flatMap((p, i) =>
+    p.kind === 'backend' && !(p.request !== undefined && trace.requests[p.request]?.follow) ? [i] : [],
+  );
   const shared = new Map<string, number[]>();
   if (backend.length >= FOLD_MIN_REQUESTS) {
     const where = new Map<string, number[]>();

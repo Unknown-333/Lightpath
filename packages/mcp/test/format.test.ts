@@ -54,6 +54,13 @@ describe('describeTrace', () => {
       ].join('\n'),
     );
   });
+
+  it('says when other timer callbacks ran during the request (D-167)', () => {
+    const requests = checkout.requests.map((r) => ({ ...r, shared: { timers: 3 } }));
+    expect(describeTrace({ ...checkout, requests }).split('\n')[2]).toBe(
+      '  other async work ran during this request (3 timer callbacks); its lines may be in this trace',
+    );
+  });
 });
 
 describe('describeSummaries', () => {

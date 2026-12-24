@@ -205,5 +205,76 @@ describe('formatTrace', () => {
         '  3 scripts hidden (node_modules)',
       ].join('\n'),
     );
+    // D-167: other timer callbacks in the request's window get one line; the files stay.
+    const [r] = trace.requests;
+    if (!r) throw new Error('bad fixture');
+    const out = formatTrace({ ...trace, requests: [{ ...r, shared: { timers: 1 } }] }, false).split('\n');
+    expect(out[2]).toBe(
+      '  other async work ran during this request (1 timer callback); its lines may be in this trace',
+    );
+    expect(out).toHaveLength(6);
+  });
+
+  const base: Trace = {
+    id: 't_abc123def456',
+    label: 'button: Start job',
+    origin: 'browser',
+    startedAt: 1000,
+    endedAt: 1340,
+    files: [],
+    requests: [],
+    dropped: [],
+  };
+
+  it("prints D-159's timeout line, redacted, like the MCP answers", () => {
+    const trace: Trace = {
+      ...base,
+      settleTimeout: {
+        afterMs: 500,
+        inFlight: [{ method: 'GET', path: '/api/reset/token=zq9x77' }],
+        total: 1,
+      },
+    };
+    const out = formatTrace(trace, false).split('\n');
+    expect(out).toContain(
+      '  timeout: the trace closed at 500 ms with 1 request still in flight: GET /api/reset/token=[redacted]. Lines marked "not run" may only be not run yet.',
+    );
+    expect(formatTrace(base, false)).not.toContain('timeout:');
+  });
+
+  it('marks follow-up requests and prints the follow line, never as a timeout (D-164)', () => {
+    const poll = {
+      collector: 'node' as const,
+      pid: 1,
+      method: 'GET',
+      path: '/api/jobs/j1',
+      durationMs: 2,
+      overlapped: false,
+    };
+    const trace: Trace = {
+      ...base,
+      requests: [
+        { ...poll, method: 'POST', path: '/api/jobs', status: 202 },
+        { ...poll, status: 404, follow: true },
+        { ...poll, status: 200, follow: true },
+      ],
+      follow: {
+        match: '/api/jobs',
+        startedAt: 1340,
+        forMs: 4000,
+        endedAt: 5340,
+        matched: 2,
+        inFlight: [],
+        total: 0,
+      },
+    };
+    const out = formatTrace(trace, false).split('\n');
+    expect(out.slice(1, 5)).toEqual([
+      '  → POST /api/jobs 202',
+      '  → GET /api/jobs/j1 404 (follow-up)',
+      '  → GET /api/jobs/j1 200 (follow-up)',
+      '  follow: 2 requests to paths containing "/api/jobs" joined after the click settled (window 4,000 ms); they are marked follow-up.',
+    ]);
+    expect(out.join('\n')).not.toContain('timeout:');
   });
 });
