@@ -56,4 +56,4 @@ How to read it, written now: these are 9 `with` runs and 9 `without` runs. The r
 
 ## Changes after approval
 
-None. (The title and status line now say "approved"; no rule text changed.)
+- 2026-12-24, conductor's ruling: the first 5 run attempts (v01 `without` 1 twice, v01 `with` 1 twice, v01 `without` 2) never reached the model. Each kiro-cli run exited 1 on `HTTP 403 AccessDeniedException` ("User is not authorized to make this call"), and `kiro-cli chat --list-models` failed the same way. They count as harness void from a sign-in outage, not as the rule's one rerun of a void run. They used no reported credits. Their lines are kept outside the repo (`goal/step5-raw/outage-2026-12-24.jsonl`) and are reported with the result. All 18 runs start fresh after the owner signs in to kiro-cli again. No other rule text changed. (The title and status line also say "approved" now.)
