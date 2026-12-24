@@ -71,6 +71,7 @@ export async function main(argv: string[]): Promise<number> {
           headless: options.headless === true ? true : config.headless,
           profileDir: config.profile ? profileDir(projectDirOf(process.cwd(), loaded?.path)) : undefined,
           cdpPort: config.cdpPort,
+          follow: config.follow,
           debug: options.debug as boolean | undefined,
         });
       })();

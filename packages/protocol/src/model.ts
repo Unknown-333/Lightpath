@@ -84,6 +84,8 @@ export const TraceRequest = z.object({
   status: z.number().int().optional(),
   durationMs: z.number().nonnegative(),
   overlapped: z.boolean(),
+  /** True for a request run_action's `follow` window joined after the click settled. */
+  follow: z.boolean().optional(),
 });
 export type TraceRequest = z.infer<typeof TraceRequest>;
 
@@ -174,6 +176,31 @@ export const SettleTimeout = z.object({
 });
 export type SettleTimeout = z.infer<typeof SettleTimeout>;
 
+/**
+ * A run_action follow window (D-164): from the moment the click settled until `timeoutMs` after
+ * the press, fetch and XHR requests whose path contains `match` joined the trace (their requests
+ * have `follow: true`).
+ */
+export const TraceFollow = z.object({
+  /** Plain text the request path (never the query) must contain. Not a pattern. */
+  match: z.string(),
+  /** When the window opened: the moment the click settled. */
+  startedAt: z.number(),
+  /** How long the window was to stay open (ms): `timeoutMs` after the press, less the click's own time. */
+  forMs: z.number().int().nonnegative(),
+  /** Unset while the window is open. */
+  endedAt: z.number().optional(),
+  /** True when the next run_action closed the window before `forMs`. */
+  endedEarly: z.boolean().optional(),
+  /** Matching requests that joined the trace. */
+  matched: z.number().int().nonnegative(),
+  /** The first matching requests still running when the window closed: never the query. */
+  inFlight: z.array(z.object({ method: z.string(), path: z.string() })).max(MAX_IN_FLIGHT),
+  /** How many were still running then, named or not. */
+  total: z.number().int().nonnegative(),
+});
+export type TraceFollow = z.infer<typeof TraceFollow>;
+
 /** Most problems kept per trace; more are counted in `problemsDropped`. */
 export const MAX_TRACE_PROBLEMS = 50;
 
@@ -194,6 +221,8 @@ export const Trace = z.object({
   problemsDropped: z.number().int().nonnegative().optional(),
   /** Set when the browser window ended at its cap, not when it went quiet (D-159). */
   settleTimeout: SettleTimeout.optional(),
+  /** Set when run_action asked to follow later requests (`follow`). */
+  follow: TraceFollow.optional(),
 });
 export type Trace = z.infer<typeof Trace>;
 
