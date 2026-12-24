@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Unknown-333/lightpath",
+  "title": "Lightpath MCP",
+  "description": "Shows your coding agent the exact lines one click ran in your web app, browser and Node server.",
+  "websiteUrl": "https://unknown-333.github.io/Lightpath/",
+  "repository": {
+    "url": "https://github.com/Unknown-333/Lightpath",
+    "source": "github",
+    "subfolder": "packages/cli"
+  },
+  "version": "0.1.5",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@lightpath-dev/cli",
+      "version": "0.1.5",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}

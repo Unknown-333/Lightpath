@@ -2,13 +2,39 @@
 
 All notable changes to Lightpath are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, any minor version can break things. Decision numbers (D-xxx) point into [decisions.md](decisions.md).
 
-## [Unreleased]
+## [0.1.5] - TBD (not published yet)
 
-- README top: Glama badge, Blog link, pitch line and star line. A root `Dockerfile`, `.dockerignore` and `glama.json` let Glama build the published `@lightpath-dev/cli` 0.1.4 and check that `lightpath mcp` answers `initialize` and `tools/list` over stdio, with no Chrome and no app.
+Needs Node.js 22.12 or newer, as before.
+
+### Packages
+
+Only packages whose published files changed get 0.1.5 (D-107, D-162). Publish in this order: `@lightpath-dev/protocol`, `daemon`, `mcp`, `browser`, then `cli`. `core` stays at 0.1.2 and `node-agent` at 0.1.0: no file under them changed since `v0.1.4`.
+
+### Added
+
 - `"profile": true` in `lightpath.config.json` keeps the browser's cookies and sign-ins between `lightpath dev` runs, in a per-project folder in your user cache, outside the project. Off by default; use a test account. The folder stays with the browser that made it, a held lock gets the commands that clear it, and `lightpath profile clear` deletes it (D-158).
+- Lightpath + Playwright MCP: `"cdpPort"` opens Chrome's debugging port on 127.0.0.1 (off by default), Playwright MCP attaches with `--cdp-endpoint`, and every click it makes in Lightpath's page is traced. With the port on, clicks are traced from the mouse release, so `pointerdown` and `mousedown` handlers are not in click traces. While `lightpath dev` runs with the port on, any program on your computer can drive that browser; `lightpath dev` says so when the port opens. `init --with-playwright` adds the Playwright MCP entry and `cdpPort`; `doctor` checks that the port is Lightpath's (D-161).
+- `server.json` for the Official MCP Registry, as `io.github.Unknown-333/lightpath` (D-162).
+
+### Changed
+
 - When a click's trace closes at `maxSettleMs` (or `run_action`'s `timeoutMs`) with requests still running, the answer names up to 5 of them (method and path, no query, redacted) and says lines marked "not run" may only be not run yet (D-159).
 - Agent texts: the AGENTS.md block, the server instructions and the `run_action` description make `run_action` the first call when the user says "I click X and Y happens", one call per step through X, and say not to use Lightpath for type errors, CSS or layout, or build errors (D-160).
-- Lightpath + Playwright MCP: `"cdpPort"` opens Chrome's debugging port on 127.0.0.1 (off by default), Playwright MCP attaches with `--cdp-endpoint`, and every click it makes in Lightpath's page is traced. With the port on, clicks are traced from the mouse release. `init --with-playwright` adds the Playwright MCP entry and `cdpPort`; `doctor` checks that the port is Lightpath's (D-161).
+
+### Benchmark
+
+- Step 5 retest of the D-160 wording ([results](bench/agent-suite-v2/results/2026-12-24-step5.md)): 3 bugs (v01, v04, v08), 3 runs per bug per arm, 18 runs, 0 void, 17.76 of 20 test credits, under a rule the owner approved before any run.
+- The D-160 wording made the agent call `run_action` first in 9 of 9 runs, up from 4 of 9.
+- It did not get any agent past sign-in, in 0 of 9 runs, as in Step 4.
+- The extra calls cost steps: `with` took 11.78 steps on average, against 10.56 `without` and 9.4 in Step 4's `with`.
+- Fixed: `with` 3 of 9, `without` 4 of 9 (Step 4's `with`: 6 of 9). With 3 runs per bug this is a count, not a finding.
+- The result is descriptive only. Limits: one model (`claude-sonnet-5.5`), one agent (kiro-cli), Windows only, and v01's fix is public, so the model may have seen it.
+- Step 4 ([results](bench/agent-suite-v2/results/2026-11-05-step4.md)), 72 runs on 0.1.2: wins minus losses over the 10 headline bugs 0 (1 win, 1 loss, 8 no difference), no measured gain from Lightpath on that suite.
+
+### Docs
+
+- README top: Glama badge, Blog link, pitch line and star line. A root `Dockerfile`, `.dockerignore` and `glama.json` let Glama build the published `@lightpath-dev/cli` (0.1.5 from this release) and check that `lightpath mcp` answers `initialize` and `tools/list` over stdio, with no Chrome and no app.
+- README: a 29-second promo film (16:9, 1:1, 9:16 and GIF in `docs/media/promo/`), drawn in code around real runs. `pnpm promo:capture` records the runs and `pnpm promo:build` renders it ([how it is made](brand/promo/README.md)).
 
 ## [0.1.4] - 2026-11-05
 
