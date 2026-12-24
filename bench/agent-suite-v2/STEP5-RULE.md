@@ -1,6 +1,6 @@
-# Suite v2, Step 5: pre-registered rule for a small wording retest (draft, not approved)
+# Suite v2, Step 5: pre-registered rule for a small wording retest
 
-Status: **draft. No run may start until the owner approves this file** (his round-9 rule: no benchmark run before he approves the decision rule). A conductor's or worker's pre-registration is not his approval. This file is committed and pushed before any Step 5 run; any change after his approval is listed at the end with its date and reason.
+Status: **approved by the owner as written (option A), 2026-12-24**, after this file was pushed at `664de34` and before any Step 5 run. His round-9 rule: no benchmark run before he approves the decision rule. This file is committed and pushed before any Step 5 run; any change after his approval is listed at the end with its date and reason.
 
 ## What it tests
 
@@ -56,4 +56,4 @@ How to read it, written now: these are 9 `with` runs and 9 `without` runs. The r
 
 ## Changes after approval
 
-None yet.
+None. (The title and status line now say "approved"; no rule text changed.)
