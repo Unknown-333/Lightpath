@@ -27,7 +27,10 @@ Only packages whose published files changed get 0.1.8 (D-107, D-181): `node-agen
 
 ### Benchmark
 
-- `bench/agent-suite/run.mjs --suite v2 --signed-in`: an opt-in start where the Lightpath arm's browser begins signed in to tududi, with the same database state for every arm. The default path is unchanged. This release has no new benchmark results (D-170).
+- `bench/agent-suite/run.mjs --suite v2 --signed-in`: an opt-in start where the Lightpath arm's browser begins signed in to tududi, with the same database state for every arm. The default path is unchanged (D-170).
+- Step 6 retest with that start ([results](bench/agent-suite-v2/results/2026-12-25-step6.md)): 3 bugs (v01, v04, v08), 3 runs per bug per arm, 18 runs, 0 void, 18.08 of 20 test credits, under a rule the owner approved before any run.
+- Starting signed in did not change the agent's first move: all 9 `with` runs first tried to sign in, and those calls found no sign-in form. No `with` run called `run_action` on the bug's step (0 of 9, as in Steps 4 and 5).
+- Fixed: `with` 6 of 9, `without` 4 of 9. Mean steps: `with` 10.89, `without` 11.00. Since no run traced the bug's step, these counts do not show what Lightpath's trace adds; with 3 runs per bug they are counts, not a finding.
 
 ### Docs
 

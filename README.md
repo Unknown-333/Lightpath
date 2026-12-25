@@ -313,7 +313,7 @@ Run `npx @lightpath-dev/cli doctor` in your project folder first. These are the 
 
 | Message                                                                    | Fix                                                                                                                    |
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Lightpath couldn't start a Chromium-based browser`                        | Install Google Chrome or Microsoft Edge, or run `npx playwright install chromium`                                      |
+| `Lightpath couldn't start a Chromium-based browser`                        | Install Google Chrome or Microsoft Edge, or run `npx playwright@1.64.1 install chromium`                               |
 | `starts a bare npx, which a client can't start on Windows without a shell` | Run `npx @lightpath-dev/cli init --agent <agent>` again on this machine; it writes `cmd /c npx`                        |
 | `starts "cmd", which exists only on Windows`                               | Run `npx @lightpath-dev/cli init --agent <agent>` again on this machine; it writes `npx`                               |
 | `webpack is serving your code without source maps (devtool 'eval')`        | Set `devtool: 'eval-cheap-module-source-map'` in your webpack config for development                                   |

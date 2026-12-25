@@ -30,7 +30,7 @@ Not released yet. It lands as its own pull request.
 
 ## Does it help an agent?
 
-Not shown so far. Our agent benchmark measured no gain from Lightpath: in [Step 4](../bench/agent-suite-v2/results/2026-11-05-step4.md) (72 runs, 10 bugs) wins minus losses was 0 (1 win, 1 loss, 8 no difference), and [Step 5](../bench/agent-suite-v2/results/2026-12-24-step5.md) (18 runs, 3 bugs) showed no gain either. In Step 5, no `run_action` call traced a step past the test app's sign-in page. Sign-in targets and signed-in trials shipped in 0.1.8 for that reason; results of a retest with them are not published yet.
+Not shown so far. Our agent benchmark measured no gain from Lightpath: in [Step 4](../bench/agent-suite-v2/results/2026-11-05-step4.md) (72 runs, 10 bugs) wins minus losses was 0 (1 win, 1 loss, 8 no difference), and [Step 5](../bench/agent-suite-v2/results/2026-12-24-step5.md) (18 runs, 3 bugs) showed no gain either. In Step 5, no `run_action` call traced a step past the test app's sign-in page, so 0.1.8 adds sign-in targets and trials that start signed in. In [Step 6](../bench/agent-suite-v2/results/2026-12-25-step6.md) (18 runs, the same 3 bugs, signed in), every run with Lightpath still began by trying to sign in, and none called `run_action` on the step the bug is on. Fix counts (6 of 9 with, 4 of 9 without) can't be traced to what Lightpath showed. Getting the agent to trace the bug's step is the open problem.
 
 ## Later
 

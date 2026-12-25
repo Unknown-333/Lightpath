@@ -4,7 +4,7 @@
 
 **This mode sends requests one at a time, so your suite is slower.** V8 counts lines per process, not per request, so two requests in flight at once can't be told apart (Lightpath marks such a trace `overlapped`). The client queues every request it sends in the test process, and after each response it waits for that request's trace (usually 50 to 100 ms, at most 1.5 s when no trace comes). Turn it off with `LIGHTPATH_API_TEST=0` when you only want pass or fail.
 
-The package is new in 0.1.8.
+The package is on npm since 0.1.8.
 
 ## Set it up
 
