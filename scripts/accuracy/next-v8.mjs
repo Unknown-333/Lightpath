@@ -24,9 +24,25 @@ import {
 } from './lib/next.mjs';
 import { core, here, repo, sleep } from './lib/util.mjs';
 
-const { TraceMap, eachMapping } = createRequire(join(repo, 'packages', 'core', 'package.json'))(
+const { FlattenMap, eachMapping } = createRequire(join(repo, 'packages', 'core', 'package.json'))(
   '@jridgewell/trace-mapping',
 );
+
+/**
+ * A TraceMap for a map from Node's source-map-cache. Turbopack writes index maps (`sections`), which
+ * FlattenMap flattens into one. Windows paths in `sources` (`C:\...`) become file URLs first, or the
+ * URL resolution against the map's URL would mangle them.
+ */
+function traceMapOf(data, url) {
+  const fix = (m) => {
+    if (Array.isArray(m?.sections))
+      return { ...m, sections: m.sections.map((s) => ({ ...s, map: fix(s.map) })) };
+    if (!Array.isArray(m?.sources)) return m;
+    const win = (s) => typeof s === 'string' && /^[a-zA-Z]:[\\/]/.test(s);
+    return { ...m, sources: m.sources.map((s) => (win(s) ? `file:///${s.replace(/\\/g, '/')}` : s)) };
+  };
+  return FlattenMap(fix(data), url);
+}
 
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json');
@@ -93,7 +109,7 @@ function mapCoverageFile(file) {
     const starts = [0];
     for (const len of entry.lineLengths) starts.push(starts[starts.length - 1] + len + 1);
     const segs = core.flattenRanges(script.functions);
-    const map = new TraceMap(entry.data, entry.url);
+    const map = traceMapOf(entry.data, entry.url);
     const sources = map.sources ?? [];
     const toFixture = sources.map((s) => (s == null ? undefined : fixturePath(s)));
     let hits = 0;

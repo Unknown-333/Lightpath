@@ -19,3 +19,9 @@ export async function slowAction(): Promise<string> { //! 1
   await new Promise<void>((done) => setTimeout(done, 300)); //! 1
   return 'action done'; //! 1
 } //! ?
+// @end
+
+// Called by the Warm up button (./Lab.tsx) before the scenarios, so this module is loaded first.
+export async function ping(): Promise<string> {
+  return 'ready';
+}

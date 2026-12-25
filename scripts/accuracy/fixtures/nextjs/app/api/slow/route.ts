@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 
 // @scenario next-overlap
 // @fn GET 1
-// @fn (anonymous) 1
+// @fn GET.Response.json.warmed 1
 export async function GET() { //! 1
   await new Promise<void>((done) => setTimeout(done, 300)); //! 1
   return Response.json({ warmed: true }); //! 1
