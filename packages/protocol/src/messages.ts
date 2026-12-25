@@ -39,8 +39,6 @@ export const DeltaMessage = z.object({
   startedAt: epochMs,
   endedAt: epochMs,
   overlapped: z.array(TraceId).optional(),
-  /** D-179: requests with no trace header in flight at the same time. Optional for older agents. */
-  overlappedUntagged: z.number().int().positive().optional(),
   shared: SharedWork.optional(),
   request: RequestInfo.optional(),
   /** Browser only: this delta ends when that request left the page (D-116). `path` has no query. */
