@@ -170,11 +170,14 @@ function fieldLocator(page: Page, text: string, exact = false): Locator {
     .filter({ visible: true });
 }
 
-/** Counts a locator's matches, then keeps those in `within`; an invalid selector throws. */
-async function matchIndexes(base: Locator, within?: string): Promise<number[]> {
+/**
+ * Counts a locator's matches, then keeps those in `within`; an invalid selector throws. `outside`
+ * says why none are left when some matched the target but not in `within` (D-185).
+ */
+async function matchIndexes(base: Locator, within?: string): Promise<Within> {
   const count = await base.count();
   if (within !== undefined && count > 0) return keepWithin(base, within);
-  return [...Array(count).keys()];
+  return { kept: [...Array(count).keys()] };
 }
 
 /**
@@ -192,17 +195,18 @@ export async function resolveTarget(
   let base = locate(page, parsed);
   let exact: Locator | undefined = parsed.kind === 'role' ? locate(page, parsed, true) : undefined;
   let indexes: number[];
+  let found: Within = { kept: [] };
   try {
-    indexes = [];
     if (use === 'fill' && parsed.kind === 'text') {
       const field = fieldLocator(page, parsed.text);
-      indexes = await matchIndexes(field, within);
-      if (indexes.length > 0) {
+      found = await matchIndexes(field, within);
+      if (found.kept.length > 0) {
         base = field;
         exact = fieldLocator(page, parsed.text, true);
       }
     }
-    if (indexes.length === 0) indexes = await matchIndexes(base, within);
+    if (found.kept.length === 0) found = await matchIndexes(base, within);
+    indexes = found.kept;
   } catch (err) {
     return {
       ok: false,
@@ -222,13 +226,31 @@ export async function resolveTarget(
   const hint = form ? `\n${signInHint(form, page.url())}` : '';
   if (indexes.length === 0) {
     const css = parsed.kind === 'text' ? await cssHint(page, parsed.text) : '';
+    const { outside } = found;
+    // D-185: matches outside `within` are never counted; say where `within` is and what it holds.
+    const where = !outside
+      ? ''
+      : outside.noText
+        ? `: no element on the page has the text "${within}"`
+        : `: the ${outside.row ? 'row' : 'section'} that holds "${within}" has none (${outside.others} elsewhere on the page ${outside.others === 1 ? 'is' : 'are'} outside it)`;
+    // Inside that row only: the page's list would name the very matches that are outside it.
+    const inRow = outside && !outside.noText;
+    const candidates = !inRow
+      ? await closestCandidates(page, parsed)
+      : outside.path
+        ? await closestCandidates(page, parsed, page.locator(`css=${outside.path}`))
+        : [];
+    const listed =
+      inRow && candidates.length > 0
+        ? ` The targets listed are in that ${outside.row ? 'row' : 'section'}.`
+        : '';
     return {
       ok: false,
       error: {
         code: 'not_found',
-        message: `No element matches ${describeTarget(target, within)}.${css}${hint}`,
+        message: `No element matches ${describeTarget(target, within)}${where}.${listed}${css}${hint}`,
         count: 0,
-        candidates: await closestCandidates(page, parsed),
+        candidates,
       },
     };
   }
@@ -258,43 +280,110 @@ async function cssHint(page: Page, text: string): Promise<string> {
   return n === 1 ? ` Did you mean css=${text}?` : '';
 }
 
+/** The matches `within` keeps and, when it keeps none of several, where `within` is (D-185). */
+interface Within {
+  kept: number[];
+  outside?: {
+    /** No element on the page has the `within` text. */
+    noText: boolean;
+    /** Matches outside it. */
+    others: number;
+    /** A CSS path to the row or section that holds `within`, when it is in the light DOM. */
+    path?: string | undefined;
+    /** That element is a table row (`tr` or role `row`). */
+    row: boolean;
+  };
+}
+
 /**
  * Keeps the matches inside the smallest elements whose text contains `within` (case-insensitive,
  * spaces collapsed). A match's scope is its nearest element, itself included, whose text holds
  * `within`; a scope that contains another match's scope is too big, so its matches drop out.
+ * D-185: a match is outside `within` when, below its scope, it sits in a peer of the element
+ * that holds `within`: another row (`tr`, `li`, `article`, roles `row`, `listitem`, `article`,
+ * `option`, `treeitem`), or one of several same-tag siblings that hold matches. Cells never are
+ * peers, so a row's button is still found from its name cell.
  */
-async function keepWithin(base: Locator, within: string): Promise<number[]> {
+async function keepWithin(base: Locator, within: string): Promise<Within> {
   return base.evaluateAll((els, w) => {
     const norm = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
     const want = norm(w);
+    const holds = (e: Element) => norm(e.textContent).includes(want);
+    const role = (e: Element) => e.getAttribute('role') ?? '';
+    const isRow = (e: Element) => e.tagName === 'TR' || role(e) === 'row';
+    const record = (e: Element) =>
+      isRow(e) || /^(LI|ARTICLE)$/.test(e.tagName) || /^(listitem|article|option|treeitem)$/.test(role(e));
+    const cell = (e: Element) =>
+      /^(TD|TH)$/.test(e.tagName) || /^(cell|gridcell|columnheader|rowheader)$/.test(role(e));
     const scopes = els.map((el) => {
       let a: Element | null = el;
-      while (a && !norm(a.textContent).includes(want)) a = a.parentElement;
+      while (a && !holds(a)) a = a.parentElement;
       return a;
     });
-    return els
+    /** The child of `s` that `el` is in, or undefined when `el` is `s`. */
+    const childOf = (s: Element, el: Element) => {
+      let c: Element | null = el;
+      while (c && c.parentElement !== s) c = c.parentElement;
+      return c && c !== s ? c : undefined;
+    };
+    /** The peer of a match's branch that holds `within` instead, if any. */
+    const peerHolder = (i: number): Element | undefined => {
+      const s = scopes[i];
+      const el = els[i];
+      const p = s && el ? childOf(s, el) : undefined;
+      if (!s || !p || cell(p)) return undefined;
+      const tag = p.tagName;
+      const branches = new Set(
+        els.flatMap((e, j) => (scopes[j] === s ? [childOf(s, e)] : [])).filter((c) => c?.tagName === tag),
+      );
+      if (!record(p) && branches.size < 2) return undefined;
+      return [...s.children].find((c) => c !== p && c.tagName === tag && holds(c));
+    };
+    const peers = els.map((_, i) => peerHolder(i));
+    const valid = scopes.map((s, i) => (peers[i] ? null : s));
+    const kept = els
       .map((_, i) => i)
       .filter((i) => {
-        const s = scopes[i];
-        return !!s && !scopes.some((o) => o && o !== s && s.contains(o));
+        const s = valid[i];
+        return !!s && !valid.some((o) => o && o !== s && s.contains(o));
       });
+    if (kept.length > 0) return { kept };
+    const holder = peers.find((p) => p);
+    if (!holder)
+      return { kept, outside: { noText: scopes.every((s) => !s), others: els.length, row: false } };
+    // A CSS path from <html>, so the caller can list the targets inside it.
+    const steps: string[] = [];
+    let e: Element | null = holder;
+    for (; e?.parentElement; e = e.parentElement)
+      steps.unshift(`${e.tagName.toLowerCase()}:nth-child(${[...e.parentElement.children].indexOf(e) + 1})`);
+    const path = e === document.documentElement ? `html > ${steps.join(' > ')}` : undefined;
+    return { kept, outside: { noText: false, others: els.length, path, row: isRow(holder) } };
   }, within);
 }
 
+/** Longest context text after a match's role and name; longer text is cut at a word. */
+const MAX_CONTEXT = 80;
+
 /** `button "Add to cart" in "Desk lamp · $39.00"`: the role and name, and the nearest other text. */
 async function describeMatch(locator: Locator): Promise<string> {
-  const [snapshot, context] = await Promise.all([
+  const [snapshot, text] = await Promise.all([
     locator.ariaSnapshot({ timeout: 1000 }).catch(() => ''),
     locator
       .evaluate((el) => {
-        const norm = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
-        const own = norm(el.textContent);
+        // The text as shown, so cells and blocks stay apart ("Oakline Coffee billing@…").
+        const shown = (e: Element) =>
+          ((e as HTMLElement).innerText ?? e.textContent ?? '').replace(/\s+/g, ' ').trim();
+        const own = shown(el);
         let a = el.parentElement;
-        while (a && norm(a.textContent) === own) a = a.parentElement;
-        return a ? norm(a.textContent).replace(own, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+        while (a && shown(a) === own) a = a.parentElement;
+        return a ? shown(a).replace(own, ' ').replace(/\s+/g, ' ').trim() : '';
       })
       .catch(() => ''),
   ]);
+  const cut = text.slice(0, MAX_CONTEXT);
+  const space = cut.lastIndexOf(' ');
+  const context =
+    text.length <= MAX_CONTEXT ? text : `${space > MAX_CONTEXT / 2 ? cut.slice(0, space) : cut}…`;
   const role = /^-\s+([a-z]+)(?:\s+"((?:[^"\\]|\\.)*)")?/.exec(snapshot.trim());
   const head = role ? (role[2] !== undefined ? `${role[1]} "${role[2]}"` : `${role[1]}`) : 'element';
   return context ? `${head} in "${context}"` : head;
@@ -402,12 +491,9 @@ function pagePath(url: string): string | undefined {
   }
 }
 
-/** Up to 10 role-and-name pairs on the page, closest to the target first. */
-async function closestCandidates(page: Page, parsed: ParsedTarget): Promise<string[]> {
-  const snapshot = await page
-    .locator('body')
-    .ariaSnapshot({ timeout: 2000 })
-    .catch(() => '');
+/** Up to 10 role-and-name pairs on the page, or in `scope`, closest to the target first. */
+async function closestCandidates(page: Page, parsed: ParsedTarget, scope?: Locator): Promise<string[]> {
+  const snapshot = await (scope ?? page.locator('body')).ariaSnapshot({ timeout: 2000 }).catch(() => '');
   const seen = new Set<string>();
   const entries: { role: string; name: string }[] = [];
   for (const m of snapshot.matchAll(/-\s+([a-z]+)\s+"((?:[^"\\]|\\.)*)"/g)) {
