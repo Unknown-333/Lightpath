@@ -4,7 +4,11 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startDaemon, writeDiscovery } from '@lightpath-dev/daemon';
+import { registerUrl } from '@lightpath-dev/node-agent';
+import { AgentEnv } from '@lightpath-dev/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withRequire } from '../src/app.js';
 import { connectApp, OVERLAP_NOTE, startApp, type TracedApp } from '../src/index.js';
 
 const fixture = fileURLToPath(new URL('./fixture/', import.meta.url));
@@ -24,8 +28,8 @@ async function start(extra: Partial<Parameters<typeof startApp>[0]> = {}): Promi
     command: [process.execPath, 'server.mjs'],
     cwd: fixture,
     url: `http://127.0.0.1:${port}`,
-    env: { PORT: String(port) },
     ...extra,
+    env: { ...extra.env, PORT: String(port) },
   });
 }
 
@@ -170,6 +174,40 @@ describe('off and unavailable', () => {
       await rm(empty, { recursive: true, force: true });
     } finally {
       await plain.stop();
+    }
+  });
+
+  it('connectApp with a running daemon (as lightpath dev writes it): requests get traces', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'lp-connect-'));
+    const daemon = await startDaemon({ workspaceRoots: [fixture], port: 0, writeDiscoveryFile: false });
+    // The discovery file lightpath dev would write; connectApp looks for it upward from `from`.
+    await writeDiscovery(root, {
+      port: daemon.port,
+      token: daemon.token,
+      pid: process.pid,
+      protocolVersion: 1,
+      startedAt: Date.now(),
+    });
+    const plain = await start({
+      trace: false,
+      env: {
+        NODE_OPTIONS: withRequire(undefined, registerUrl),
+        [AgentEnv.url]: daemon.url,
+        [AgentEnv.token]: daemon.token,
+        [AgentEnv.roots]: fixture,
+      },
+    });
+    try {
+      const app = await connectApp({ url: plain.url, from: join(root, 'sub') });
+      expect(app.traced).toBe(true);
+      const api = app.for('connected');
+      await api.get('/price');
+      expect(api.traces[0]?.files.map((f) => f.path)).toContain('service.mjs');
+      await app.stop();
+    } finally {
+      await plain.stop();
+      await daemon.close();
+      await rm(root, { recursive: true, force: true });
     }
   });
 

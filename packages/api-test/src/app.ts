@@ -90,9 +90,6 @@ export async function startApp(options: StartOptions): Promise<TracedApp> {
         note = `Not traced by Lightpath: its daemon didn't start (${firstLine(err)}).`;
       }
     }
-  } else {
-    // The app's own environment may carry these from a lightpath dev around the test run.
-    for (const key of [AgentEnv.url, AgentEnv.token]) delete env[key];
   }
 
   const app = spawnApp(options.command, cwd, env);
