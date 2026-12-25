@@ -182,6 +182,9 @@ export async function dev(options: DevOptions): Promise<number> {
   const onMessage = (message: unknown) => {
     if (message !== STOP_MESSAGE || stopping) return;
     stopping = true;
+    // D-187: the file goes first. An MCP client kills the server 2 s after closing its input, and
+    // on Windows this process dies with it, while closing Chrome can take longer than that.
+    dropDiscovery();
     stopTree(child);
   };
   process.on('message', onMessage);

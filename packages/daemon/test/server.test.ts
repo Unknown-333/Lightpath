@@ -43,6 +43,17 @@ describe('daemon HTTP', () => {
     });
   });
 
+  it('closing leaves a newer daemon its discovery file (D-187)', async () => {
+    const newer = await startDaemon({ workspaceRoots: [root] });
+    try {
+      await daemon.close();
+      expect(await readDiscovery(root)).toMatchObject({ token: newer.token });
+    } finally {
+      // afterEach closes the first one again.
+      daemon = newer;
+    }
+  });
+
   it('finds the discovery file from a subfolder, where lightpath mcp finds it too (D-102)', async () => {
     const sub = join(root, 'src', 'components');
     await mkdir(sub, { recursive: true });
