@@ -17,7 +17,14 @@ export interface ResolveContext {
 
 export type Resolved =
   | { kind: 'workspace'; path: string; absolute: string }
-  | { kind: 'dropped'; reason: DropReason };
+  | {
+      kind: 'dropped';
+      reason: DropReason;
+      /** Workspace-relative path, for a drop inside the roots that is not the user's file (D-177). */
+      path?: string;
+      /** Next.js build output (`.next/`, `/_next/`). */
+      generated?: true;
+    };
 
 const INTERNAL_MARKERS = [
   '/@vite/',
@@ -56,31 +63,33 @@ export function resolveFile(url: string, ctx: ResolveContext): Resolved {
     return inWorkspace(joinPath(normalizePath(base), webpack), ctx);
   }
   if (/[/\\]node_modules[/\\]/.test(url)) return { kind: 'dropped', reason: 'node_modules' };
-  // Next.js serves its build output under `<basePath>/_next/`: generated code, never a user file.
-  if (/^https?:\/\//.test(url) && /\/_next\//.test(new URL(url).pathname)) {
-    return { kind: 'dropped', reason: 'no-source-map' };
-  }
 
   const absolute = toAbsolutePath(url, ctx);
   if (absolute === undefined) return { kind: 'dropped', reason: 'outside-workspace' };
-  return inWorkspace(absolute, ctx);
+  // Next.js serves its build output under `<basePath>/_next/`: generated code, never a user file.
+  const generated = /^https?:\/\//.test(url) && /\/_next\//.test(new URL(url).pathname);
+  return inWorkspace(absolute, ctx, generated);
 }
 
 /**
- * The workspace path, or a drop, for a resolved absolute path. Next.js build output (`.next/`) and,
- * when the context can check the disk, files that don't exist are `no-source-map`: lines are never
- * shown under a path that is not the user's own file (D-177).
+ * The workspace path, or a drop, for a resolved absolute path. Next.js build output (`.next/`,
+ * `/_next/` URLs) and, when the context can check the disk, files that don't exist are dropped as
+ * `no-source-map`, with their path: lines are never shown under a path that is not the user's own
+ * file (D-177).
  */
-function inWorkspace(absolute: string, ctx: ResolveContext): Resolved {
+function inWorkspace(absolute: string, ctx: ResolveContext, generated = false): Resolved {
   for (const root of ctx.workspaceRoots) {
     const rel = relativeTo(normalizePath(root), absolute);
     if (rel === undefined) continue;
+    if (generated || /(^|\/)\.next\//.test(rel)) {
+      return { kind: 'dropped', reason: 'no-source-map', path: rel, generated: true };
+    }
     if (ctx.ignore?.length && ignoreMatcher(ctx.ignore)(rel)) return { kind: 'dropped', reason: 'ignored' };
-    if (/(^|\/)\.next\//.test(rel)) return { kind: 'dropped', reason: 'no-source-map' };
-    if (ctx.exists && !ctx.exists(absolute)) return { kind: 'dropped', reason: 'no-source-map' };
+    if (ctx.exists && !ctx.exists(absolute)) return { kind: 'dropped', reason: 'no-source-map', path: rel };
     return { kind: 'workspace', path: rel, absolute };
   }
-  return { kind: 'dropped', reason: 'outside-workspace' };
+  // A `/_next/` URL of an origin with no known root: still generated, never a user file.
+  return { kind: 'dropped', reason: generated ? 'no-source-map' : 'outside-workspace' };
 }
 
 const matchers = new WeakMap<readonly string[], (path: string) => boolean>();

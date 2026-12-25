@@ -50,7 +50,8 @@ interface ScriptInfo {
   url: string;
   hash: string; // from Debugger.scriptParsed
   length: number;
-  sourceMapURL?: string; // must be a data: URL; the Node agent inlines external .map files from the workspace (the daemon never reads files)
+  sourceMapURL?: string; // must be a data: URL; the Node agent inlines external .map files from the workspace, the browser collector fetches same-origin ones (D-176); the daemon never reads files
+  sourceMapProblem?: 'map-over-cap'; // the script named a map that was left out for its size (D-176)
 }
 ```
 

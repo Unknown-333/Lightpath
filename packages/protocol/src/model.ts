@@ -42,6 +42,8 @@ export const ScriptInfo = z.object({
    * daemon never fetches URLs or reads paths supplied by an agent.
    */
   sourceMapURL: z.string().startsWith('data:').optional(),
+  /** Set when the script named a source map the collector left out because it was too large (D-176). */
+  sourceMapProblem: z.literal('map-over-cap').optional(),
 });
 export type ScriptInfo = z.infer<typeof ScriptInfo>;
 

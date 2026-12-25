@@ -11,8 +11,9 @@
  *
  * `sources` are made absolute against the map's own URL (and its `sourceRoot`), so the daemon
  * resolves them right when the map is not next to the script. The map goes out as a `data:` URL,
- * the only form the protocol carries (ScriptInfo.sourceMapURL). Any failure gives `undefined`:
- * the script then has no map, and the daemon drops it instead of showing generated lines.
+ * the only form the protocol carries (ScriptInfo.sourceMapURL). Any failure gives no map: the
+ * daemon then drops the script instead of showing generated lines, and a map over the cap says so
+ * (`sourceMapProblem`).
  */
 
 /** Largest map fetched, the same cap as the Node agent's MAX_MAP_BYTES. */
@@ -21,6 +22,12 @@ const FETCH_TIMEOUT_MS = 5000;
 const WINDOWS_ABSOLUTE = /^[a-zA-Z]:[\\/]/;
 
 export type FetchLike = (url: string, init: { redirect: 'error'; signal: AbortSignal }) => Promise<Response>;
+
+/** The ScriptInfo fields for a script's map. Empty when it has none the collector may send. */
+export interface MapAnswer {
+  sourceMapURL?: string;
+  sourceMapProblem?: 'map-over-cap';
+}
 
 /** The map's URL when the collector may fetch it, else undefined (see the rules above). */
 export function externalMapUrl(
@@ -46,24 +53,24 @@ export function externalMapUrl(
 }
 
 /**
- * One fetch per script URL and map URL, started when the script is parsed so a click's delta does
- * not wait for it. A reload parses the same scripts again and reuses the answer.
+ * One fetch per script (hash, URL and map URL), started when the script is parsed so a click's
+ * delta does not wait for it. A reload parses the same scripts again and reuses the answer.
  */
 export class ExternalMaps {
   readonly #origins: readonly string[];
   readonly #fetch: FetchLike;
-  readonly #maps = new Map<string, Promise<string | undefined>>();
+  readonly #maps = new Map<string, Promise<MapAnswer>>();
 
   constructor(allowedOrigins: readonly string[], fetchImpl: FetchLike = fetch) {
     this.#origins = allowedOrigins;
     this.#fetch = fetchImpl;
   }
 
-  /** The script's map as a `data:` URL: an inline one as it is, an external one fetched. */
-  get(script: { url: string; hash: string; sourceMapURL: string }): Promise<string | undefined> {
+  /** The script's map: an inline `data:` URL as it is, an external one fetched and inlined. */
+  get(script: { url: string; hash: string; sourceMapURL: string }): Promise<MapAnswer> {
     const { url: scriptUrl, sourceMapURL } = script;
-    if (sourceMapURL.startsWith('data:')) return Promise.resolve(sourceMapURL);
-    if (!externalMapUrl(scriptUrl, sourceMapURL, this.#origins)) return Promise.resolve(undefined);
+    if (sourceMapURL.startsWith('data:')) return Promise.resolve({ sourceMapURL });
+    if (!externalMapUrl(scriptUrl, sourceMapURL, this.#origins)) return Promise.resolve({});
     // The script's hash is part of the key: an edited file is served again under the same URL,
     // and its old map would put the counts on the wrong lines.
     const key = `${script.hash}\n${scriptUrl}\n${sourceMapURL}`;
@@ -76,39 +83,58 @@ export class ExternalMaps {
   }
 }
 
-/** Fetches and checks a script's external map; a `data:` URL, or undefined (see the rules above). */
+/** Fetches and checks a script's external map (see the rules above). Never throws. */
 export async function fetchExternalMap(
   scriptUrl: string,
   sourceMapURL: string,
   allowedOrigins: readonly string[],
   fetchImpl: FetchLike = fetch,
-): Promise<string | undefined> {
+): Promise<MapAnswer> {
   const url = externalMapUrl(scriptUrl, sourceMapURL, allowedOrigins);
-  if (!url) return undefined;
+  if (!url) return {};
   let text: string;
   try {
     const res = await fetchImpl(url.href, { redirect: 'error', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) return undefined;
-    const declared = Number(res.headers.get('content-length') ?? '0');
-    if (declared > MAX_MAP_BYTES) {
-      await res.body?.cancel();
-      return undefined;
-    }
-    const bytes = await res.arrayBuffer();
-    if (bytes.byteLength > MAX_MAP_BYTES) return undefined;
-    text = new TextDecoder().decode(bytes);
+    if (!res.ok) return {};
+    const body = await readCapped(res);
+    if (body === undefined) return { sourceMapProblem: 'map-over-cap' };
+    text = body;
   } catch {
-    return undefined;
+    return {};
   }
   let map: unknown;
   try {
+    // A map may start with `)]}'` to stop it being run as a script (source map spec).
     map = JSON.parse(text.startsWith(")]}'") ? text.slice(text.indexOf('\n') + 1) : text);
   } catch {
-    return undefined;
+    return {};
   }
   const absolute = withAbsoluteSources(map, url);
-  if (!absolute) return undefined;
-  return `data:application/json;base64,${Buffer.from(JSON.stringify(absolute)).toString('base64')}`;
+  if (!absolute) return {};
+  return { sourceMapURL: `data:application/json;base64,${Buffer.from(JSON.stringify(absolute)).toString('base64')}` };
+}
+
+/** The body as text, or undefined once it passes MAX_MAP_BYTES (read no further than that). */
+async function readCapped(res: Response): Promise<string | undefined> {
+  if (Number(res.headers.get('content-length') ?? '0') > MAX_MAP_BYTES) {
+    await res.body?.cancel().catch(() => {});
+    return undefined;
+  }
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_MAP_BYTES) {
+      await reader.cancel().catch(() => {});
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 interface RawMap {
@@ -128,8 +154,9 @@ function withAbsoluteSources(value: unknown, mapUrl: URL, depth = 0): RawMap | u
     const sections: unknown[] = [];
     for (const s of map.sections as unknown[]) {
       if (typeof s !== 'object' || s === null) return undefined;
+      // A section that points at another URL (`url` instead of `map`) is not followed.
       const inner = withAbsoluteSources((s as { map?: unknown }).map, mapUrl, depth + 1);
-      if (!inner) return undefined; // `url` sections (another fetch) are not followed
+      if (!inner) return undefined;
       sections.push({ ...(s as object), map: inner });
     }
     map.sections = sections;
@@ -137,8 +164,9 @@ function withAbsoluteSources(value: unknown, mapUrl: URL, depth = 0): RawMap | u
   }
   if (!Array.isArray(map.sources)) return undefined;
   const root = typeof map.sourceRoot === 'string' && map.sourceRoot !== '' ? map.sourceRoot : undefined;
+  const windowsRoot = root !== undefined && WINDOWS_ABSOLUTE.test(root);
   let base = mapUrl;
-  if (root && !WINDOWS_ABSOLUTE.test(root)) {
+  if (root && !windowsRoot) {
     try {
       base = new URL(root.endsWith('/') ? root : `${root}/`, mapUrl);
     } catch {
@@ -149,7 +177,7 @@ function withAbsoluteSources(value: unknown, mapUrl: URL, depth = 0): RawMap | u
     if (typeof s !== 'string') return s;
     // Windows paths stay as they are: the daemon turns them into file URLs (sourcemap.ts).
     if (WINDOWS_ABSOLUTE.test(s)) return s;
-    if (root && WINDOWS_ABSOLUTE.test(root)) return `${root.replace(/[\\/]+$/, '')}\\${s}`;
+    if (windowsRoot) return `${root.replace(/[\\/]+$/, '')}\\${s.replace(/\//g, '\\')}`;
     try {
       return new URL(s, base).href;
     } catch {

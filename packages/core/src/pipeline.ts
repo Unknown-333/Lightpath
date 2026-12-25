@@ -15,10 +15,22 @@ export interface ScriptInput {
   sourceMap?: SectionedSourceMapInput;
   /** URL the source map was loaded from, used to resolve relative `sources`. */
   sourceMapUrl?: string;
+  /** Why a script that named a source map has none here: the collector left it out (D-176). */
+  mapProblem?: 'map-over-cap';
 }
 
 /** Workspace-relative path → line → the line it threw on or after (D-153). */
 export type UnknownLines = Map<string, Map<number, number>>;
+
+/** Why a script inside the roots could not be shown as the user's own lines (D-174, D-177). */
+export type UnmappedReason = DropReason | 'map-over-cap' | 'map-sources-outside-roots' | 'generated';
+
+/** A dropped script, or source, inside the roots; clients print `[unmapped source] <path> (<reason>)`. */
+export interface Unmapped {
+  /** Workspace-relative path with forward slashes. */
+  path: string;
+  reason: UnmappedReason;
+}
 
 export interface ScriptResult {
   /** Workspace-relative path → line counts (including zero counts). */
@@ -26,6 +38,12 @@ export interface ScriptResult {
   dropped: Map<DropReason, number>;
   /** Lines with no count because a call threw before them in a try whose catch ran (D-153). */
   unknown: UnknownLines;
+  /**
+   * Code that ran inside the roots but has no lines here: no usable map, a map over the cap, a map
+   * whose sources are all outside the roots, or Next.js build output. Next.js and webpack
+   * internals, node_modules, ignored files and URLs outside the roots are never listed.
+   */
+  unmapped: Unmapped[];
 }
 
 /**
@@ -33,8 +51,12 @@ export interface ScriptResult {
  * flattenRanges → rangesToLines | mapToOriginal → resolveFile.
  */
 export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult {
-  const result: ScriptResult = { files: new Map(), dropped: new Map(), unknown: new Map() };
+  const result: ScriptResult = { files: new Map(), dropped: new Map(), unknown: new Map(), unmapped: [] };
   const drop = (reason: DropReason) => result.dropped.set(reason, (result.dropped.get(reason) ?? 0) + 1);
+  const unmapped = (path: string | undefined, reason: UnmappedReason) => {
+    if (path === undefined || result.unmapped.some((u) => u.path === path && u.reason === reason)) return;
+    result.unmapped.push({ path, reason });
+  };
 
   // Drop scripts we would discard anyway before doing any work. Generated output with no file of
   // its own (Next.js chunks, D-177) still maps through its source map.
@@ -55,12 +77,19 @@ export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult
   const segments = regions.length > 0 ? applyUnknown(known, regions, starts) : known;
 
   if (!input.sourceMap) {
-    if (scriptTarget.kind === 'dropped') drop(scriptTarget.reason);
+    if (scriptTarget.kind === 'dropped') {
+      drop(scriptTarget.reason);
+      unmapped(scriptTarget.path, input.mapProblem ?? (scriptTarget.generated ? 'generated' : scriptTarget.reason));
+    }
     // A webpack module's code is loader output (swc, Babel, ts-loader), not the file on disk, so
     // without a map its offsets would light the wrong lines (D-087).
-    else if (webpackModulePath(input.coverage.url) !== undefined) drop('no-source-map');
-    else {
+    else if (webpackModulePath(input.coverage.url) !== undefined) {
+      drop('no-source-map');
+      unmapped(scriptTarget.path, input.mapProblem ?? 'no-source-map');
+    } else {
       const path = scriptTarget.path;
+      // The generated file's own lines are real; its original source is what can't be shown.
+      if (input.mapProblem) unmapped(path, input.mapProblem);
       result.files.set(path, rangesToLines(segments, index));
       for (const r of regions) {
         const lost = lostLines(
@@ -85,15 +114,19 @@ export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult
     return files;
   };
   const original = mapToOriginal(segments, index, input.sourceMap, mapUrl);
+  let outside = false;
   for (const [source, lines] of original) {
     const target = resolveFile(source, ctx);
     if (target.kind === 'dropped') {
       drop(target.reason);
+      if (target.reason === 'outside-workspace') outside = true;
+      unmapped(target.path, target.generated ? 'generated' : target.reason);
       continue;
     }
     const existing = result.files.get(target.path);
     result.files.set(target.path, existing ? mergeLineCounts(existing, lines) : lines);
   }
+  if (outside && result.files.size === 0) unmapped(scriptTarget.path, 'map-sources-outside-roots');
   if (regions.length > 0) {
     const all = resolved(mapToOriginal(known, index, input.sourceMap, mapUrl));
     for (const r of regions) {

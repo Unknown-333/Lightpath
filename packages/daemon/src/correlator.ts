@@ -269,7 +269,15 @@ export class Correlator {
         continue;
       }
       const map = (c: typeof coverage) =>
-        mapScript({ coverage: c, source, ...(sourceMap ? { sourceMap } : {}) }, this.#ctx);
+        mapScript(
+          {
+            coverage: c,
+            source,
+            ...(sourceMap ? { sourceMap } : {}),
+            ...(info?.sourceMapProblem ? { mapProblem: info.sourceMapProblem } : {}),
+          },
+          this.#ctx,
+        );
       const result = map(coverage);
       for (const [reason, n] of result.dropped) this.#drop(pending, reason, n);
       // Lines are never removed. A file whose lit lines all come from periodic code (a timer that

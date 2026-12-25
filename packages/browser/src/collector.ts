@@ -1146,7 +1146,7 @@ export class BrowserCollector {
         const scriptSource = needSource
           ? (await this.#cdp.send('Debugger.getScriptSource', { scriptId })).scriptSource
           : undefined;
-        const sourceMapURL = await this.#maps.get(meta);
+        const map = await this.#maps.get(meta);
         this.#opts.send({
           type: 'scripts',
           scripts: [
@@ -1156,7 +1156,7 @@ export class BrowserCollector {
               hash: meta.hash,
               length: meta.length,
               // Vite and webpack's eval devtools inline data: URLs; Turbopack's are fetched (D-176).
-              ...(sourceMapURL ? { sourceMapURL } : {}),
+              ...map,
             },
           ],
         });
