@@ -1,0 +1,20 @@
+2026-12-25T03:21:33.462Z driver start
+2026-12-25T03:21:33.464Z start v01-without-1
+2026-12-25T03:25:11.662Z v01-without-1: correct=false void=false steps=13 cost=1.887 total=1.89
+2026-12-25T03:25:42.242Z start v01-with-1
+2026-12-25T03:28:59.777Z v01-with-1: correct=true void=false steps=11 cost=1.219 total=3.11
+2026-12-25T03:29:19.569Z start v01-without-2
+2026-12-25T03:31:03.934Z v01-without-2: correct=true void=false steps=7 cost=0.510 total=3.62
+2026-12-25T03:31:31.990Z start v01-with-2
+2026-12-25T03:33:47.764Z v01-with-2: correct=true void=false steps=12 cost=1.188 total=4.80
+2026-12-25T03:34:01.377Z start v01-without-3
+2026-12-25T03:36:58.413Z v01-without-3: correct=false void=false steps=13 cost=0.852 total=5.66
+2026-12-25T03:37:10.421Z start v01-with-3
+2026-12-25T03:40:35.897Z v01-with-3: correct=true void=false steps=10 cost=0.822 total=6.48
+2026-12-25T03:40:50.847Z start v04-without-1
+2026-12-25T03:42:39.575Z v04-without-1: correct=true void=false steps=11 cost=0.790 total=7.27
+2026-12-25T03:42:59.918Z start v04-with-1
+2026-12-25T03:46:34.206Z v04-with-1: correct=true void=false steps=11 cost=1.065 total=8.33
+2026-12-25T03:46:49.315Z start v04-without-2
+2026-12-25T03:50:22.498Z v04-without-2: correct=true void=false steps=9 cost=0.727 total=9.06
+2026-12-25T03:50:57.878Z start v04-with-2
