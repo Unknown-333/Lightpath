@@ -60,5 +60,7 @@ for (const variant of variants) {
   );
 }
 if (jsonFile) writeFileSync(jsonFile, JSON.stringify(report, null, 2));
-console.log(failures === 0 ? '\nNEXTJS ACCURACY PASSED' : `\nNEXTJS ACCURACY FAILED (${failures} mismatches)`);
+console.log(
+  failures === 0 ? '\nNEXTJS ACCURACY PASSED' : `\nNEXTJS ACCURACY FAILED (${failures} mismatches)`,
+);
 process.exit(failures === 0 ? 0 : 1);

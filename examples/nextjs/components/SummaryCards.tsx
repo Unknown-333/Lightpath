@@ -1,5 +1,5 @@
-import type { Summary } from '../lib/ledger';
 import { money } from '../lib/format';
+import type { Summary } from '../lib/ledger';
 
 export function SummaryCards({ summary }: { summary: Summary }) {
   return (

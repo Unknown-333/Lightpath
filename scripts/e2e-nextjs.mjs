@@ -69,7 +69,10 @@ const { Client } = requireMcp('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = requireMcp('@modelcontextprotocol/sdk/client/stdio.js');
 
 check(lf.includes(FIX_LINE), 'lib/ledger.ts has the line the demo bug removes');
-check(SUM_LINE > 0 && LOOP_LINE > 0 && EARLY_LINE > 0, 'lib/ledger.ts has the getSummary lines the test reads');
+check(
+  SUM_LINE > 0 && LOOP_LINE > 0 && EARLY_LINE > 0,
+  'lib/ledger.ts has the getSummary lines the test reads',
+);
 const times = {};
 
 for (const variant of variants) {
@@ -110,7 +113,10 @@ for (const variant of variants) {
     check(/request: POST \/ /.test(before.out), `${variant}: the trace has the server action's POST /`);
     for (const file of ['components/Board.tsx', 'app/actions.ts', 'lib/ledger.ts'])
       check(namesFile(before.out, file), `${variant}: the trace lists ${file}`);
-    check(!/^ {2}(\.next|_next)\//m.test(before.out), `${variant}: no .next/ or _next/ file is shown as code`);
+    check(
+      !/^ {2}(\.next|_next)\//m.test(before.out),
+      `${variant}: no .next/ or _next/ file is shown as code`,
+    );
     check(/^ {4}markPaid /m.test(before.out), `${variant}: the trace names markPaid`);
     const early = /^ {4}getSummary (\d+)-\d+ \u00d7\d+ not run: ([\d, -]+)$/m.exec(before.out);
     const notRun = early ? expand(early[2]) : [];

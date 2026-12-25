@@ -83,7 +83,8 @@ const seed: Invoice[] = [
 // One copy per server process: Next.js may load this file once for pages, once for route handlers
 // and once more after a hot reload, so the list lives on globalThis.
 const store = globalThis as typeof globalThis & { harborInvoices?: Invoice[] };
-export const invoices: Invoice[] = (store.harborInvoices ??= seed.map((inv) => ({ ...inv })));
+if (!store.harborInvoices) store.harborInvoices = seed.map((inv) => ({ ...inv }));
+export const invoices: Invoice[] = store.harborInvoices;
 
 export function findInvoice(id: string): Invoice | undefined {
   return invoices.find((inv) => inv.id === id);

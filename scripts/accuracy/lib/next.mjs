@@ -2,8 +2,7 @@
 // Turbopack (Next 16's default) and once with `--webpack`. Lightpath's real Node agent loads through
 // NODE_OPTIONS, as `lightpath dev` does it; server scenarios go through run_request and click scenarios
 // through run_action, both via `lightpath mcp`. Every trace is compared with the hand-written marks.
-import { rmSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +91,12 @@ export async function startNext(variant, env) {
   const app = await startProcess(
     node,
     [nextBin, 'dev', '-p', String(p), '-H', '127.0.0.1', ...NEXT_VARIANTS[variant]],
-    { cwd: nextRoot, env: { NEXT_TELEMETRY_DISABLED: '1', ...env }, ready: /Ready in/, name: `next dev (${variant})` },
+    {
+      cwd: nextRoot,
+      env: { NEXT_TELEMETRY_DISABLED: '1', ...env },
+      ready: /Ready in/,
+      name: `next dev (${variant})`,
+    },
   );
   return { app, base: `http://127.0.0.1:${p}` };
 }
@@ -213,7 +217,8 @@ export function checkNext(variant, c, scenarios, trace, answer) {
     if (trace?.files.some((f) => f.path === c.unmapped))
       out.push(mismatch(c.id, 'unmapped', `no ${c.unmapped} lines (no map)`, `${c.unmapped} lines shown`));
     const named = answer.split('\n').some((l) => l.includes(c.unmapped) && l.includes('[unmapped source]'));
-    if (!named) out.push(mismatch(c.id, 'unmapped', `${c.unmapped} [unmapped source] in the answer`, 'not named'));
+    if (!named)
+      out.push(mismatch(c.id, 'unmapped', `${c.unmapped} [unmapped source] in the answer`, 'not named'));
   }
   for (const text of c.say ?? [])
     if (!answer.includes(text)) out.push(mismatch(c.id, 'answer', `the answer says "${text}"`, 'missing'));

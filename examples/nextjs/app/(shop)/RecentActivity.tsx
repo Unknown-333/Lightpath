@@ -4,7 +4,9 @@ import { shortDate } from '../../lib/format';
 
 export async function RecentActivity() {
   await new Promise((done) => setTimeout(done, 50));
-  const paid = invoices.filter((inv) => inv.paidAt).sort((a, b) => (b.paidAt ?? '').localeCompare(a.paidAt ?? ''));
+  const paid = invoices
+    .filter((inv) => inv.paidAt)
+    .sort((a, b) => (b.paidAt ?? '').localeCompare(a.paidAt ?? ''));
   return (
     <section className="activity" aria-label="Recent payments">
       <h2>Recent payments</h2>
