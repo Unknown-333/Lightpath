@@ -32,6 +32,7 @@
   },
   "files": [
     "dist",
+    "demo",
     "lightpath.config.schema.json",
     "!dist/.tsbuildinfo",
     "!dist/**/*.map"
@@ -43,6 +44,7 @@
     "access": "public"
   },
   "scripts": {
+    "prepack": "node ../../scripts/build-try-demo.mjs",
     "test": "vitest run",
     "typecheck": "tsc -p test"
   },
