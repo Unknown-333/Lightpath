@@ -33,6 +33,11 @@ Only packages whose published files changed get 0.1.8 (D-107, D-181): `core` (fr
 - `run_action` with a `timeoutMs` outside 500 to 30,000 now gets a plain sentence with the allowed range instead of the daemon's raw error (D-182).
 - `get_trace` and `diff_traces` take `"last"`, as `compareTo` and `lightpath open` do, and an unknown trace id is now an error answer (D-182).
 - The "Lightpath isn't running" message names `npx @lightpath-dev/cli dev -- <your dev command>`, which works without a global install (D-182).
+- The fix for "no Chromium-based browser" is now `npx playwright@1.64.1 install chromium`, built from the installed playwright-core version. The old `npx playwright install chromium` ran the newest Playwright, which downloads a Chromium build Lightpath doesn't look for (D-184).
+- Fix lines in `doctor`, `init`, `open`, `login`, `profile` and `try` are exact commands in the `npx @lightpath-dev/cli ...` form, which works without a global install. doctor names your agent, gives the delete command for a stale `daemon.json`, names the config key to change for the profile + `cdpPort` warning, and warns with a fix when auto-start has no `"command"` (D-184).
+- `lightpath --help` no longer reads as if `--no-browser` and `--no-open` were on by default (D-184).
+- `lightpath init` prints its `npx installing ...` line only when npx is really installing (D-184).
+- `lightpath open last` opens the last click or key press, not a background poll that ran after it (D-184).
 - A trace whose id happened to contain a word like `key` could hide part of its header: `Trace t_58547skeyyax: [redacted] Mark as paid`. Trace ids now never hold a word redaction treats as secret, and redaction never reads a `Trace t_<id>:` header as a secret's name (D-183).
 
 ### Benchmark
