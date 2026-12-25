@@ -466,7 +466,7 @@ export class BrowserCollector {
       answers
         ? `Chrome's debugging port is open on 127.0.0.1:${port} (cdpPort): any program on this computer can drive this browser while lightpath dev runs. ` +
             "Clicks are traced from the mouse release, so pointerdown and mousedown handlers aren't in click traces."
-        : `Chrome didn't open its debugging port on 127.0.0.1:${port} (cdpPort), so Playwright MCP can't attach. Check that nothing else uses the port, then restart lightpath dev.`,
+        : `Chrome didn't open its debugging port on 127.0.0.1:${port} (cdpPort), so Playwright MCP can't attach. Check that nothing else uses the port, then restart Lightpath: npx @lightpath-dev/cli dev -- <your dev command>`,
     );
   }
 
@@ -498,7 +498,7 @@ export class BrowserCollector {
         if (reloads === FIRST_LOAD_RELOADS) {
           this.#notify(
             `The app's page loaded, but its own scripts failed (${what}), also after ${reloads} reloads. ` +
-              'Check the dev server, then reload the page or restart lightpath dev.',
+              'Check the dev server, then reload the page or restart Lightpath: npx @lightpath-dev/cli dev -- <your dev command>',
           );
           break;
         }
@@ -559,7 +559,8 @@ export class BrowserCollector {
       ok: false,
       error: {
         code: 'no_browser',
-        message: 'The browser Lightpath opened is closed. Restart lightpath dev.',
+        message:
+          'The browser Lightpath opened is closed. Restart Lightpath: npx @lightpath-dev/cli dev -- <your dev command>',
       },
     };
     if (!page || page.isClosed()) return closed;
