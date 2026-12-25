@@ -33,8 +33,9 @@ export function wrap(line, max) {
 }
 
 export function layout(shape) {
-  const tall = shape === 'tall';
-  const L = tall ? tallLayout() : wideLayout();
+  const L = { wide: wideLayout, tall: tallLayout, square: squareLayout }[shape]();
+  // tall and square stack the cards and use the compact table
+  const tall = L.stacked;
   const { code } = L;
   // The code lines the film shows: getSummary (14-28) and markPaid (38-46 as the bug ran it).
   // The class between them (29-37) is left out; a blank gap marks the jump.
@@ -131,6 +132,87 @@ function wideLayout() {
     words: { y1: 112, y2: 186, fs: 58 },
     // the hero frame: from the card's left edge to the end of the longest line
     heroX: (cx0 - 40 + code.x + 96 * code.fs * MONO_W + 40) / 2,
+    stacked: false,
+    ui: {
+      cardR: 22,
+      headFs: 12,
+      urlFs: 14,
+      nameDy: 3,
+      contactDy: 4,
+      paidFs: 15,
+      bandOff: 84,
+      arcX: -22,
+      bulge: 48,
+      chipFs: 28,
+      chipDy: 0,
+      cam: { P: [960, 540, 1], H2dy: 24, H2z: 1.03, near: [930, 556, 1.05], card: [840, 500, 1.06] },
+      lensSmall: 250,
+      ptr: { start1: [1660, 1020], start2: [1740, 960], scale: 1.2 },
+      end: { lw: 760, cyOff: 90, fsCmd: 38, cmdOff: 176, tagOff: 112, tagFs: 40, repoOff: 76, repoFs: 32 },
+    },
+  };
+}
+
+function squareLayout() {
+  const win = { x: 40, y: 230, w: 1000, h: 844, r: 28, bar: 40 };
+  const cx0 = 76;
+  const cx1 = 1004;
+  const w2 = (cx1 - cx0 - 24) / 2;
+  const cards = [
+    { x: cx0, y: 400, w: cx1 - cx0, h: 150, fig: 54 },
+    { x: cx0, y: 566, w: w2, h: 120, fig: 32 },
+    { x: cx0 + w2 + 24, y: 566, w: w2, h: 120, fig: 32 },
+  ];
+  const panel = { y: 702, h: 348, rowsY: 702 + 56, rowH: 92, headY: 702 + 36 };
+  // 30 px Plex Mono, 53 columns a row; long lines wrap with a hanging indent
+  const code = { fs: 30, lh: 42, numRight: 70, x: 90, max: 53, top: cards[0].y + cards[0].h + 70, gap: 6 };
+  return {
+    shape: 'square',
+    W: 1080,
+    H: 1080,
+    win,
+    side: 0,
+    cx0,
+    cx1,
+    title: { y: win.y + win.bar + 62, fs: 40, sub: 18 },
+    card: { label: 16, hint: 17, padX: 28 },
+    cards,
+    panel,
+    cols: {
+      avatar: cx0 + 40,
+      avatarR: 24,
+      name: cx0 + 80,
+      nameFs: 22,
+      contactFs: 17,
+      pill: cx0 + 470,
+      pillW: 100,
+      pillH: 34,
+      pillFs: 15,
+    },
+    button: { w: 178, h: 48, fs: 19 },
+    btnPad: 20,
+    code,
+    words: { y1: 92, y2: 152, fs: 40 },
+    heroX: 540,
+    stacked: true,
+    ui: {
+      cardR: 24,
+      headFs: 14,
+      urlFs: 15,
+      nameDy: 4,
+      contactDy: 5,
+      paidFs: 18,
+      bandOff: 66,
+      arcX: 12,
+      bulge: 8,
+      chipFs: 28,
+      chipDy: 0,
+      // the lens opens with the camera pulled back, so it clears the two lines of words
+      cam: { P: [540, 540, 1], H2dy: 20, H2z: 1.0, near: [540, 520, 1.0], card: [540, 380, 0.85] },
+      lensSmall: 480,
+      ptr: { start1: [1000, 1060], start2: [1040, 1000], scale: 1.35 },
+      end: { lw: 700, cyOff: 80, fsCmd: 26, cmdOff: 180, tagOff: 112, tagFs: 36, repoOff: 70, repoFs: 28 },
+    },
   };
 }
 
@@ -176,5 +258,23 @@ function tallLayout() {
     code,
     words: { y1: 300, y2: 372, fs: 44 },
     heroX: 540,
+    stacked: true,
+    ui: {
+      cardR: 28,
+      headFs: 17,
+      urlFs: 17,
+      nameDy: 5,
+      contactDy: 6,
+      paidFs: 21,
+      bandOff: 72,
+      arcX: 14,
+      bulge: 8,
+      chipFs: 32,
+      chipDy: 2,
+      cam: { P: [540, 960, 1], H2dy: 40, H2z: 1.0, near: [540, 930, 1.04], card: [540, 820, 1.0] },
+      lensSmall: 480,
+      ptr: { start1: [1000, 1500], start2: [1040, 1420], scale: 1.6 },
+      end: { lw: 820, cyOff: 130, fsCmd: 33, cmdOff: 210, tagOff: 134, tagFs: 46, repoOff: 84, repoFs: 36 },
+    },
   };
 }

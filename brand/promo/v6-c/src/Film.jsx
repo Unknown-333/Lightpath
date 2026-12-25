@@ -215,7 +215,7 @@ const stuckAt = (t) =>
   ramp(t, T.flip1 + 0.35, T.flip1 + 0.95) * (1 - ramp(t, T.roll[0] - 0.2, T.roll[0] + 0.3));
 
 function cardBoxes(L) {
-  if (L.shape === 'tall') return L.cards;
+  if (L.stacked) return L.cards;
   return [0, 1, 2].map((i) => ({ x: L.cardX(i), y: L.card.y, w: L.card.w, h: L.card.h, fig: L.card.fig }));
 }
 
@@ -232,7 +232,7 @@ function Card({ L, t, i }) {
   const { card } = L;
   const p = clamp(rollAt(t) * 1.15 - i * 0.08);
   const stuck = i === 0 ? stuckAt(t) : 0;
-  const r = L.shape === 'tall' ? 28 : 22;
+  const r = L.ui.cardR;
   const figY = b.y + b.h * 0.62;
   return (
     <g>
@@ -299,7 +299,7 @@ function Card({ L, t, i }) {
 
 function Page({ L, t }) {
   const { win, panel, cols, btn } = L;
-  const tall = L.shape === 'tall';
+  const tall = L.stacked;
   const rows = story.invoices.slice(0, 3); // Kestrel Labs, Oakline Coffee, Mira Health
   // Kestrel Labs: Overdue -> Paid on the first click; open again after the restart with the fix;
   // Paid again on the second click
@@ -309,7 +309,7 @@ function Page({ L, t }) {
     return k < 0 || k > 0.32 ? 0 : Math.sin((k / 0.32) * Math.PI);
   };
   const pr = Math.max(press(T.click1), press(T.click2));
-  const headFs = tall ? 17 : 12;
+  const headFs = L.ui.headFs;
   return (
     <g>
       <rect x={-4000} y={-4000} width={9000} height={9000} fill={STAGE} />
@@ -360,7 +360,7 @@ function Page({ L, t }) {
         <Txt
           x={win.x + win.w / 2}
           y={win.y + win.bar / 2 + 5}
-          fs={tall ? 17 : 14}
+          fs={L.ui.urlFs}
           fill={MUTED}
           font={MONO}
           anchor="middle"
@@ -380,7 +380,7 @@ function Page({ L, t }) {
         <Card L={L} t={t} i={0} />
         <Card L={L} t={t} i={1} />
         <Card L={L} t={t} i={2} />
-        <Surface x={L.cx0} y={panel.y} w={L.cx1 - L.cx0} h={panel.h} r={tall ? 28 : 22} />
+        <Surface x={L.cx0} y={panel.y} w={L.cx1 - L.cx0} h={panel.h} r={L.ui.cardR} />
         {(tall
           ? [
               ['CLIENT', cols.avatar - cols.avatarR, 'start'],
@@ -435,7 +435,7 @@ function Page({ L, t }) {
               />
               <Txt
                 x={cols.name}
-                y={mid - (tall ? 5 : 3)}
+                y={mid - L.ui.nameDy}
                 fs={cols.nameFs}
                 fill={INDIGO}
                 weight={600}
@@ -444,7 +444,7 @@ function Page({ L, t }) {
               />
               <Txt
                 x={cols.name}
-                y={mid + cols.contactFs + (tall ? 6 : 4)}
+                y={mid + cols.contactFs + L.ui.contactDy}
                 fs={cols.contactFs}
                 fill={MUTED}
                 text={tall ? `${r.id}  ·  ${r.amount}` : r.contact}
@@ -515,7 +515,7 @@ function Page({ L, t }) {
                   <Txt
                     x={L.cx1 - L.btnPad}
                     y={mid + 6}
-                    fs={tall ? 21 : 15}
+                    fs={L.ui.paidFs}
                     fill={MUTED}
                     anchor="end"
                     opacity={p}
@@ -652,7 +652,7 @@ function Code({ L, t, codeVis }) {
   const typed = ramp(t, T.type[0], T.type[1], (q) => q);
   const fix = story.code.fix;
   const nChars = Math.round(fix.length * typed);
-  const bandX = code.numRight - (L.shape === 'tall' ? 72 : 84);
+  const bandX = code.numRight - L.ui.bandOff;
   const bandW = 6000;
   const top = (y) => y - code.fs * 0.98;
   const out = [];
@@ -746,10 +746,10 @@ function Code({ L, t, codeVis }) {
   }
   // the skip: the light leaves 15 and lands on 28
   const skipP = ramp(t, T.skip[0], T.skip[1], GLIDE) * (1 - ramp(t, T.traceOff[0], T.traceOff[1]));
-  const gx = bandX + (L.shape === 'tall' ? 14 : -22);
+  const gx = bandX + L.ui.arcX;
   const y15 = L.lineY(15) - code.fs * 0.35;
   const y28 = L.lineY(28) - code.fs * 0.35;
-  const bulge = L.shape === 'tall' ? 8 : 48;
+  const bulge = L.ui.bulge;
   const d = `M ${gx + 6} ${y15} C ${gx - bulge} ${y15 + 40}, ${gx - bulge} ${y28 - 40}, ${gx + 6} ${y28}`;
   const len = (y28 - y15) * 1.15;
   return (
@@ -791,12 +791,11 @@ function Chip({ x, y, fs, text, q }) {
 
 /** The trace's own lines for the block, on the short lines 24-25, never over long code. */
 function Labels({ L, t }) {
-  const tall = L.shape === 'tall';
   const l1 = ramp(t, T.label1, T.label1 + 0.8) * (1 - ramp(t, T.traceOff[0], T.traceOff[1]));
   // it leaves with the lens: it belongs to the code layer, not the page
   const l2 = ramp(t, T.label2, T.label2 + 0.8) * (1 - ramp(t, T.lensClose[0] - 0.1, T.lensClose[0] + 0.4));
   const nr = story.trace.two.nowRuns.replace(/^server\/services\/ledger\.ts /, '');
-  const at = { x: L.charX(6), y: L.lineY(25) - (tall ? 2 : 0), fs: tall ? 32 : L.code.fs };
+  const at = { x: L.charX(6), y: L.lineY(25) - L.ui.chipDy, fs: L.ui.chipFs };
   return (
     <g>
       <Chip {...at} q={l1} text={story.trace.one.getSummary} />
@@ -808,13 +807,13 @@ function Labels({ L, t }) {
 // ---------- the camera and the lens ----------
 
 function camera(L, t) {
-  const tall = L.shape === 'tall';
-  const P = tall ? [540, 960, 1.0] : [960, 540, 1.0];
+  const c = L.ui.cam;
+  const P = c.P;
   const H = [L.hero.x, L.hero.y, 1.0];
-  const H2 = [L.hero.x, L.hero.y + (tall ? 40 : 24), tall ? 1.0 : 1.03];
+  const H2 = [L.hero.x, L.hero.y + c.H2dy, c.H2z];
   const F = [L.fixAt.x, L.fixAt.y, 1.0];
-  const near = tall ? [540, 930, 1.04] : [930, 556, 1.05];
-  const card = tall ? [540, 820, 1.0] : [840, 500, 1.06];
+  const near = c.near;
+  const card = c.card;
   const [x, y, z] = keys(t, [
     [0, P],
     [0.9, P],
@@ -836,7 +835,7 @@ function camera(L, t) {
 
 // The lens opens just past the card, below the two lines of words (on 9:16 the card is full
 // width, so the lens is just wide enough to hold all of it).
-const lensSmall = (L) => (L.shape === 'tall' ? 480 : 250);
+const lensSmall = (L) => L.ui.lensSmall;
 
 function lensR(L, t) {
   const small = lensSmall(L);
@@ -860,9 +859,7 @@ function lensR(L, t) {
 function pointerAt(L, t) {
   const b = L.btn;
   const target = [b.x + b.w * 0.56, b.y + b.h * 0.62];
-  const tall = L.shape === 'tall';
-  const start1 = tall ? [1000, 1500] : [1660, 1020];
-  const start2 = tall ? [1040, 1420] : [1740, 960];
+  const { start1, start2 } = L.ui.ptr;
   // after the press the pointer stays on the button it pressed, then fades
   const rest = [target[0] + 4, target[1] + 6];
   if (t < T.rowReset)
@@ -889,7 +886,7 @@ function pointerAt(L, t) {
 function Pointer({ L, t, z }) {
   const { xy, o, press } = pointerAt(L, t);
   if (o <= 0) return null;
-  const s = (L.shape === 'tall' ? 1.6 : 1.2) / z;
+  const s = L.ui.ptr.scale / z;
   const k = press >= 0 && press < 0.3 ? 1 - 0.12 * Math.sin((press / 0.3) * Math.PI) : 1;
   return (
     <g opacity={o} transform={`translate(${xy[0]} ${xy[1]}) scale(${s * k})`}>
@@ -954,57 +951,175 @@ function Words({ L, t }) {
 
 // ---------- the end card ----------
 
-function End({ L, t }) {
-  const { W, H } = L;
-  const tall = L.shape === 'tall';
-  const p = (d) => ramp(t, T.end + d, T.end + d + 0.9);
-  const lw = tall ? 820 : 760;
-  const lh = (lw * story.lockup.h) / story.lockup.w;
-  const cy = H / 2 - (tall ? 130 : 90);
-  const fsCmd = tall ? 33 : 38;
-  const cmdW = story.install.length * fsCmd * 0.6 + fsCmd * 1.6;
-  const cmdH = fsCmd * 2.2;
-  const cmdY = cy + (tall ? 210 : 176);
-  const rise = (d) => {
-    const q = p(d);
-    return { opacity: q, transform: `translate(0 ${(1 - q) * 16})` };
-  };
+// The Lightpath mark's centre line, in lockup units (brand/logo/svg/lightpath-lockup-horizontal-colour.svg,
+// viewBox 0 0 519.463 98.669): the pink dot and stem, the bend, the bar, the square.
+const MARK = {
+  dot: [11.563, 11.563],
+  pinkTo: 40.469,
+  stem: 57.813,
+  bend: [23.125, 69.375],
+  barTo: 58.391,
+  sq: [57.813, 57.813, 23.125],
+  width: 11.563,
+  right: 92, // the mark ends here; the wordmark starts after it
+};
+const LOCK_W = 519.463;
+
+/** Where the light's head is on the mark's centre line, 0..1 along it, in lockup units. */
+function markPoint(p) {
+  const [dx, dy] = MARK.dot;
+  const rr = MARK.bend[0] - dx;
+  const straight = MARK.stem - dy;
+  const arc = (Math.PI / 2) * rr;
+  const bar = MARK.barTo - MARK.bend[0];
+  let d = p * (straight + arc + bar);
+  if (d <= straight) return [dx, dy + d];
+  d -= straight;
+  if (d <= arc) {
+    const a = d / rr;
+    return [MARK.bend[0] - rr * Math.cos(a), MARK.stem + rr * Math.sin(a)];
+  }
+  return [MARK.bend[0] + d - arc, MARK.bend[1]];
+}
+
+/**
+ * The light draws the mark (the pink dot, the stem, then the indigo bend and bar, then the
+ * square), the drawn strokes hand over to the real logo file, and the wordmark wipes in after it.
+ */
+function EndMark({ x, y, k, t }) {
+  const [dx, dy] = MARK.dot;
+  const pinkLen = MARK.pinkTo - dy;
+  const rr = MARK.bend[0] - dx;
+  const total = MARK.stem - dy + (Math.PI / 2) * rr + (MARK.barTo - MARK.bend[0]);
+  const p = ramp(t, T.draw[0], T.draw[1], GLIDE);
+  const len = p * total;
+  const dotK = ramp(t, T.dot - 0.05, T.dot + 0.3);
+  const sqK = ramp(t, T.draw[1] - 0.12, T.draw[1] + 0.3);
+  const swap = ramp(t, T.draw[1], T.draw[1] + 0.25);
+  const word = ramp(t, T.wordmark, T.wordmark + 0.9);
+  const head = 1 - ramp(t, T.draw[1], T.draw[1] + 0.3);
+  const [hx, hy] = markPoint(p);
+  const pinkD = `M${dx} ${dy}L${dx} ${MARK.pinkTo + 0.6}`;
+  const indigoD = `M${dx} ${MARK.pinkTo}L${dx} ${MARK.stem}A${rr} ${rr} 0 0 0 ${MARK.bend[0]} ${MARK.bend[1]}L${MARK.barTo} ${MARK.bend[1]}`;
+  const sq = MARK.sq;
+  const rest = total - pinkLen;
   return (
-    <g>
-      <g {...rise(0)}>
-        <g
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: the brand's own logo file, read at build time
-          dangerouslySetInnerHTML={{ __html: story.lockup.svg }}
-          transform={`translate(${W / 2 - lw / 2} ${cy - lh}) scale(${lw / story.lockup.w})`}
+    <g transform={`translate(${x} ${y}) scale(${k})`}>
+      <defs>
+        <clipPath id="end-mark">
+          <rect x={-10} y={-10} width={MARK.right + 10} height={120} />
+        </clipPath>
+        <clipPath id="end-word">
+          <rect x={MARK.right} y={-10} width={(LOCK_W - MARK.right + 10) * word} height={120} />
+        </clipPath>
+      </defs>
+      <g opacity={1 - swap}>
+        <circle cx={dx} cy={dy} r={(MARK.width / 2) * dotK} fill={PINK} />
+        <path
+          d={pinkD}
+          fill="none"
+          stroke={PINK}
+          strokeWidth={MARK.width}
+          strokeDasharray={`${pinkLen + 0.6} 999`}
+          strokeDashoffset={pinkLen + 0.6 - clamp(len, 0, pinkLen + 0.6)}
+        />
+        <path
+          d={indigoD}
+          fill="none"
+          stroke={INDIGO}
+          strokeWidth={MARK.width}
+          strokeDasharray={`${rest} 999`}
+          strokeDashoffset={rest - clamp(len - pinkLen, 0, rest)}
+        />
+        <rect
+          x={sq[0] + (sq[2] * (1 - sqK)) / 2}
+          y={sq[1] + (sq[2] * (1 - sqK)) / 2}
+          width={sq[2] * sqK}
+          height={sq[2] * sqK}
+          fill={INDIGO}
         />
       </g>
-      <g {...rise(0.25)}>
+      <g
+        clipPath="url(#end-mark)"
+        opacity={swap}
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: the brand's own logo file, read at build time
+        dangerouslySetInnerHTML={{ __html: story.lockup.svg }}
+      />
+      <g
+        clipPath="url(#end-word)"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: the brand's own logo file, read at build time
+        dangerouslySetInnerHTML={{ __html: story.lockup.svg }}
+      />
+      {head > 0 && t >= T.dot ? (
+        <g opacity={head}>
+          <circle cx={hx} cy={hy} r={9} fill={PINK} opacity={0.35} filter="url(#headGlow)" />
+          <circle cx={hx} cy={hy} r={3.2} fill={PAPER} stroke={PINK} strokeWidth={1.8} />
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+function End({ L, t }) {
+  const { W, H } = L;
+  const e = L.ui.end;
+  const lw = e.lw;
+  const k = lw / LOCK_W;
+  const lh = (lw * story.lockup.h) / story.lockup.w;
+  const cy = H / 2 - e.cyOff;
+  const fsCmd = e.fsCmd;
+  const cmdW = story.install.length * fsCmd * 0.6 + fsCmd * 1.6;
+  const cmdH = fsCmd * 2.2;
+  const cmdY = cy + e.cmdOff;
+  const rise = (at) => {
+    const q = ramp(t, at, at + 0.7);
+    return { opacity: q, transform: `translate(0 ${(1 - q) * 18})` };
+  };
+  // the command's panel opens from its centre, then the text sets in a beat later
+  const open = ramp(t, T.cmd, T.cmd + 0.45);
+  const txt = ramp(t, T.cmd + 0.15, T.cmd + 0.75);
+  return (
+    <g>
+      <EndMark x={W / 2 - lw / 2} y={cy - lh} k={k} t={t} />
+      <g {...rise(T.tag)}>
         <Txt
           x={W / 2}
-          y={cy + (tall ? 134 : 112)}
-          fs={tall ? 46 : 40}
+          y={cy + e.tagOff}
+          fs={e.tagFs}
           fill={INDIGO}
           anchor="middle"
           text="No changes to your app."
         />
       </g>
-      <g {...rise(0.5)}>
-        <rect x={W / 2 - cmdW / 2} y={cmdY} width={cmdW} height={cmdH} rx={14} fill={INDIGO} />
+      {open > 0 ? (
+        <g>
+          <rect
+            x={W / 2 - (cmdW * (0.92 + 0.08 * open)) / 2}
+            y={cmdY}
+            width={cmdW * (0.92 + 0.08 * open)}
+            height={cmdH}
+            rx={14}
+            fill={INDIGO}
+            opacity={open}
+          />
+          <g opacity={txt} transform={`translate(0 ${(1 - txt) * 8})`}>
+            <Txt
+              x={W / 2}
+              y={cmdY + cmdH / 2 + fsCmd * 0.36}
+              fs={fsCmd}
+              fill={PAPER}
+              font={MONO}
+              anchor="middle"
+              text={story.install}
+            />
+          </g>
+        </g>
+      ) : null}
+      <g {...rise(T.repo)}>
         <Txt
           x={W / 2}
-          y={cmdY + cmdH / 2 + fsCmd * 0.36}
-          fs={fsCmd}
-          fill={PAPER}
-          font={MONO}
-          anchor="middle"
-          text={story.install}
-        />
-      </g>
-      <g {...rise(0.7)}>
-        <Txt
-          x={W / 2}
-          y={cmdY + cmdH + (tall ? 84 : 76)}
-          fs={tall ? 36 : 32}
+          y={cmdY + cmdH + e.repoOff}
+          fs={e.repoFs}
           fill={INDIGO}
           font={MONO}
           anchor="middle"
@@ -1047,6 +1162,9 @@ export function Film({ shape }) {
           </filter>
           <filter id="glow" x="-10%" y="-100%" width="120%" height="300%">
             <feGaussianBlur stdDeviation={14} />
+          </filter>
+          <filter id="headGlow" x="-200%" y="-200%" width="500%" height="500%">
+            <feGaussianBlur stdDeviation={6} />
           </filter>
           <filter id="rimGlow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation={10} />

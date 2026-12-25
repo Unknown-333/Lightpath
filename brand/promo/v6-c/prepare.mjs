@@ -5,10 +5,10 @@
 // Sources:
 //   examples/invoices/server/services/ledger.ts   the code (with the demo bug planted = fix line removed)
 //   examples/invoices/server/data.ts              the dashboard's clients, ids, amounts, dates
-//   brand/promo/real/1-run_action.txt             the trace of the click on Kestrel Labs
-//   brand/promo/real/2-compare.txt                the compare after the fix ("now runs 16-27")
-//   $V6_REAL/ (optional)                          the re-capture of the compare on Kestrel Labs
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+//   real/1-run_action-kestrel.txt                 the trace of the click on Kestrel Labs, bug planted
+//   real/2-compare-kestrel.txt                    the click again after the fix ("now runs 16-27")
+//   real/capture-kestrel.json                     the cards before and after, and the Paid date
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -110,61 +110,71 @@ function code() {
   };
 }
 
+// The real Kestrel Labs runs (real/, recorded by brand/promo/v6-b/capture-kestrel.mjs; README.txt
+// there says how). V6_REAL can point at another copy of the same files.
+const realDir = process.env.V6_REAL ?? join(here, 'real');
+const realFile = (f) => join(realDir, f);
+
 function traces() {
-  const m1 = read(join(repo, 'brand/promo/real/1-run_action.txt')).split('\n');
+  const m1 = read(realFile('1-run_action-kestrel.txt')).split('\n');
   const node = m1.slice(m1.findIndex((l) => /^POST \/api\/invoices\/INV-2041\/pay /.test(l)));
   const one = {
-    action: line(m1, /^action: click button "Mark as paid" within "Kestrel Labs"/, '1-run_action.txt'),
-    request: line(m1, /^request: POST \/api\/invoices\/INV-2041\/pay /, '1-run_action.txt').replace(
-      /^request: /,
-      '',
+    action: line(
+      m1,
+      /^action: click button "Mark as paid" within "Kestrel Labs"/,
+      '1-run_action-kestrel.txt',
     ),
-    getSummary: line(node, /^ {4}getSummary 14-28 \S+1 not run: 16-27$/, '1-run_action.txt').trim(),
-    markPaid: line(node, /^ {4}markPaid 38-46 \S+1$/, '1-run_action.txt').trim(),
+    getSummary: line(node, /^ {4}getSummary 14-28 \S+1 not run: 16-27$/, '1-run_action-kestrel.txt').trim(),
+    markPaid: line(node, /^ {4}markPaid 38-46 \S+1$/, '1-run_action-kestrel.txt').trim(),
   };
-  // The compare after the fix. The lead's re-capture on Kestrel Labs (V6_REAL) wins when it exists.
-  const v6 = process.env.V6_REAL;
-  const cmpFile =
-    v6 && existsSync(join(v6, '2-compare.txt'))
-      ? join(v6, '2-compare.txt')
-      : join(repo, 'brand/promo/real/2-compare.txt');
-  const m2 = read(cmpFile).split('\n');
+  const m2 = read(realFile('2-compare-kestrel.txt')).split('\n');
+  line(m2, /^action: click button "Mark as paid" within "Kestrel Labs"/, '2-compare-kestrel.txt');
   const diff = m2.slice(m2.findLastIndex((l) => /^Trace t_[a-z0-9]{12} \(button: Mark as paid\) /.test(l)));
   const two = {
-    from: cmpFile.startsWith(repo)
-      ? cmpFile.slice(repo.length + 1).replace(/\\/g, '/')
-      : 'V6_REAL/2-compare.txt',
     nowRuns: line(
       diff,
       /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/,
-      '2-compare.txt',
+      '2-compare-kestrel.txt',
     ).trim(),
-    getSummary: line(m2, /^ {4}getSummary 14-28 \S+1$/, '2-compare.txt').trim(),
+    getSummary: line(m2, /^ {4}getSummary 14-28 \S+1$/, '2-compare-kestrel.txt').trim(),
+    markPaid: line(m2, /^ {4}markPaid 38-47 \S+1$/, '2-compare-kestrel.txt').trim(),
   };
   return { one, two };
 }
 
 /**
- * The cards after the fix, on Kestrel Labs: Outstanding from the re-capture when it exists, and a
- * marked placeholder until then. The other cards follow from the same seed data.
+ * The page in the real runs: the cards before and after the fix and the Paid date, from
+ * capture-kestrel.json. The film's seed-data sums must agree with it, or the build stops.
  */
-function afterFix(after) {
-  const v6 = process.env.V6_REAL;
-  const f = v6 && join(v6, 'capture.json');
-  if (f && existsSync(f)) {
-    const meta = JSON.parse(read(f));
-    const text = meta?.screenshots?.['2-fixed']?.text;
-    if (typeof text === 'string' && /^\$[\d,]+\.\d\d$/.test(text)) {
-      if (text !== after.outstanding)
-        throw new Error(
-          `V6_REAL capture says ${text}, the seed data says ${after.outstanding}: check the capture`,
-        );
-      return { ...after, text, todo: false, from: 'V6_REAL/capture.json' };
-    }
-  }
-  // TODO(v6): replace with the real Kestrel re-capture the lead names (v6/real/). Until then this is
-  // getSummary's own sum on the seed data with Kestrel Labs paid, marked as a placeholder.
-  return { ...after, text: after.outstanding, todo: true, from: 'placeholder (TODO: v6/real re-capture)' };
+function capture(sum) {
+  const meta = JSON.parse(read(realFile('capture-kestrel.json')));
+  if (!meta.ok || !meta.ledgerRestored) throw new Error('capture-kestrel.json: the capture did not finish');
+  const { start, bug, after } = meta;
+  const want = [
+    [start.outstanding, sum.outstanding],
+    [start.overdue, sum.overdue],
+    [start.paid, sum.paid],
+    [start.open, sum.openHint],
+    [bug.outstanding, sum.outstanding],
+    [after.outstanding, sum.afterKestrel.outstanding],
+    [after.overdue, sum.afterKestrel.overdue],
+    [after.paid, sum.afterKestrel.paid],
+    [after.open, sum.afterKestrel.openHint],
+    [bug.kestrel, after.paidOn],
+  ];
+  for (const [a, b] of want)
+    if (a !== b) throw new Error(`capture-kestrel.json says ${a}, the film says ${b}`);
+  return {
+    paidOn: after.paidOn,
+    after: {
+      text: after.outstanding,
+      overdue: after.overdue,
+      paid: after.paid,
+      openHint: after.open,
+      todo: false,
+      from: `real/capture-kestrel.json (${meta.date})`,
+    },
+  };
 }
 
 function lockup() {
@@ -196,20 +206,18 @@ export function prepare() {
     copyFileSync(join(repo, 'site/src/fonts', f), join(pub, 'fonts', f));
   const list = invoices();
   const sum = summary(list);
+  const real = capture(sum);
   const story = {
     invoices: list,
     summary: sum,
-    paidToday: 'Paid Dec 24', // the capture date of 1-run_action.txt (capture.json: 2026-12-24)
     code: code(),
     trace: traces(),
-    after: afterFix(sum.afterKestrel),
+    paidToday: real.paidOn,
+    after: real.after,
     lockup: lockup(),
     install: install(),
     repo: 'github.com/Unknown-333/Lightpath',
   };
-  const meta = JSON.parse(read(join(repo, 'brand/promo/real/capture.json')));
-  if (!meta.date.startsWith('2026-12-24'))
-    throw new Error('capture.json: the capture date changed; fix paidToday');
   writeFileSync(join(here, 'src/story.json'), `${JSON.stringify(story, null, 2)}\n`);
   return story;
 }

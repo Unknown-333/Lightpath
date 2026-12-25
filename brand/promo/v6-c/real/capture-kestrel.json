@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-25T04:26:47.616Z",
+  "lightpathCommit": "3103c661e92cf186b40de4ccaed951838e879c8c",
+  "node": "v24.13.0",
+  "steps": [
+    {
+      "file": "1-run_action-kestrel.txt",
+      "trace": "t_t5z4qn0e3myv"
+    },
+    {
+      "file": "2-compare-kestrel.txt",
+      "trace": "t_fca0h73jk0hd"
+    }
+  ],
+  "start": {
+    "outstanding": "$42,485.50",
+    "overdue": "$12,400.00",
+    "paid": "$25,930.75",
+    "open": "4 open invoices",
+    "kestrel": "Mark as paid"
+  },
+  "bug": {
+    "outstanding": "$42,485.50",
+    "overdue": "$12,400.00",
+    "paid": "$25,930.75",
+    "open": "4 open invoices",
+    "kestrel": "Paid Dec 25"
+  },
+  "reloaded": {
+    "outstanding": "$42,485.50",
+    "overdue": "$12,400.00",
+    "paid": "$25,930.75",
+    "open": "4 open invoices",
+    "kestrel": "Mark as paid"
+  },
+  "after": {
+    "outstanding": "$30,085.50",
+    "overdue": "$0.00",
+    "paid": "$38,330.75",
+    "open": "3 open invoices",
+    "paidOn": "Paid Dec 25"
+  },
+  "ok": true,
+  "ledgerRestored": true
+}
