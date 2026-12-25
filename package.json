@@ -20,6 +20,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:py",
     "e2e": "pnpm build && node scripts/e2e-shop.mjs",
     "e2e:api": "pnpm build && node scripts/e2e-api.mjs",
+    "e2e:api-test": "pnpm build && pnpm --filter backends run api-test",
     "e2e:invoices": "pnpm build && node scripts/e2e-invoices.mjs",
     "e2e:signin": "pnpm build && node scripts/e2e-signin.mjs",
     "accuracy": "pnpm build && node scripts/accuracy/run.mjs",
