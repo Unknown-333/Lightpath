@@ -5,8 +5,10 @@ import { CONFIG_FILE, LightpathConfig } from './config.js';
 import {
   detectNext,
   type NextApp,
+  nextBasePath,
   nextBundler,
   nextDevArgs,
+  nextUrl,
   type PackageJson,
   parseVersion,
 } from './detect.js';
@@ -370,6 +372,9 @@ export async function init(options: InitOptions): Promise<number> {
     }
     if (cdpPort !== undefined && lp.cdpPort === undefined) add.cdpPort = cdpPort;
     if (options.profile && lp.profile !== true) add.profile = true;
+    // D-178: next dev prints the bare origin, which is a 404 page under a basePath.
+    const basePath = nextApp ? nextBasePath(cwd, nextApp) : undefined;
+    if (nextApp && basePath && lp.url === undefined) add.url = nextUrl(nextApp, pkg as PackageJson, basePath);
     const next = { ...lp, ...add };
     report(await writeIfChanged(lpPath, lpRaw, `${JSON.stringify(next, null, 2)}\n`), CONFIG_FILE);
     if (options.profile) out(PROFILE_NOTE);

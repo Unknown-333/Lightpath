@@ -1052,7 +1052,13 @@ export class BrowserCollector {
     const at = Date.now();
     // D-179: a long hold can keep this request from running alongside the action's others.
     const before = readMs >= HELD_NOTE_MS ? { ...leaving, heldMs: Math.round(readMs) } : leaving;
-    const sent = this.#emit('action', coverage, at, traceId, before).then(
+    // setImmediate: #emit's first part runs at once when called (it reads sources and maps before
+    // its first await), which kept route.continue waiting 450 ms (measured). After a turn of the
+    // event loop the request has gone on.
+    const sent = new Promise<void>((resolve) => setImmediate(resolve)).then(() =>
+      this.#emit('action', coverage, at, traceId, before),
+    );
+    const logged = sent.then(
       () =>
         this.#log(
           `request read for ${leaving.method} ${leaving.path}: ${readMs.toFixed(2)} ms, trace ${traceId}`,
@@ -1062,7 +1068,7 @@ export class BrowserCollector {
           `could not send the read before ${leaving.method} ${leaving.path}: ${(err as Error).message}`,
         ),
     );
-    this.#beforeSends.set(traceId, sent);
+    this.#beforeSends.set(traceId, logged);
   }
 
   /**

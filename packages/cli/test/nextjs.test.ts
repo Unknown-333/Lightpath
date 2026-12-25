@@ -3,14 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  detectNext,
-  findEdgeFiles,
-  NEXT_CONFIG_FILES,
-  nextBundler,
-  nextDevArgs,
-  type PackageJson,
-} from '../src/detect.js';
+import { detectNext, NEXT_CONFIG_FILES, nextBundler, nextDevArgs, type PackageJson } from '../src/detect.js';
 import { envCommand, nextChecks, nodeOptionsResult, scriptNodeOptions } from '../src/doctor.js';
 import { AGENT_SETUP, BLOCK_START, devCommand, type InitAgent, init } from '../src/init.js';
 import { parseJsonc } from '../src/jsonc.js';
@@ -139,34 +132,20 @@ describe('nextDevArgs and nextBundler', () => {
   });
 });
 
-describe('findEdgeFiles', () => {
-  it('lists edge routes and edge middleware, and leaves Node.js code out', () => {
-    write('middleware.ts', "export function middleware() {}\nexport const config = { matcher: '/lab' };\n");
-    write(
-      'src/middleware.ts',
-      "export const config = { runtime: 'nodejs' };\nexport function middleware() {}\n",
-    );
-    write('proxy.ts', 'export function proxy() {}\n');
-    write('app/api/edge/route.ts', "export const runtime = 'edge';\nexport function GET() {}\n");
-    write('app/api/node/route.ts', "export const runtime = 'nodejs';\nexport function GET() {}\n");
-    write('src/app/x/page.tsx', 'export const runtime = "experimental-edge";\nexport default () => null;\n');
-    write(
-      'pages/api/e.ts',
-      "export const config = { runtime: 'edge' };\nexport default () => new Response('');\n",
-    );
-    write('pages/api/n.ts', 'export default function handler() {}\n');
-    write('app/node_modules/x/route.ts', "export const runtime = 'edge';\n");
-    write('app/.cache/route.ts', "export const runtime = 'edge';\n");
-    expect(findEdgeFiles(dir)).toEqual({
-      files: ['middleware.ts', 'app/api/edge/route.ts', 'src/app/x/page.tsx', 'pages/api/e.ts'],
-      truncated: false,
-    });
-  });
-});
-
 describe('lightpath init on a Next.js app', () => {
   const run = (agent: InitAgent, platform: NodeJS.Platform = 'linux') =>
     init({ cwd: dir, agent, version: V, tools: TOOLS, platform, out: (l) => lines.push(l) });
+
+  it('writes "url" with the basePath, and keeps a url that is already there (D-178)', async () => {
+    nextPkg({ dev: 'next dev --port=7844' });
+    install('16.5.3');
+    write('next.config.ts', "const nextConfig = { basePath: '/docs/' };\nexport default nextConfig;\n");
+    expect(await run('claude-code')).toBe(0);
+    expect(JSON.parse(read('lightpath.config.json')).url).toBe('http://localhost:7844/docs');
+    write('lightpath.config.json', JSON.stringify({ url: 'http://127.0.0.1:9000/docs' }));
+    await run('claude-code');
+    expect(JSON.parse(read('lightpath.config.json')).url).toBe('http://127.0.0.1:9000/docs');
+  });
 
   // An MCP config that already lists another server, in each agent's shape.
   const existing = {
@@ -262,6 +241,22 @@ describe('lightpath doctor on a Next.js app (nextChecks)', () => {
     return Object.fromEntries(await Promise.all(checks.map(async (c) => [c.name, await c.run()] as const)));
   };
 
+  it('fails under a basePath until "url" holds it, with the exact url (D-178)', async () => {
+    nextPkg({ dev: 'next dev -p 7844 -H 127.0.0.1' });
+    install('16.5.3');
+    write('next.config.mjs', "export default { basePath: '/base', reactStrictMode: false };\n");
+    expect((await results())['Next.js basePath']).toEqual({
+      ok: false,
+      detail:
+        'next.config sets basePath /base, but lightpath.config.json has no "url", so Lightpath would open a 404 page. Fix: set "url" in lightpath.config.json to: http://127.0.0.1:7844/base',
+    });
+    write('lightpath.config.json', JSON.stringify({ url: 'http://127.0.0.1:7844/base' }));
+    expect((await results())['Next.js basePath']).toEqual({
+      ok: true,
+      detail: '/base; url is http://127.0.0.1:7844/base',
+    });
+  });
+
   it('has no checks for an app that is not Next.js', async () => {
     write('package.json', JSON.stringify({ scripts: { dev: 'vite' } }));
     expect(await nextChecks(dir)).toEqual([]);
@@ -276,7 +271,6 @@ describe('lightpath doctor on a Next.js app (nextChecks)', () => {
       'Next.js version': { ok: true, detail: 'next 16.5.3 (tested: 16.5.x); app' },
       'Next.js dev command': { ok: true, detail: '"dev" is next dev (Turbopack)' },
       NODE_OPTIONS: { ok: true, detail: 'not set' },
-      'Edge runtime': { ok: true, detail: 'none found (middleware, app)' },
     });
   });
 
@@ -396,19 +390,6 @@ describe('lightpath doctor on a Next.js app (nextChecks)', () => {
     expect(await devCheck('node dev.mjs', '16.5.3')).toEqual({
       ok: true,
       detail: '"dev" is node dev.mjs, which doesn\'t run next dev directly; not checked',
-    });
-  });
-
-  it('warns about edge routes and edge middleware, naming the files', async () => {
-    nextPkg();
-    install('16.5.3');
-    write('src/middleware.ts', 'export function middleware() {}\n');
-    write('src/app/api/edge/route.ts', "export const runtime = 'edge';\n");
-    expect((await results())['Edge runtime']).toEqual({
-      ok: true,
-      warn: true,
-      detail:
-        "Edge runtime code isn't traced: src/middleware.ts, src/app/api/edge/route.ts. A route runs on Node.js without its runtime = 'edge' setting. middleware runs on the Edge runtime unless its config sets runtime: 'nodejs'",
     });
   });
 });

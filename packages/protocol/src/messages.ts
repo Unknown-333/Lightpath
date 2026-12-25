@@ -40,6 +40,8 @@ export const DeltaMessage = z.object({
   endedAt: epochMs,
   overlapped: z.array(TraceId).optional(),
   shared: SharedWork.optional(),
+  /** D-179: ids of workspace scripts first parsed during this request. Optional for older agents. */
+  loaded: z.array(z.string()).optional(),
   request: RequestInfo.optional(),
   /** Browser only: this delta ends when that request left the page (D-116). `path` has no query. */
   beforeRequest: z

@@ -106,11 +106,25 @@ export function problemLines(trace: Trace): string[] {
   if (follow) out.push(follow);
   const shared = sharedLine(trace);
   if (shared) out.push(shared);
-  const next = nextLine(trace);
-  if (next) out.push(next);
   const held = heldLine(trace);
   if (held) out.push(held);
+  out.push(...loadedLines(trace));
   return out;
+}
+
+/**
+ * D-179: a request that compiled a route or loaded a module for the first time ran that module's
+ * top level (imports, constants, declarations) inside its window, so those lines are in the trace.
+ * One line per request, at most 3 requests.
+ */
+export function loadedLines(trace: Trace): string[] {
+  return trace.requests
+    .filter((r) => r.loaded?.length)
+    .slice(0, 3)
+    .map(
+      (r) =>
+        `limit (cold): ${r.method} ${r.path} loaded ${r.loaded?.join(', ')} while it ran; their top-level lines (imports, constants, declarations) count as run in this trace`,
+    );
 }
 
 /**
@@ -124,16 +138,6 @@ export function heldLine(trace: Trace): string | undefined {
   return redact(
     `limit (overlap): ${h.method} ${h.path.split('?')[0]} was held ${h.ms.toLocaleString('en-US')} ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath`,
   );
-}
-
-/**
- * D-179: once per trace with a request `next dev` served. These parts of a Next.js app run where
- * the Node agent can't see them, so their lines are never in the trace, ran or not.
- */
-export function nextLine(trace: Trace): string | undefined {
-  if (!trace.requests.some((r) => r.framework === 'next')) return undefined;
-  // The `limit (<code>):` form is the one scripts/accuracy checks (its README, section 4).
-  return "limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace";
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;

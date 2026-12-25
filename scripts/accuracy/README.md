@@ -102,7 +102,6 @@ show a difference.
 | `websocket`        | `websocket`: the click sends a WebSocket message; the server answers                                               | code run by WebSocket messages, on the server or by late replies, is not in the trace |
 | `overlap`          | `overlap-a`: two requests run at once                                                                              | the trace can hold code from the other request                                        |
 | `release-boundary` | `press-release`: the press read is over budget (forced with a 0 ms budget; a 3,000-function page measured locally) | press-time handlers (`pointerdown`, `mousedown`) are not in the trace                 |
-| `edge`             | `next-edge`, `next-middleware`: a route handler with `runtime = 'edge'`, and `middleware.ts`                       | code on the Edge runtime (edge route handlers, middleware) is not in the trace        |
 
 ## 5. Next.js
 
@@ -142,7 +141,7 @@ Rules on top of the marks, for every Next.js scenario:
 - `next-overlap` fetches `GET /api/slow` and calls a server action at the same time. Both requests
   must be in the trace, and the answer must say `overlapped with another request` (the wording
   `run_action` uses today).
-- `next-edge` and `next-middleware` must have a `limit (edge):` line (section 4).
+- `next-edge` and `next-middleware` check their marks: on next 16.5.3, middleware and `runtime = 'edge'` routes run in the Node process Lightpath traces, and their lines are right (D-179).
 
 | Scenario                 | Action                              | Fixture file (marks)                                                      | Expected, in short                                                                                      |
 | ------------------------ | ----------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -154,8 +153,8 @@ Rules on top of the marks, for every Next.js scenario:
 | `next-pages-api`         | `GET /api/legacy?n=21`              | `pages/api/legacy.ts` 5-14                                                | `handler` ×1, the 405 branch 0, `?? 0` named as not run                                                 |
 | `next-server-component`  | `GET /server-page`                  | `app/server-page/page.tsx` 5-15                                           | `ServerPage` ×1, the empty branch 0, the `.map` arrow ×3                                                |
 | `next-suspense`          | `GET /suspense-page`                | `app/suspense-page/Slow.tsx` 4-11                                         | `Slow` ×1, `Slow.when` ×1, every line ran, also after `await`                                           |
-| `next-edge`              | `GET /api/edge`                     | `app/api/edge/route.ts` 6-11                                              | the lines ran (truth), and `limit (edge):` stated                                                       |
-| `next-middleware`        | `GET /api/mw/hello`                 | `middleware.ts` 7-12                                                      | the lines ran (truth), and `limit (edge):` stated                                                       |
+| `next-edge`              | `GET /api/edge`                     | `app/api/edge/route.ts` 6-11                                              | the lines ran, checked against the marks                                                                |
+| `next-middleware`        | `GET /api/mw/hello`                 | `middleware.ts` 7-12                                                      | the lines ran, checked against the marks                                                                |
 | `next-unmapped`          | `GET /api/vendor`                   | none                                                                      | `vendor/legacy.cjs [unmapped source]`, no lines for it                                                  |
 | `next-cold-module`       | `GET /api/cold` (never warmed)      | `lib/cold.ts` 8-16                                                        | top level ran x1, both `export function` lines x1, `neverCalled`'s body 0                               |
 | `next-client-handler`    | click `Add one` on `/lab`           | `app/lab/Lab.tsx` 8-22                                                    | `Counter` ×1 (re-render), `increment` ×1, `reset`'s body 0, `'even'` named as not run                   |

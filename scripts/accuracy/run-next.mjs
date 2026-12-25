@@ -13,7 +13,9 @@ const KNOWN = [
     scenario: 'next-server-action',
     variant: 'webpack',
     kind: 'isolation',
-    why: "webpack runs the server actions module's registration again on each action request, and that code maps to each action's export line (slowAction's line 18); the function's body stays 0 (CI on 3 systems and local)",
+    path: 'app/lab/actions.ts',
+    line: 18,
+    why: "next dev --webpack evaluates app/lab/actions.ts again on every action request, also after the warm-up action (the answer says 'limit (cold): POST /lab loaded app/lab/actions.ts'); its top level covers the 'export ' of slowAction's line 18, while slowAction's body stays 0 (CI on 3 systems and local, D-179)",
   },
   {
     kind: 'unknown',
@@ -25,6 +27,7 @@ const knownWhy = (variant, m) =>
     (k) =>
       (!k.scenario || k.scenario === m.scenario) &&
       k.kind === m.kind &&
+      (!k.path || (k.path === m.path && k.line === m.line)) &&
       (!k.variant || k.variant === variant),
   )?.why;
 

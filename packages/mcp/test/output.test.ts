@@ -179,20 +179,17 @@ describe('summarizeTrace (design section 6.1)', () => {
     );
   });
 
-  it('states the Next.js limits once when next dev served a request (D-179)', () => {
+  it('says which files a request loaded for the first time (D-179)', () => {
     const [r] = checkout.requests;
     if (!r) throw new Error('bad fixture');
-    expect(summarizeTrace(checkout)).not.toContain('limit (edge):');
-    const lines = summarizeTrace({
+    expect(summarizeTrace(checkout)).not.toContain('limit (cold):');
+    const text = summarizeTrace({
       ...checkout,
-      requests: [
-        { ...r, framework: 'next' },
-        { ...r, path: '/api/stock', framework: 'next' },
-      ],
-    }).split('\n');
-    expect(lines.filter((l) => l.startsWith('limit (edge):'))).toEqual([
-      "limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace",
-    ]);
+      requests: [{ ...r, loaded: ['lib/cold.ts', 'app/api/cold/route.ts'] }],
+    });
+    expect(text.split('\n')).toContain(
+      `limit (cold): ${r.method} ${r.path} loaded lib/cold.ts, app/api/cold/route.ts while it ran; their top-level lines (imports, constants, declarations) count as run in this trace`,
+    );
   });
 
   it('says when the first request was held for the coverage read (D-179)', () => {

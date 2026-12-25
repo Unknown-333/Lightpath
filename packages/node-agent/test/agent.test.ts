@@ -8,7 +8,7 @@ import { Agent } from '../src/agent.js';
 import { normalizeRoot } from '../src/config.js';
 import type { InspectorSession, ParsedScript } from '../src/inspector.js';
 
-type Script = Omit<ParsedScript, 'scriptId'>;
+type Script = Omit<ParsedScript, 'scriptId' | 'parsedAt'> & { parsedAt?: number };
 
 const base = mkdtempSync(join(tmpdir(), 'lightpath-agent-'));
 const root = join(base, 'app');
@@ -33,7 +33,7 @@ function chunk(name: string, sources: string[]): Script {
 
 /** Runs one tagged request over `scripts` and returns what the agent sent. */
 function run(scripts: Script[]): IngestMessage[] {
-  const byId = new Map(scripts.map((s, i) => [String(i), { ...s, scriptId: String(i) }]));
+  const byId = new Map(scripts.map((s, i) => [String(i), { parsedAt: 0, ...s, scriptId: String(i) }]));
   const coverage: ScriptCoverage[] = scripts.map((s, i) => ({
     scriptId: String(i),
     url: s.url,
@@ -111,6 +111,21 @@ describe('Next.js build output (D-173, D-174)', () => {
       '1',
     ]);
     expect(sourcesSent(sent)).toEqual(['same']);
+  });
+
+  it('lists the workspace scripts first parsed during the request (D-179)', () => {
+    const sent = run([
+      { url: url(root, 'old.js'), hash: 'old', length: 10, sourceMapURL: '' },
+      {
+        url: url(root, 'cold.js'),
+        hash: 'cold',
+        length: 10,
+        sourceMapURL: '',
+        parsedAt: Date.now() + 60_000,
+      },
+    ]);
+    const delta = sent.find((m) => m.type === 'delta' && m.phase === 'action');
+    expect(delta?.type === 'delta' && delta.loaded).toEqual(['1']);
   });
 
   it('keeps a workspace script with no map comment as it was', () => {

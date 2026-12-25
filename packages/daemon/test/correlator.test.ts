@@ -241,28 +241,12 @@ describe('Correlator', () => {
     expect(trace?.unmapped).toEqual([{ path: '.next/server/chunk.js', reason: 'no-source-map' }]);
   });
 
-  it('marks requests served by next dev (D-179)', () => {
+  it('names the files of scripts the request loaded for the first time (D-179)', () => {
     const { store, send } = setup();
-    send(
-      {
-        type: 'hello',
-        protocolVersion: 1,
-        kind: 'node',
-        pid: 2,
-        processTitle: 'C:\\app\\node_modules\\next\\dist\\server\\lib\\start-server.js',
-        cwd: '/repo',
-        runtime: { name: 'node', version: '24' },
-      },
-      'node-next',
-    );
-    send(
-      { type: 'scripts', scripts: [{ scriptId: '9', url, hash: 'h1', length: source.length }] },
-      'node-next',
-    );
-    send(delta('t_abc123def456'), 'node-next');
+    send({ ...delta('t_abc123def456'), loaded: ['9'] } as IngestMessage);
     send(delta('t_bbbbbbbbbbbb'));
-    expect(store.get('t_abc123def456')?.requests[0]?.framework).toBe('next');
-    expect(store.get('t_bbbbbbbbbbbb')?.requests[0]).not.toHaveProperty('framework');
+    expect(store.get('t_abc123def456')?.requests[0]?.loaded).toEqual(['server/orders.js']);
+    expect(store.get('t_bbbbbbbbbbbb')?.requests[0]).not.toHaveProperty('loaded');
   });
 
   it('keeps how long the first request was held for the read before it (D-179)', () => {

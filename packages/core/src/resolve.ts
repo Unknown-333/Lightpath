@@ -83,7 +83,10 @@ function inWorkspace(absolute: string, ctx: ResolveContext, generated = false): 
     if (rel === undefined) continue;
     // `.next-internal/` is Turbopack's virtual folder for Next's loaders (the server actions loader).
     if (generated || /(^|\/)\.next(-internal)?\//.test(rel)) {
-      return { kind: 'dropped', reason: 'no-source-map', path: rel, generated: true };
+      // Turbopack names some modules with a label after the path, `actions.mjs (server actions
+      // loader)`: the label isn't part of the file's path.
+      const path = rel.replace(/ \([^()/]*\)$/, '');
+      return { kind: 'dropped', reason: 'no-source-map', path, generated: true };
     }
     if (ctx.ignore?.length && ignoreMatcher(ctx.ignore)(rel)) return { kind: 'dropped', reason: 'ignored' };
     if (ctx.exists && !ctx.exists(absolute)) return { kind: 'dropped', reason: 'no-source-map', path: rel };

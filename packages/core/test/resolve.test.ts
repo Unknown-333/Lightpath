@@ -145,6 +145,11 @@ describe('resolveFile with Next.js', () => {
     ['http://localhost:3000/docs/_next/static/chunks/app/page.js', 'docs/_next/static/chunks/app/page.js'], // basePath
     ['file:///C:/Users/me/site/.next/dev/server/chunks/ssr/a._.js', '.next/dev/server/chunks/ssr/a._.js'],
     ['C:\\Users\\me\\site\\.next\\server\\app\\page.js', '.next/server/app/page.js'],
+    // Turbopack's label after the path is not part of it.
+    [
+      'file:///C:/Users/me/site/.next-internal/server/app/lab/page/actions.mjs (server actions loader)',
+      '.next-internal/server/app/lab/page/actions.mjs',
+    ],
   ])('%s is generated output, dropped with its path', (url, path) => {
     expect(resolveFile(url, next)).toEqual({
       kind: 'dropped',

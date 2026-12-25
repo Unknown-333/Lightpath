@@ -45,8 +45,8 @@ export const NEXT_CASES = [
   { id: 'next-pages-api', request: '/api/legacy?n=21' },
   { id: 'next-server-component', request: '/server-page' },
   { id: 'next-suspense', request: '/suspense-page' },
-  { id: 'next-edge', request: '/api/edge', limit: 'edge' },
-  { id: 'next-middleware', request: '/api/mw/hello', limit: 'edge' },
+  { id: 'next-edge', request: '/api/edge' },
+  { id: 'next-middleware', request: '/api/mw/hello' },
   { id: 'next-unmapped', request: '/api/vendor', unmapped: 'vendor/legacy.cjs' },
   // Never warmed: the request compiles the route and evaluates lib/cold.ts (its top level is in the marks).
   { id: 'next-cold-module', request: '/api/cold', cold: true },
@@ -241,10 +241,8 @@ export function checkNext(variant, c, scenarios, trace, answer) {
     if (code && limitLine(answer, code)) m.stated = true;
     out.push(m);
   }
-  if (c.limit) {
-    const stated = limitLine(answer, c.limit);
-    for (const m of out) m.stated = Boolean(stated);
-    if (!stated) out.push(mismatch(c.id, 'limit', `limit (${c.limit}): line`, 'none'));
-  }
+  // A limit line excuses only the difference it names (statedBy above), never a line mark.
+  if (c.limit && !limitLine(answer, c.limit))
+    out.push(mismatch(c.id, 'limit', `limit (${c.limit}): line`, 'none'));
   return { variant, scenario: c.id, mismatches: out, answer, traceId: trace?.id };
 }

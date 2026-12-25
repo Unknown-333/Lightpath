@@ -1,6 +1,6 @@
 # Lightpath with Next.js
 
-Lightpath traces a Next.js app under `next dev`: the browser lines a click ran, and the server lines of the requests it sent (route handlers, server actions and Pages API routes), mapped to your own `.ts` and `.tsx` files, with the lines that did not run. Tested with Next.js 16.5.3 and Node 22.12 or newer, under Turbopack (`next dev`, the default in Next 16) and webpack (`next dev --webpack`).
+Lightpath traces a Next.js app under `next dev`: the browser lines a click ran, and the server lines of the requests it sent (route handlers, server actions, Pages API routes, middleware and `runtime = 'edge'` routes), mapped to your own `.ts` and `.tsx` files, with the lines that did not run. Tested with Next.js 16.5.3 and Node 22.12 or newer, under Turbopack (`next dev`, the default in Next 16) and webpack (`next dev --webpack`).
 
 ## Set up
 
@@ -9,7 +9,18 @@ npx @lightpath-dev/cli init --agent <agent>
 npx @lightpath-dev/cli doctor
 ```
 
-`init` finds a Next.js app by `next` in `package.json` plus a `next.config.*` file or a script that runs `next dev`. It writes your `dev` script as the command Lightpath runs, and keeps the block Next writes into `AGENTS.md`. `doctor` checks the Next.js version, the dev command, `NODE_OPTIONS` and Edge runtime files, and prints the command that fixes each problem ([D-178](../decisions.md)).
+`init` finds a Next.js app by `next` in `package.json` plus a `next.config.*` file or a script that runs `next dev`. It writes your `dev` script as the command Lightpath runs, and keeps the block Next writes into `AGENTS.md`. When `next.config.*` sets `basePath`, it also writes `"url"` with that path (for `basePath: '/docs'` and `next dev -p 7844`: `http://localhost:7844/docs`), because `next dev` prints the bare origin, which is a 404 page.
+
+`doctor` checks the Next.js version, the dev command, `NODE_OPTIONS` and the `basePath` URL, and prints the command that fixes each problem ([D-178](../decisions.md)). `doctor` is a Node program too, so a `NODE_OPTIONS` that stops Node stops `doctor` before it can say so: `--inspect-brk` waits for a debugger, and a `--require` of a missing file ends it with `MODULE_NOT_FOUND`. Clear it first, then run `doctor` again:
+
+```sh
+# PowerShell
+Remove-Item Env:NODE_OPTIONS
+# cmd
+set NODE_OPTIONS=
+# macOS and Linux
+unset NODE_OPTIONS
+```
 
 Then start your app through Lightpath as usual:
 
@@ -31,20 +42,19 @@ The reason is one of `no-source-map`, `map-over-cap` (a map over 3 MiB on the se
 
 ## Limits
 
-Every trace with a request `next dev` served says this in one line ([D-179](../decisions.md)):
+These lines appear in a trace when they apply ([D-179](../decisions.md)).
+
+A request that compiles a route or loads a module for the first time runs that module's top level (imports, constants, function declarations) inside the request, so those lines count as run. Under `next dev --webpack` this happens on every request, because webpack's dev server runs a route's modules again each time. The trace names the files:
 
 ```text
-limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace
+limit (cold): GET /api/cold loaded app/api/cold/route.ts, lib/cold.ts while it ran; their top-level lines (imports, constants, declarations) count as run in this trace
 ```
 
-Middleware and `runtime = 'edge'` routes run in Next's Edge sandbox, where the Node agent can't see them. `doctor` lists those files.
-
-Lightpath holds a click's first request while it reads the page's coverage. When that takes 50 ms or more (seen on Turbopack pages while another request of the same click was running), the trace says so, because the requests may then not run at the same time as they would without Lightpath, and are not marked overlapped:
+Lightpath holds a click's first request while it reads the page's coverage, usually under 10 ms. When the hold is 50 ms or more, the click's other requests may have run without it, so they may not be marked overlapped:
 
 ```text
 limit (overlap): GET /api/slow was held 560 ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath
 ```
-
 
 Also:
 

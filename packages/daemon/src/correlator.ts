@@ -39,12 +39,7 @@ interface AgentState {
   scripts: Map<string, ScriptInfo>;
   /** Functions this agent keeps running while idle (ARCHITECTURE 4.6, rule 2). */
   periodic: PeriodicFunctions;
-  /** D-179: the process is `next dev`'s server, so answers state Next.js limits. */
-  framework?: 'next';
 }
-
-/** `next dev` forks this file and runs every route in it (D-173, measured on 16.5.3). */
-const NEXT_SERVER = /[\\/]next[\\/]dist[\\/]server[\\/]lib[\\/]start-server\.js(\s|$)/;
 
 /** A phase while the trace is open; ordered and numbered when it is published (D-116). */
 interface OpenPhase {
@@ -117,7 +112,6 @@ export class Correlator {
           pid: message.pid,
           scripts: new Map(),
           periodic: new PeriodicFunctions(),
-          ...(NEXT_SERVER.test(message.processTitle) ? { framework: 'next' as const } : {}),
         });
         return;
       case 'scripts': {
@@ -262,6 +256,9 @@ export class Correlator {
     // D-164: a follow-up's lines are what run_action asked for, so the periodic rule (D-083) never
     // marks them background, even for a poll that also runs while idle.
     const followUp = delta.request !== undefined && this.#isFollowUp(pending, delta.startedAt);
+    // D-179: the workspace files of scripts first loaded during this request.
+    const loadedIds = new Set(delta.loaded ?? []);
+    const loaded: string[] = [];
 
     for (const coverage of delta.coverage) {
       const info = agent.scripts.get(coverage.scriptId);
@@ -315,6 +312,8 @@ export class Correlator {
         const fgLines = fgFiles.get(path);
         const foreground = fgLines !== undefined && [...fgLines.values()].some((c) => c > 0);
         this.#addFile(pending, path, agent.kind, lines, delta.startedAt, foreground);
+        if (loadedIds.has(coverage.scriptId) && loaded.length < 10 && !loaded.includes(path))
+          loaded.push(path);
       }
       for (const fn of fns) this.#addFunction(pending, phase, agent.kind, fn);
     }
@@ -330,7 +329,7 @@ export class Correlator {
         overlapped: (delta.overlapped?.length ?? 0) > 0,
         ...(followUp ? { follow: true } : {}),
         ...(delta.shared ? { shared: delta.shared } : {}),
-        ...(agent.framework ? { framework: agent.framework } : {}),
+        ...(loaded.length ? { loaded } : {}),
       });
     }
     // A browser trace ends only with traceEnd, after the frontend's own delta. Backend deltas

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching ANSI escape sequences is the point.
@@ -119,6 +119,42 @@ function isDir(path: string): boolean {
   }
 }
 
+/**
+ * `basePath: '/docs'` in the app's next.config file. Next serves every page under it, but `next dev`
+ * prints the bare origin, so the URL Lightpath finds in the output opens a 404 page.
+ * shortcut: a text match, so a basePath built at runtime isn't seen; load the config the way next
+ * does if a report needs that.
+ */
+export function nextBasePath(dir: string, next: NextApp): string | undefined {
+  if (!next.configFile) return undefined;
+  let text = '';
+  try {
+    text = readFileSync(join(dir, next.configFile), 'utf8');
+  } catch {
+    return undefined;
+  }
+  const m = /\bbasePath\s*:\s*(['"`])(\/[^'"`]*)\1/.exec(text);
+  return m?.[2] && m[2] !== '/' ? m[2].replace(/\/+$/, '') : undefined;
+}
+
+/** The page `next dev` serves with these args: `-H`/`--hostname` (default localhost), `-p`/`--port` (default 3000), then basePath. */
+export function nextAppUrl(args: readonly string[], basePath: string): string {
+  const value = (short: string, long: string) => {
+    const i = args.findIndex((a) => a === short || a === long);
+    if (i >= 0) return args[i + 1];
+    return args.find((a) => a.startsWith(`${long}=`))?.slice(long.length + 1);
+  };
+  const host = value('-H', '--hostname') ?? 'localhost';
+  const port = value('-p', '--port') ?? '3000';
+  return `http://${host}:${port}${basePath}`;
+}
+
+/** The app's page URL under `basePath`, from the host and port its dev script gives next dev. */
+export function nextUrl(next: NextApp, pkg: PackageJson, basePath: string): string {
+  const line = next.devScript ? pkg.scripts?.[next.devScript] : undefined;
+  return nextAppUrl((typeof line === 'string' ? nextDevArgs(line) : undefined) ?? [], basePath);
+}
+
 /** [major, minor, patch] of a version like 16.5.3 or 15.0.0-canary.1; undefined if it isn't one. */
 export function parseVersion(version: string): [number, number, number] | undefined {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
@@ -143,69 +179,4 @@ export function nextBundler(major: number, args: readonly string[]): 'turbopack'
   const webpack = args.includes('--webpack') || args.includes('--custom-webpack');
   if (major >= 16) return webpack && !turbo ? 'webpack' : 'turbopack';
   return turbo ? 'turbopack' : 'webpack';
-}
-
-/** `export const runtime = 'edge'` (App Router) or `runtime: 'edge'` in a config (Pages, middleware). */
-const EDGE_RUNTIME =
-  /export\s+const\s+runtime\s*=\s*['"](?:experimental-)?edge['"]|\bruntime\s*:\s*['"](?:experimental-)?edge['"]/;
-const NODE_RUNTIME = /\bruntime\s*:\s*['"]nodejs['"]/;
-const SOURCE_FILE = /\.(?:[cm]?[jt]sx?)$/;
-const MIDDLEWARE = /^middleware\.(?:[cm]?[jt]sx?)$/;
-/** Most files the edge scan reads, so a huge app folder can't make doctor slow. */
-export const EDGE_SCAN_LIMIT = 5000;
-
-/**
- * Files whose code runs in Next's Edge runtime, which the node-agent doesn't see: route files that
- * set the edge runtime, and middleware unless it sets `runtime: 'nodejs'` (next 16.5.3 runs
- * middleware on the edge by default, and proxy.ts always on Node.js; next/dist/build/entries.js).
- * Paths are relative to `dir`, with forward slashes.
- *
- * shortcut: a text match, so a commented-out `runtime = 'edge'` counts too; parse the file if
- * that ever shows up in a real report.
- */
-export function findEdgeFiles(dir: string): { files: string[]; truncated: boolean } {
-  const files: string[] = [];
-  let read = 0;
-  let truncated = false;
-  const text = (path: string) => {
-    try {
-      return statSync(path).size > 1_000_000 ? '' : readFileSync(path, 'utf8');
-    } catch {
-      return '';
-    }
-  };
-  for (const base of ['', 'src/']) {
-    for (const name of safeList(join(dir, base))) {
-      if (!MIDDLEWARE.test(name)) continue;
-      const code = text(join(dir, base, name));
-      if (!NODE_RUNTIME.test(code)) files.push(`${base}${name}`);
-    }
-  }
-  const walk = (rel: string) => {
-    for (const name of safeList(join(dir, rel))) {
-      if (name === 'node_modules' || name.startsWith('.')) continue;
-      const child = `${rel}/${name}`;
-      if (isDir(join(dir, child))) {
-        walk(child);
-      } else if (SOURCE_FILE.test(name)) {
-        if (read >= EDGE_SCAN_LIMIT) {
-          truncated = true;
-          return;
-        }
-        read++;
-        if (EDGE_RUNTIME.test(text(join(dir, child)))) files.push(child);
-      }
-      if (truncated) return;
-    }
-  };
-  for (const root of ['app', 'src/app', 'pages', 'src/pages']) if (isDir(join(dir, root))) walk(root);
-  return { files, truncated };
-}
-
-function safeList(path: string): string[] {
-  try {
-    return readdirSync(path).sort();
-  } catch {
-    return [];
-  }
 }

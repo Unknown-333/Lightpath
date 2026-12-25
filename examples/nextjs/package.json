@@ -4,8 +4,8 @@
   "type": "module",
   "description": "Example app for Lightpath's Next.js support: the Harbor invoices dashboard on the Next.js App Router",
   "scripts": {
-    "dev": "node dev.mjs",
-    "dev:webpack": "node dev.mjs --webpack",
+    "dev": "next dev -p 7800 -H 127.0.0.1",
+    "dev:webpack": "next dev --webpack -p 7800 -H 127.0.0.1",
     "lightpath": "node ../../packages/cli/dist/bin.js dev -- node dev.mjs",
     "lightpath:webpack": "node ../../packages/cli/dist/bin.js dev -- node dev.mjs --webpack",
     "typecheck": "tsc -p ."

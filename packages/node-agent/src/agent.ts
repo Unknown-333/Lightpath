@@ -168,6 +168,19 @@ export class Agent {
     if (coverage.length === 0 && phase === 'background') return;
     this.#pushSources(coverage);
     const overlapped = entry && entry.overlapped.size > 0 ? [...entry.overlapped] : undefined;
+    // D-179: workspace scripts V8 first parsed during this request (a route compiled, a module
+    // loaded on first use). Their top-level code ran inside the request, so it is in its lines.
+    const loaded = entry
+      ? coverage
+          .filter((s) => {
+            const script = this.#session.scripts.get(s.scriptId);
+            const info = script && this.#sentInfo.get(script.hash);
+            return (
+              script !== undefined && script.parsedAt >= startedAt && info !== undefined && !info.unmapped
+            );
+          })
+          .map((s) => s.scriptId)
+      : [];
     const shared = entry ? this.#shared(entry) : undefined;
     this.#send({
       type: 'delta',
@@ -179,6 +192,7 @@ export class Agent {
       ...(entry ? { request: entry.request } : {}),
       ...(overlapped ? { overlapped } : {}),
       ...(shared ? { shared } : {}),
+      ...(loaded.length ? { loaded } : {}),
     });
   }
 

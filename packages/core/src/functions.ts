@@ -212,7 +212,6 @@ function mappingSpans(tracer: TraceMap, index: LineIndex): MappingSpan[] {
   return out;
 }
 
-/** The last span starting at or before `offset`. */
 /** The first span that starts after `offset`. */
 function spanAfter(spans: readonly MappingSpan[], offset: number): MappingSpan | undefined {
   let lo = 0;
@@ -229,6 +228,7 @@ function spanAfter(spans: readonly MappingSpan[], offset: number): MappingSpan |
   return found;
 }
 
+/** The last span starting at or before `offset`. */
 function spanAt(spans: readonly MappingSpan[], offset: number): MappingSpan | undefined {
   let lo = 0;
   let hi = spans.length - 1;

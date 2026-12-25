@@ -10,12 +10,12 @@ import pc from 'picocolors';
 import { CONFIG_FILE, ConfigError, loadConfig } from './config.js';
 import {
   detectNext,
-  EDGE_SCAN_LIMIT,
-  findEdgeFiles,
   NEXT_TESTED,
   type NextApp,
+  nextBasePath,
   nextBundler,
   nextDevArgs,
+  nextUrl,
   type PackageJson,
   parseVersion,
 } from './detect.js';
@@ -498,8 +498,40 @@ export async function nextChecks(
       run: async () => nextDevResult(cwd, configFile, pkg as PackageJson, next, env, platform),
     },
     { name: 'NODE_OPTIONS', run: async () => nodeOptionsResult(env.NODE_OPTIONS, agentPath, platform) },
-    { name: 'Edge runtime', run: async () => edgeResult(cwd, next) },
+    ...(nextBasePath(cwd, next)
+      ? [
+          {
+            name: 'Next.js basePath',
+            run: async () => basePathResult(cwd, configFile, pkg as PackageJson, next),
+          },
+        ]
+      : []),
   ];
+}
+
+/**
+ * D-178: under a basePath, next dev prints the bare origin, a 404 page, so `url` in the config must
+ * hold the path. Only called when next.config sets one.
+ */
+async function basePathResult(
+  cwd: string,
+  configFile: string | undefined,
+  pkg: PackageJson,
+  next: NextApp,
+): Promise<CheckResult> {
+  const basePath = nextBasePath(cwd, next) ?? '';
+  const url = await loadConfig(cwd, configFile).then(
+    (l) => l?.config.url,
+    () => undefined,
+  );
+  const want = nextUrl(next, pkg, basePath);
+  const path = url ? new URL(url).pathname.replace(/\/+$/, '') : undefined;
+  if (path === basePath || path?.startsWith(`${basePath}/`))
+    return { ok: true, detail: `${basePath}; url is ${url}` };
+  return {
+    ok: false,
+    detail: `next.config sets basePath ${basePath}, but ${url ? `"url" is ${url}` : `${CONFIG_FILE} has no "url"`}, so Lightpath would open a 404 page. Fix: set "url" in ${CONFIG_FILE} to: ${want}`,
+  };
 }
 
 function nextVersionResult(next: NextApp, pm: PackageManager): CheckResult {
@@ -711,31 +743,5 @@ export function nodeOptionsResult(
   return {
     ok: true,
     detail: `${raw} (lightpath dev adds its --require to it${notes.length ? `; ${notes.join('; ')}` : ''})`,
-  };
-}
-
-function edgeResult(cwd: string, next: NextApp): CheckResult {
-  const { files, truncated } = findEdgeFiles(cwd);
-  const more = truncated ? ` (stopped after ${EDGE_SCAN_LIMIT} files)` : '';
-  if (files.length === 0) {
-    return {
-      ok: true,
-      detail: `none found (middleware, ${next.routers.join(', ') || 'no app or pages'})${more}`,
-    };
-  }
-  const isMiddleware = (f: string) => /(?:^|\/)middleware\.[^/]+$/.test(f);
-  const shown = `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${files.length - 5} more` : ''}`;
-  return {
-    ok: true,
-    warn: true,
-    detail: `Edge runtime code isn't traced: ${shown}${
-      files.some((f) => !isMiddleware(f))
-        ? ". A route runs on Node.js without its runtime = 'edge' setting"
-        : ''
-    }${
-      files.some(isMiddleware)
-        ? ". middleware runs on the Edge runtime unless its config sets runtime: 'nodejs'"
-        : ''
-    }${more}`,
   };
 }

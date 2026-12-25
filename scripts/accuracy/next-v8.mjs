@@ -9,15 +9,14 @@
 //
 // Usage: node scripts/accuracy/next-v8.mjs [turbopack|webpack] [--json <file>]
 //
-// Turbopack runs server code from files under .next/ with external maps, which Node keeps in the
-// coverage file's source-map-cache, so every line can be checked. `next dev --webpack` runs each
-// module through eval (`webpack-internal://`); Node's coverage output has neither the source nor
-// the map of eval'd code (also with --enable-source-maps, measured on Node 24.13), so the webpack run
-// can't place any line and is not a cross-check. CI runs it for Turbopack only.
+// Where the map comes from: Node's source-map-cache in the coverage file (Turbopack's .next/ files,
+// keys URL-encoded); the .map next to a .next/ file Next ran through `vm` (Edge runtime chunks, which
+// Node doesn't cache); and for `next dev --webpack`, whose modules run through eval and are in neither,
+// the module's own string and inline map read from the .next/ chunk that holds it (`evalModule`).
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   NEXT_CASES,
@@ -98,7 +97,11 @@ function mapCoverageFile(file) {
     if (onDisk && !script.url.replace(/\\/g, '/').toLowerCase().includes(MARKER)) continue;
     if (script.url.startsWith('node:')) continue;
     // Node keys the cache by the encoded file URL (`%5Broot-of-the-server%5D`), V8 reports it as is.
-    const entry = cache[script.url] ?? cacheByDecoded.get(safeDecode(script.url));
+    const entry =
+      cache[script.url] ??
+      cacheByDecoded.get(safeDecode(script.url)) ??
+      (kind === 'webpack-internal' ? evalModule(script.url) : undefined) ??
+      (kind === '.next' ? fileWithMap(script.url) : undefined);
     if (!entry?.data || !entry.lineLengths) {
       scripts.push({ url: script.url, kind, mapped: 'no map in Node source-map-cache' });
       // A fixture file run as is (no map): its own lines. Offsets need the file's own text.
@@ -157,6 +160,83 @@ function mapCoverageFile(file) {
     });
   }
   return { counts, scripts };
+}
+
+/**
+ * The source V8 ran for a webpack `eval` module, and its inline map, read from the `.next/` chunk
+ * that holds it: webpack writes each module as `eval(… "<code>\n//# sourceURL=<url>\n//#
+ * sourceMappingURL=data:…" …)`, a JSON string. Node's coverage file has neither for eval'd code.
+ */
+function evalModule(url) {
+  const needle = `//# sourceURL=${url}`;
+  for (const file of nextChunks()) {
+    const text = readFileSync(file, 'utf8');
+    const at = text.indexOf(JSON.stringify(needle).slice(1, -1));
+    if (at < 0) continue;
+    // Back to the string's opening quote: the first unescaped `"` before `at` that follows `eval(`.
+    const evalAt = text.lastIndexOf('eval(', at);
+    const open = text.indexOf('"', evalAt);
+    let i = open + 1;
+    for (; i < text.length; i++) {
+      if (text[i] === '\\') i++;
+      else if (text[i] === '"') break;
+    }
+    let code;
+    try {
+      code = JSON.parse(text.slice(open, i + 1));
+    } catch {
+      continue;
+    }
+    const m =
+      /\/\/# sourceMappingURL=data:application\/json;(?:charset=utf-8;)?base64,([A-Za-z0-9+/=]+)/.exec(code);
+    if (!m) return undefined;
+    return {
+      data: JSON.parse(Buffer.from(m[1], 'base64').toString('utf8')),
+      lineLengths: code.split('\n').map((l) => l.length),
+    };
+  }
+  return undefined;
+}
+
+/**
+ * A `.next/` file and the `.map` next to it, read from disk. Next runs Edge runtime chunks (middleware,
+ * `runtime = 'edge'`) through `vm`, and Node keeps no map for those in its coverage file.
+ */
+function fileWithMap(url) {
+  try {
+    const path = url.startsWith('file:') ? fileURLToPath(url) : url;
+    const text = readFileSync(path, 'utf8');
+    const ref = /\/\/# sourceMappingURL=(\S+)\s*$/.exec(text)?.[1];
+    if (!ref || ref.startsWith('data:')) return undefined;
+    const mapPath = join(dirname(path), decodeURIComponent(ref));
+    return {
+      data: JSON.parse(readFileSync(mapPath, 'utf8')),
+      lineLengths: text.split('\n').map((l) => l.length),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The webpack server chunks of the fixture app, read when a module is looked up. */
+function nextChunks() {
+  const out = [];
+  const walk = (d) => {
+    let entries = [];
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.js')) out.push(p);
+    }
+  };
+  walk(join(nextRoot, '.next', 'dev', 'server'));
+  walk(join(nextRoot, '.next', 'server'));
+  return out;
 }
 
 function safeDecode(url) {
