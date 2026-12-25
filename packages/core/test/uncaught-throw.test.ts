@@ -41,11 +41,11 @@ beforeAll(async () => {
 });
 afterAll(() => session.disconnect());
 
-async function run(files: Record<string, string>, call: () => void): Promise<Map<string, ScriptCoverage>> {
+async function run(files: Record<string, string>, call: () => unknown): Promise<Map<string, ScriptCoverage>> {
   for (const [name, code] of Object.entries(files)) runInThisContext(code, { filename: `/repo/${name}` });
   await session.post('Profiler.takePreciseCoverage');
   try {
-    call();
+    await call();
   } catch {
     // The throw leaves the handler: that is the case under test.
   }
@@ -114,5 +114,108 @@ describe('a throw that leaves the caller with no catch (D-179)', () => {
         .files.get('route.js')
         ?.get(4),
     ).toBe(1);
+  });
+
+  it('follows a throw through 4 scripts (retest N1)', async () => {
+    const files: Record<string, string> = {
+      'chain1.js': 'function lvA(n) {\n  const v = lvB(n);\n  return v + 1;\n}\nglobalThis.__lp_chain = lvA;',
+      'chain2.js': 'function lvB(n) {\n  const v = lvC(n);\n  return v + 2;\n}',
+      'chain3.js': 'function lvC(n) {\n  const v = lvD(n);\n  return v + 3;\n}',
+      'chain4.js': "function lvD(n) {\n  if (n > 1) throw new Error('deep');\n  return n;\n}",
+    };
+    const cov = await run(files, () =>
+      (globalThis as unknown as Record<string, (n: number) => void>).__lp_chain?.(5),
+    );
+    // The caller first: the order that needs one pass per file.
+    const scripts = Object.entries(files).map(([name, source]) => ({
+      name,
+      coverage: cov.get(name) as ScriptCoverage,
+      source,
+    }));
+    const throwers = deltaThrowers(scripts);
+    for (const s of scripts.slice(0, 3))
+      expect(mapScript({ ...s, throwers }, ctx).unknown.get(s.name)).toEqual(
+        new Map([
+          [3, 2],
+          [4, 2],
+        ]),
+      );
+  });
+
+  it('counts .catch(h) and .then(a, h) on a rejection as caught, not on a sync throw (retest N2)', async () => {
+    const source = [
+      'async function pcLoad(n) {', //                              1
+      "  if (n > 1) throw new Error('no');", //                     2
+      '  return n;', //                                             3
+      '}', //                                                       4
+      'async function pcUse(n) {', //                               5
+      '  const a = await pcLoad(n).catch(() => -1);', //            6
+      '  const b = await pcLoad(n).then((x) => x, () => -2);', //   7
+      '  return a + b;', //                                         8
+      '}', //                                                       9
+      'function pcSync(n) {', //                                    10
+      "  if (n > 1) throw new Error('sync');", //                   11
+      '  return Promise.resolve(n);', //                            12
+      '}', //                                                       13
+      'function pcCall(n) {', //                                    14
+      '  const p = pcSync(n).catch(() => 0);', //                   15
+      '  return p;', //                                             16
+      '}', //                                                       17
+      'globalThis.__lp_pc = async (n) => [await pcUse(n), await pcCall(n)];',
+    ].join('\n');
+    const cov = await run({ 'pc.js': source }, () =>
+      (globalThis as unknown as Record<string, (n: number) => Promise<unknown>>).__lp_pc?.(5),
+    );
+    const result = mapScript({ coverage: cov.get('pc.js') as ScriptCoverage, source }, ctx);
+    expect(result.files.get('pc.js')?.get(8)).toBe(1);
+    // A sync throw leaves before `.catch` is called: the line after it didn't run.
+    expect(result.unknown.get('pc.js')).toEqual(
+      new Map([
+        [16, 15],
+        [17, 15],
+      ]),
+    );
+  });
+
+  it('does not take JSON.parse for a user parse that threw, and follows this.name( to a method (retest N3)', async () => {
+    const source = [
+      'function parse(t) {', //                                                           1
+      "  if (t === '') throw new Error('empty');", //                                     2
+      '  return t;', //                                                                   3
+      '}', //                                                                             4
+      'function ncRead(t) {', //                                                          5
+      '  const o = JSON.parse(t);', //                                                    6
+      '  return Object.keys(o).length;', //                                               7
+      '}', //                                                                             8
+      'class NcBox {', //                                                                 9
+      '  check(n) {', //                                                                  10
+      "    if (n > 1) throw new Error('big');", //                                        11
+      '    return n;', //                                                                 12
+      '  }', //                                                                           13
+      '  use(n) {', //                                                                    14
+      '    const v = this.check(n);', //                                                  15
+      '    return v;', //                                                                 16
+      '  }', //                                                                           17
+      '}', //                                                                             18
+      'async function ncRun() {', //                                                      19
+      "  const p = await Promise.resolve().then(() => parse('')).catch(() => 'none');", //  20
+      '  const n = ncRead(\'{"a":1}\');', //                                              21
+      '  try { new NcBox().use(5); } catch {}', //                                        22
+      '  return p + n;', //                                                               23
+      '}', //                                                                             24
+      'globalThis.__lp_nc = ncRun;',
+    ].join('\n');
+    const cov = await run({ 'nc.js': source }, () =>
+      (globalThis as unknown as Record<string, () => Promise<unknown>>).__lp_nc?.(),
+    );
+    const result = mapScript({ coverage: cov.get('nc.js') as ScriptCoverage, source }, ctx);
+    expect(result.files.get('nc.js')?.get(7)).toBe(1);
+    expect(result.files.get('nc.js')?.get(23)).toBe(1);
+    expect(result.unknown.get('nc.js')).toEqual(
+      new Map([
+        [16, 15],
+        [17, 15],
+      ]),
+    );
   });
 });

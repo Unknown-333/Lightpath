@@ -56,7 +56,7 @@ Lightpath holds a click's first request while it reads the page's coverage, usua
 limit (overlap): GET /api/slow was held 560 ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath
 ```
 
-A line after a call that threw, when nothing in the function caught the error (a route handler answering 500), is shown as `unknown`: V8 keeps no count after the call, so it can't say whether that line ran.
+A line after a call that threw, when nothing in the function caught the error (a route handler answering 500), is shown as `unknown`: V8 keeps no count after the call, so it can't say whether that line ran. The thrower is found by name through any number of files; a `.catch()` or `.then(ok, failed)` on the call counts as caught.
 
 A request with no trace header that ends while a traced one runs (`next dev`'s HMR files when a route compiles) leaves its lines in the traced request, which is then marked `overlapped with another request`.
 

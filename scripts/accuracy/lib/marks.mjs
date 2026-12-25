@@ -2,10 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
-const MARK = /(?:\/\/|\/\*|\{\/\*)!\s+(\d+|\+|\?)(?:\s+span:(.+?))?\s*(?:\*\/\}?)?\s*$/;
+const MARK = /(?:\/\/|\/\*|\{\/\*)!\s+(\d+|\+|\?|u)(?:\s+span:(.+?))?\s*(?:\*\/\}?)?\s*$/;
 
 /**
- * @typedef {{ line: number, expect: number | '+' | '?', span?: string, text: string }} Mark
+ * @typedef {{ line: number, expect: number | '+' | '?' | 'u', span?: string, text: string }} Mark
  * @typedef {{ id: string, files: Map<string, { marks: Mark[], fns: { name: string, count: number }[], ranges: [number, number][] }>, click?: string, limit?: string }} Scenario
  */
 
@@ -70,7 +70,7 @@ export function readScenarios(root, files) {
       const raw = m[1];
       current.marks.push({
         line: n,
-        expect: raw === '+' || raw === '?' ? raw : Number(raw),
+        expect: raw === '+' || raw === '?' || raw === 'u' ? raw : Number(raw),
         ...(m[2] ? { span: m[2].trim() } : {}),
         text: trimmed,
       });

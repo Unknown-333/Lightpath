@@ -26,6 +26,7 @@ Every code line inside a block ends with a mark, as a `//!` comment:
 | `0`             | The line did not run: it must not be shown as run. When a function the trace lists encloses the line, the function must list it as not run.                                        |
 | `+`             | The line ran; its count is not checked (a loop header holds code that runs once and code that runs every pass).                                                                    |
 | `?`             | No claim (a line of only braces and keywords, like `} else {`).                                                                                                                    |
+| `u`             | The line did not run, after a call that threw out of the function: the trace must show it as unknown (D-179), never as run.                                                        |
 | `span:<text>`   | After the mark: a part of this line did not run, and the trace must name it as not run (text containing `<text>`). A line marked `N` without `span:` must not have a not-run part. |
 
 `// @fn <name> <count>` lines list every function of the block that runs in the action and how often

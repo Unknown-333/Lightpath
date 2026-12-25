@@ -18,6 +18,7 @@ const KNOWN = [
     why: "next dev --webpack evaluates app/lab/actions.ts again on every action request, also after the warm-up action (the answer says 'limit (cold): POST /lab loaded app/lab/actions.ts'); its top level covers the 'export ' of slowAction's line 18, while slowAction's body stays 0 (CI on 3 systems and local, D-179)",
   },
   {
+    scenario: 'next-try-catch-finally',
     kind: 'unknown',
     why: 'a line that ran shows as unknown, not as run: inside a try whose catch ran, code with no counter of its own may come after the throw (D-153)',
   },

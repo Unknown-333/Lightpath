@@ -46,6 +46,36 @@ export function Overlap() { //! 1
   } //! ?
   return <p><button type="button" onClick={both}>Warm and save</button> {msg}</p>; //! 1
 } //! ?
+
+// @scenario next-client-catch
+// @click Load total
+// @fn readItem 1
+// @fn parse 1
+// @fn Loader 1
+// @fn load 1
+// @fn (anonymous) 1
+// @fn (anonymous) 1
+// @fn (anonymous) 1
+async function readItem(id: string): Promise<number> { //! 1
+  if (id === '') throw new Error('no such item'); //! 1
+  return id.length; //! 0
+} //! ?
+function parse(text: string): string { //! 1
+  if (text === '') throw new Error('empty'); //! 1
+  return text; //! 0
+} //! ?
+export function Loader() { //! 1
+  const [total, setTotal] = useState(''); //! 1
+  async function load() { //! 1
+    const n = await readItem('').catch(() => -1); //! 1
+    const p = await Promise.resolve() //! 1
+      .then(() => parse('')) //! 1
+      .catch(() => 'none'); //! 1
+    const size = Object.keys(JSON.parse('{"a":1}')).length; //! 1
+    setTotal(`${n} ${p} ${size}`); //! 1
+  } //! ?
+  return <p><button type="button" onClick={load}>Load total</button> {total}</p>; //! 1
+} //! ?
 // @end
 
 // Clicked once before the scenarios (lib/next.mjs), so ./actions.ts is loaded before any measured

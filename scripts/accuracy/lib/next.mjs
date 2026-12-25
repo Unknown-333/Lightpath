@@ -55,6 +55,8 @@ export const NEXT_CASES = [
   // lib/boom.ts throws and nothing catches it (500): line 12 after the call is unknown (D-179).
   { id: 'next-throw', request: '/api/boom?n=5', unknown: { path: 'app/api/boom/route.ts', lines: [12] } },
   { id: 'next-client-handler', click: 'button "Add one"' },
+  // D-179: a caught rejection and JSON.parse after a user parse threw keep every line run in the browser.
+  { id: 'next-client-catch', click: 'button "Load total"' },
   { id: 'next-server-action', click: 'button "Save note"' },
   {
     id: 'next-overlap',
