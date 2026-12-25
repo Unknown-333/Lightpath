@@ -344,13 +344,16 @@ export function createMcpServer(options: McpOptions): McpServer {
         // A daemon this server just started opens its browser a little later (design section 11),
         // and the app may still be rendering its first data then (seen in CI: the shop's product
         // rows weren't there yet). So right after a start, `no_browser` is retried up to the
-        // start wait, and `not_found` for up to 10 s more.
+        // start wait, and `not_found` and `not_actionable` for up to 10 s more.
+        // `not_actionable` presses nothing. Right after a cold start on a busy machine one browser
+        // round trip took up to 2.3 s, so the 1 s and 2 s actionability checks ran out on a
+        // button that was there and enabled (D-186, macOS CI).
         // That start may have been another tool's call; the wait ends with the start wait (QA M1).
         const deadline = started ? due : 0;
         browserDue = 0;
         let renderDeadline = Number.POSITIVE_INFINITY;
         while (started && !result.ok && Date.now() < deadline) {
-          if (result.error.code === 'not_found') {
+          if (result.error.code === 'not_found' || result.error.code === 'not_actionable') {
             if (renderDeadline === Number.POSITIVE_INFINITY)
               renderDeadline = Date.now() + STARTED_RENDER_WAIT_MS;
             if (Date.now() >= renderDeadline) break;
@@ -550,7 +553,7 @@ export interface Live {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** After an auto-start, how long run_action retries a target that isn't on the page yet. */
+/** After an auto-start, how long run_action retries a target that isn't on the page or can't take the press yet. */
 const STARTED_RENDER_WAIT_MS = 10_000;
 
 /** Most runs one run_action call may do with `times` (D-142). */
