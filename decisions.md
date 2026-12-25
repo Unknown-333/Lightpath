@@ -1575,6 +1575,7 @@ The Node agent and the Python agent have no runtime dependencies on purpose (D-0
 - Decision: bump only the packages whose shipped files changed since `v0.1.5` (D-107, D-162): `protocol` (`follow`, `TraceFollow`, `shared`; D-164, D-167), `node-agent` (the `shared` timer count, D-167; 0.1.0 to 0.1.6), `daemon` (follow-ups and `shared` in the correlator; D-164, D-167), `mcp` (`follow`, the follow and shared lines, the exports `lightpath open` uses; D-164, D-165, D-167), `browser` (the follow window, the sign-in hint's `lightpath login` sentence, the `SingletonLock` rule; D-163, D-164) and `cli` (`login`, `init --profile`, `open`, `follow` in the config, the terminal lines, and it pins the five). `core` stays at 0.1.2: no file under `packages/core` changed since `v0.1.5`. `@lightpath-dev/playwright` (D-166) is already 0.1.6 in `main` and is published for the first time, after `protocol`, `daemon` and `mcp` (its dependencies). Order: `protocol`, `node-agent`, `daemon`, `mcp`, `playwright`, `browser`, `cli`.
 - `server.json` and the root `Dockerfile` name `@lightpath-dev/cli` 0.1.6; `mcpName` is unchanged. The playwright package is not an MCP server, so it is not in `server.json`.
 - Nothing is published here. The owner's steps are in `goal/release-0.1.6.md`, outside the repo.
+- Fixes merged after this entry and before the release ride on these bumps: D-182 (`mcp`, `cli`), D-183 (`core`, `mcp`, `api-test`) D-184 (`browser`, `cli`, `api-test`) and D-185 (`browser`).
 - Revert: set the six versions, `server.json` and the `Dockerfile` back before anything is published.
 
 ### D-169 A plain-text `fill` target finds the field by its label or placeholder; the sign-in hint also follows `ambiguous`, presses Enter with `press`, and a CSS-looking text target gets "Did you mean css=" (amends D-139; round 17, item S1)
@@ -1726,6 +1727,15 @@ The Node agent and the Python agent have no runtime dependencies on purpose (D-0
 - Tests: unit tests in `packages/api-test/test/`. `examples/backends/api-test/` runs node:test and Vitest suites against a new Express app (`examples/backends/express/server.ts`, the same checkout as Fastify; examples/backends had no Express app) and the Fastify app: the order route's trace names `shared/checkout.ts`, lines found by text are lit or not run, no trace is `overlapped`, and with `LIGHTPATH_API_TEST=0` the same tests pass with no trace. CI job `api-test` runs them on 3 OS.
 - Rejected: an in-process mode for `supertest(app)` (the agent would read the test runner's own isolate; Vitest's workers are skipped tool processes by D-088's list, and its V8 coverage provider uses the same inspector); spawning `lightpath dev` (it writes `.lightpath/daemon.json` over a user's running one and brings the browser collector); a lock across test files (a lock file that a killed run leaves behind; the `overlapped` line says what happened instead).
 - Revert: delete `packages/api-test/`, `examples/backends/express/` and `examples/backends/api-test/`, the `express`, `vitest` and `@lightpath-dev/api-test` entries in `examples/backends/package.json`, the reference in `tsconfig.json`, the root `e2e:api-test` script, the CI job and `docs/api-test.md`.
+
+### D-181 0.1.8 moves every published package; `@lightpath-dev/api-test` is published for the first time
+
+- Date: 2026-12-25 (round 17, release item; written before the version bump)
+- No 0.1.7: the owner chose to release this round's work together with Next.js support (PR #102) as 0.1.8, so 0.1.8 follows 0.1.6.
+- Decision: bump only the packages whose published files changed since `v0.1.6` (D-107, D-168). After Next.js (#102) that is every one: `protocol` (D-174, D-179 trace fields), `core` (from 0.1.2: D-173, D-179, D-183), `node-agent` (D-172, D-173), `daemon` (D-175, D-179, D-186), `mcp` (D-171, D-182, D-183), `browser` (D-169, D-176, D-184, D-185), `cli` (D-171, D-178, D-182, D-184) and `playwright` (no source change, but its `package.json` pins the new `protocol`, `daemon` and `mcp`). `@lightpath-dev/api-test` (D-180) starts at 0.1.8. Order, by dependencies: `protocol`, `core`, `node-agent`, `daemon`, `mcp`, `playwright`, `api-test`, `browser`, `cli`.
+- `server.json` and the root `Dockerfile` name `@lightpath-dev/cli` 0.1.8; `mcpName` is unchanged. `api-test` is not an MCP server, so it is not in `server.json`.
+- Nothing is published here. The owner's steps are in `goal/release-0.1.8.md`, outside the repo.
+- Revert: set the nine versions, `server.json` and the `Dockerfile` back before anything is published.
 
 ### D-182 Auto-start stops `lightpath dev` cleanly on Windows, `lightpath dev` removes its discovery file on every exit, and the QA 0.1.8 tool fixes
 

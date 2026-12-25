@@ -492,3 +492,54 @@ cd $env:TEMP; npx -y @lightpath-dev/cli@0.1.6 --version   # lightpath/0.1.6 ...
 ```
 
 Then publish `server.json` (version 0.1.6) to the Official MCP Registry with `mcp-publisher login github`, `mcp-publisher validate` and `mcp-publisher publish`, only after `npm view @lightpath-dev/cli@0.1.6 mcpName` prints `io.github.Unknown-333/lightpath`. The root `Dockerfile` (Glama) installs cli 0.1.6, so a Glama build of `main` fails until the cli is on npm.
+
+## Releasing 0.1.8
+
+0.1.8 publishes 9 npm packages. `protocol`, `node-agent`, `daemon`, `mcp`, `playwright`, `browser` and `cli` move from 0.1.6 to 0.1.8, `core` from 0.1.2 to 0.1.8, and `@lightpath-dev/api-test` is published for the first time (D-107, D-181). There is no 0.1.7.
+
+| Package                     | Why                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------- |
+| `@lightpath-dev/protocol`   | unmapped-source and limit fields (D-174, D-179)                                        |
+| `@lightpath-dev/core`       | Next.js paths, the throw rule, ids with no secret word (D-173, D-179, D-183)           |
+| `@lightpath-dev/node-agent` | webpack sources and `eval` modules, `next dev` (D-172, D-173)                          |
+| `@lightpath-dev/daemon`     | bad maps, trace limits, whole discovery file (D-175, D-179, D-186)                     |
+| `@lightpath-dev/mcp`        | auto-start fixes, trace lines, `lightpath try` exports (D-171, D-182, D-183)           |
+| `@lightpath-dev/playwright` | no source change; pins the new `protocol`, `daemon` and `mcp`                          |
+| `@lightpath-dev/api-test`   | new: per-test traces for Node API tests (D-180)                                        |
+| `@lightpath-dev/browser`    | fill and `within` targets, external maps, exact fix lines (D-169, D-176, D-184, D-185) |
+| `@lightpath-dev/cli`        | `lightpath try`, Next.js in `init` and `doctor`, dev lifecycle (D-171, D-178, D-182)   |
+
+Steps 1 and 4 are as for 0.1.2, with `0.1.8` in place of `0.1.2`. The dry run in step 1 is:
+
+```powershell
+pnpm -r --filter @lightpath-dev/protocol --filter @lightpath-dev/core --filter @lightpath-dev/node-agent --filter @lightpath-dev/daemon --filter @lightpath-dev/mcp --filter @lightpath-dev/playwright --filter @lightpath-dev/api-test --filter @lightpath-dev/browser --filter @lightpath-dev/cli publish --dry-run   # 9 tarballs, all 0.1.8, sends nothing
+```
+
+Publish with `pnpm`, never `npm publish`: only pnpm turns `workspace:*` into real versions (an `npm pack` of `packages/api-test` keeps `workspace:*`). The cli's `prepack` builds `demo/invoices` for `lightpath try`. Publish in this order, so each package's dependencies are on npm before it:
+
+```powershell
+pnpm --filter @lightpath-dev/protocol publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/core publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/node-agent publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/daemon publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/mcp publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/playwright publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/api-test publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/browser publish --publish-wait-timeout 600000
+pnpm --filter @lightpath-dev/cli publish --publish-wait-timeout 600000
+```
+
+Check what npm serves:
+
+```powershell
+npm view @lightpath-dev/cli@0.1.8 dependencies              # browser, daemon, mcp, node-agent, protocol 0.1.8
+npm view @lightpath-dev/browser@0.1.8 dependencies          # core, protocol 0.1.8
+npm view @lightpath-dev/daemon@0.1.8 dependencies           # core, protocol 0.1.8
+npm view @lightpath-dev/playwright@0.1.8 dependencies       # daemon, mcp, protocol 0.1.8
+npm view @lightpath-dev/api-test@0.1.8 dependencies         # daemon, mcp, node-agent, protocol 0.1.8
+npm view @lightpath-dev/api-test@0.1.8 peerDependencies     # vitest >=3.2.0
+cd $env:TEMP; npx -y @lightpath-dev/cli@0.1.8 --version      # lightpath/0.1.8 ...
+cd $env:TEMP; npx -y @lightpath-dev/cli@0.1.8 try --no-open  # prints getSummary 14-28 ×1 not run: 16-27
+```
+
+Then publish `server.json` (version 0.1.8) to the Official MCP Registry with `mcp-publisher login github`, `mcp-publisher validate` and `mcp-publisher publish`, only after `npm view @lightpath-dev/cli@0.1.8 mcpName` prints `io.github.Unknown-333/lightpath`. The root `Dockerfile` (Glama) installs cli 0.1.8, so a Glama build of `main` fails until the cli is on npm.

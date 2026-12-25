@@ -1,6 +1,6 @@
 {
   "name": "@lightpath-dev/api-test",
-  "version": "0.1.6",
+  "version": "0.1.8",
   "description": "Node API tests with Lightpath: each test's output shows the server code its requests ran, one request at a time",
   "keywords": [
     "api-test",

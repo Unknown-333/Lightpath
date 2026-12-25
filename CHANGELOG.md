@@ -2,6 +2,65 @@
 
 All notable changes to Lightpath are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, any minor version can break things. Decision numbers (D-xxx) point into [decisions.md](decisions.md).
 
+## [0.1.8] - TBD (not published yet)
+
+Needs Node.js 22.12 or newer, as before.
+
+### Packages
+
+Only packages whose published files changed get 0.1.8 (D-107, D-181). This time that is all of them: `protocol`, `core` (from 0.1.2), `node-agent`, `daemon`, `mcp`, `playwright`, `browser` and `cli`, plus the new `@lightpath-dev/api-test` (D-180). Publish in this order: `protocol`, `core`, `node-agent`, `daemon`, `mcp`, `playwright`, `api-test`, `browser`, then `cli`. There is no 0.1.7: this release follows 0.1.6.
+
+### Added
+
+- Next.js (16.5.x, `next dev`, Turbopack or `--webpack`): `run_action` traces the browser lines a click ran and the server lines of its requests (route handlers, server actions, Pages API routes, middleware and `runtime = 'edge'` routes), mapped to your own `.ts` and `.tsx` files. `init` and `doctor` know a Next.js app ([docs/nextjs.md](docs/nextjs.md), D-173 to D-178).
+- A file that ran but can't be mapped to your files is named `[unmapped source] <path> (<reason>)`, never shown as your code (D-174).
+- A trace says which limits apply to it: modules a request loaded for the first time, and a request Lightpath held while it read the page (D-179).
+- `lightpath try` runs a small invoices app that ships inside the CLI, with one bug planted on purpose, clicks **Mark as paid** the way an agent would, and prints the trace an agent would read (`getSummary 14-28 ×1 not run: 16-27`). Then it opens the same trace as a `lightpath open` page. Nothing to install or set up besides Node.js and Chrome or Edge; everything stays on 127.0.0.1, and the temporary copy is deleted afterwards ([docs/try.md](docs/try.md), D-171).
+- New package `@lightpath-dev/api-test`: in `node --test` or Vitest API tests, each test gets the trace of the requests it sent (route, status, server files, lines that ran and lines that did not). Requests are sent one at a time so each trace is that request's own, which makes a suite slower; `LIGHTPATH_API_TEST=0` turns it off. `vitest` 3.2 or newer is an optional peer dependency ([docs/api-test.md](docs/api-test.md), D-180).
+- Bundled Node backends: when a webpack bundle runs from a parent folder (a monorepo), traces now name your real files instead of paths that don't exist, and webpack's `eval` devtools (such as `eval-cheap-module-source-map`) show lines instead of "no workspace code ran". esbuild and webpack bundles are now tested in CI. Limits, such as one line per mapping with cheap maps: [docs/bundled-backends.md](docs/bundled-backends.md) (D-172).
+
+### Changed
+
+- `run_action`: a plain-text `fill` target, such as `password`, now finds the field by its label or placeholder, among fields you can type in. Before, it could also match the label text and a "Forgot your password?" link and answer `ambiguous`. Click targets and `css=` or `<role> "<name>"` targets are unchanged (D-169).
+- On a sign-in page, an `ambiguous` answer now ends with the same sign-in hint a `not_found` answer has. A plain-text target that looks like CSS, such as `input[type=email]`, gets `Did you mean css=input[type=email]?` when that selector matches one element (D-169).
+- A function that resumed after an `await` now reads `checkout 21-25 resumed after await, not run after resuming: 21-22`, and adds `(only part of a line ran)` when every line is listed. It used to read `resumed not run: ...`, as if it never ran. The lines reported are the same (D-183).
+- A browser phase with no file to list, such as one whose code is all in an inline `<script>` or a dependency, is left out of the trace summary instead of printing an empty title. Backend phases keep their titles (D-183).
+
+### Fixed
+
+- Windows: daemon.json no longer stays after a Next.js agent session when the browser is slow to close. (D-187)
+- Windows: starting Lightpath no longer fails with EPERM while another program reads daemon.json. (D-187)
+- Lines after a call that threw out of its caller could show as run. They are now `unknown` when the throw is a `throw` statement in your code, in Node and browser code alike. Known limit: a runtime or library error in a call that isn't awaited, a `throw` inside a callback, or a function called under another name can still show the lines after the call as run; an awaited call that rejects is exact (D-179, [docs/nextjs.md](docs/nextjs.md#limits)).
+- `.lightpath/daemon.json` is written whole and then renamed into place, so a reader never sees half a file. Right after an auto-start, `run_action` tries again for up to 10 s when the button is not yet ready to press (D-186).
+- The sign-in hint's ready-made call for a form with no submit button now presses Enter. It used to click the last field instead (D-169).
+- `run_action` right after another tool had auto-started `lightpath dev` (for example `list_traces` first) answered `no_browser` with advice to restart. It now waits for the browser and the first render, as the call that started it does, up to the 60 s start wait (D-182).
+- On Windows, `.lightpath/daemon.json` was left behind after every agent session, so the next `doctor` said "stale". The auto-start now asks `lightpath dev` to stop and waits up to 8 s before it ends the process tree, and `lightpath dev` deletes its discovery file on every exit, also on Ctrl+C or a closed terminal (D-182).
+- `lightpath dev --url notaurl` crashed with a stack trace; it now prints one line and exits 1. A dev command that fails to start or exits with an error now gets one Lightpath line with the command, its exit code and what to check (D-182).
+- `lightpath dev --debug` watched the daemon's own URL instead of the app's (D-182).
+- `run_action` with a `timeoutMs` outside 500 to 30,000 now gets a plain sentence with the allowed range instead of the daemon's raw error (D-182).
+- `get_trace` and `diff_traces` take `"last"`, as `compareTo` and `lightpath open` do, and an unknown trace id is now an error answer (D-182).
+- The "Lightpath isn't running" message names `npx @lightpath-dev/cli dev -- <your dev command>`, which works without a global install (D-182).
+- The fix for "no Chromium-based browser" is now `npx playwright@1.64.1 install chromium`, built from the installed playwright-core version. The old `npx playwright install chromium` ran the newest Playwright, which downloads a Chromium build Lightpath doesn't look for (D-184).
+- Fix lines in `doctor`, `init`, `open`, `login`, `profile` and `try` are exact commands in the `npx @lightpath-dev/cli ...` form, which works without a global install. doctor names your agent, gives the delete command for a stale `daemon.json`, names the config key to change for the profile + `cdpPort` warning, and warns with a fix when auto-start has no `"command"` (D-184).
+- `lightpath --help` no longer reads as if `--no-browser` and `--no-open` were on by default (D-184).
+- `lightpath init` prints its `npx installing ...` line only when npx is really installing (D-184).
+- `lightpath open last` opens the last click or key press, not a background poll that ran after it (D-184).
+- `run_action` with `within` no longer counts matches in other rows. Before, `button "Mark as paid"` within an already paid row answered `3 elements match`, all in other rows, and with only one other unpaid row it clicked that row's button. Now a row with no such element answers `not_found`, says the row has none and how many are outside it, and lists the targets that are in that row (D-185).
+- `ambiguous` answers show each match's row text with spaces between cells (`OC Oakline Coffee billing@oakline.co INV-2042 ...`), cut at a word at 80 characters (D-185).
+- Every sign-in hint and restart line names an `npx @lightpath-dev/cli` command: `npx @lightpath-dev/cli login <page>`, `npx @lightpath-dev/cli init --profile` and `restart Lightpath: npx @lightpath-dev/cli dev -- <your dev command>` (D-185).
+- A trace whose id happened to contain a word like `key` could hide part of its header: `Trace t_58547skeyyax: [redacted] Mark as paid`. Trace ids now never hold a word redaction treats as secret, and redaction never reads a `Trace t_<id>:` header as a secret's name (D-183).
+
+### Benchmark
+
+- `bench/agent-suite/run.mjs --suite v2 --signed-in`: an opt-in start where the Lightpath arm's browser begins signed in to tududi, with the same database state for every arm. The default path is unchanged (D-170).
+- Step 6 retest with that start ([results](bench/agent-suite-v2/results/2026-12-25-step6.md)): 3 bugs (v01, v04, v08), 3 runs per bug per arm, 18 runs, 0 void, 18.08 of 20 test credits, under a rule the owner approved before any run.
+- Starting signed in did not change the agent's first move: all 9 `with` runs first tried to sign in, and those calls found no sign-in form. No `with` run called `run_action` on the bug's step (0 of 9, as in Steps 4 and 5).
+- Fixed: `with` 6 of 9, `without` 4 of 9. Mean steps: `with` 10.89, `without` 11.00. Since no run traced the bug's step, these counts do not show what Lightpath's trace adds; with 3 runs per bug they are counts, not a finding.
+
+### Docs
+
+- README and the npm page: a `lightpath try` line near the top, an "API tests" section and a line on bundled backends. [docs/ROADMAP.md](docs/ROADMAP.md) lists what shipped, what is being built now and what comes later.
+
 ## [0.1.6] - 2026-12-24
 
 Needs Node.js 22.12 or newer, as before.
