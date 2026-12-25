@@ -11,11 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { INSTALL_CHROMIUM } from '@lightpath-dev/browser';
 import { AutoStarter, DEV_LOG, describeActionResult, liveDaemon } from '@lightpath-dev/mcp';
 import { type ActionResult, PROTOCOL_VERSION, postAction } from '@lightpath-dev/protocol';
 import pc from 'picocolors';
 import { nodeVersionProblem } from './env.js';
-import { INIT_AGENTS } from './init.js';
+import { CLI, INIT_AGENTS } from './init.js';
 import { openInBrowser, openTrace } from './open.js';
 
 export interface TryOptions {
@@ -127,7 +128,7 @@ export async function tryDemo(options: TryOptions): Promise<number> {
     while (!result.ok && ['no_browser', 'not_found'].includes(result.error.code) && Date.now() < deadline) {
       if (devLog().includes(BROWSER_FAILED))
         return fail(
-          'no Chromium-based browser could start. Install Google Chrome or Microsoft Edge, or run:\n  npx playwright install chromium\nthen run lightpath try again.',
+          `no Chromium-based browser could start. Install Google Chrome or Microsoft Edge, or run:\n  ${INSTALL_CHROMIUM}\nthen run ${CLI} try again.`,
         );
       await sleep(500);
       result = await postAction(live.info.port, live.info.token, request, 60_000);
@@ -164,7 +165,7 @@ export async function tryDemo(options: TryOptions): Promise<number> {
       if (options.open !== false) openInBrowser(kept);
     }
     out(
-      `\nNext, on your own app: ${pc.bold('npx @lightpath-dev/cli init --agent <yours>')} ` +
+      `\nNext, on your own app: ${pc.bold(`${CLI} init --agent <yours>`)} ` +
         `(${INIT_AGENTS.join(', ')}), then ask your agent about a bug you can click.`,
     );
     return code;
