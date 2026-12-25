@@ -6,7 +6,7 @@ import { fitText, MAX_CHARS } from '../src/budget.js';
 import { diffFunctions } from '../src/diff.js';
 import { createMcpServer } from '../src/server.js';
 import { type ReadSource, sliceTrace } from '../src/slices.js';
-import { summarizeTrace } from '../src/summary.js';
+import { functionLine, summarizeTrace } from '../src/summary.js';
 import { DESCRIPTIONS, INSTRUCTIONS } from '../src/texts.js';
 
 const fn = (
@@ -88,12 +88,50 @@ describe('summarizeTrace (design section 6.1)', () => {
         '    createOrder 11-19 ×1 not run: 15-17',
         'after the response [browser]',
         '  src/Cart.tsx',
-        '    checkout 21-25 resumed not run: 21-22',
+        '    checkout 21-25 resumed after await, not run after resuming: 21-22',
         '  src/poll.ts (background)',
         '    (anonymous) 3 ×1',
         'hidden: 4 node_modules',
       ].join('\n'),
     );
+  });
+
+  it('says a resumed function ran part of a line when every line is listed (D-183, QA p6)', () => {
+    const line = (f: Partial<FunctionHit>) =>
+      functionLine(fn({ path: 'src/api.ts', name: 'payInvoice', startLine: 31, endLine: 33, ...f }));
+    expect(line({ count: 0, notRun: [31, 32, 33] })).toBe(
+      'payInvoice 31-33 resumed after await (only part of a line ran), not run after resuming: 31-33',
+    );
+    expect(line({ count: 0, notRun: [31] })).toBe(
+      'payInvoice 31-33 resumed after await, not run after resuming: 31',
+    );
+    expect(line({ count: 0 })).toBe('payInvoice 31-33 resumed after await');
+    // Lines with calls read as before.
+    expect(line({ count: 2, notRun: [32] })).toBe('payInvoice 31-33 ×2 not run: 32');
+  });
+
+  it('leaves out a browser phase with no workspace code, such as an inline <script> (D-183, QA p7)', () => {
+    const inline: Trace = {
+      ...checkout,
+      files: checkout.files.filter((f) => f.collector === 'node'),
+      functions: checkout.functions?.filter((f) => f.collector === 'node'),
+    };
+    expect(summarizeTrace(inline)).toBe(
+      [
+        'Trace t_abc123def456: button: Checkout',
+        'request: POST /api/orders → 201 (node, 3 ms)',
+        '',
+        'POST /api/orders → 201 [node, 3 ms]',
+        '  server/routes/orders.ts',
+        '    createOrder 11-19 ×1 not run: 15-17',
+        'hidden: 4 node_modules',
+      ].join('\n'),
+    );
+    // A backend phase with no workspace code keeps its title: it is the request's place in order.
+    const none = summarizeTrace({ ...checkout, files: [], functions: [] });
+    expect(none).toContain('no workspace code ran');
+    expect(none).toContain('POST /api/orders → 201 [node, 3 ms]');
+    expect(none).not.toContain('[browser]');
   });
 
   it('says when other timer callbacks ran during a request, and keeps every line (D-167)', () => {
