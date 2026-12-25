@@ -180,3 +180,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The shop's API under type stripping, tsx, and tsx watch, through the real CLI. No browser.
       - run: pnpm e2e:api
+
+  api-test:
+    name: API tests through @lightpath-dev/api-test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # D-180: node:test and Vitest suites against examples/backends (Express, Fastify). No browser.
+      - run: pnpm e2e:api-test
