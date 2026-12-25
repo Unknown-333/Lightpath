@@ -607,7 +607,7 @@ export class BrowserCollector {
     const fail = (error: ActionError): ActionRunOutcome => ({ ok: false, error });
     // Fill first, outside any trace: locator.fill fires input events but no key events (D-079).
     for (const [i, entry] of (request.fill ?? []).entries()) {
-      const field = await resolveTarget(page, entry.target, entry.within);
+      const field = await resolveTarget(page, entry.target, entry.within, 'fill');
       if (!field.ok)
         return fail({ ...field.error, fillIndex: i, message: `fill[${i}]: ${field.error.message}` });
       const where = `fill[${i}]: ${describeTarget(entry.target, entry.within)}`;
