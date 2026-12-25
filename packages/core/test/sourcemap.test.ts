@@ -76,6 +76,38 @@ describe('mapToOriginal with Windows absolute sources', () => {
     const result = mapToOriginal(segments, gen, encoded(sources, root), 'file:///C:/Users/me/app/dist/a.js');
     expect([...result.keys()]).toEqual([expected]);
   });
+
+  // Next 16.5.3 --webpack on Linux and macOS: an eval'd module's map names the absolute file path.
+  it.each([
+    [
+      'webpack-internal:///(rsc)/./lib/branches.ts',
+      '/home/me/app/lib/branches.ts',
+      'file:///home/me/app/lib/branches.ts',
+    ],
+    ['webpack://_N_E/./lib/a b.ts', '/home/me/app/lib/a b.ts', 'file:///home/me/app/lib/a%20b.ts'],
+    // A browser map's `/src/a.ts` is a path on the page's origin, not a file.
+    ['http://localhost:5173/src/a.ts', '/src/a.ts', 'http://localhost:5173/src/a.ts'],
+  ])('resolves the POSIX source of a %s map as a file only under webpack', (mapUrl, source, expected) => {
+    const result = mapToOriginal(segments, gen, encoded([source]), mapUrl);
+    expect([...result.keys()]).toEqual([expected]);
+  });
+
+  it('rewrites the sources of each section of an index map (Turbopack, D-176)', () => {
+    // Section 1 starts at generated line 1 and maps to a.ts; section 2 starts at line 3 (b.ts).
+    const gen3 = new LineIndex('a\nb\nc\nd\n');
+    const sectioned = {
+      version: 3 as const,
+      sections: [
+        { offset: { line: 0, column: 0 }, map: encoded(['C:\\app\\src\\a.ts']) },
+        { offset: { line: 2, column: 0 }, map: encoded(['file:///home/me/app/src/b.ts']) },
+      ],
+    };
+    const result = mapToOriginal(segments, gen3, sectioned, 'http://localhost:3000/_next/static/chunks/x.js');
+    expect(Object.fromEntries([...result].map(([s, l]) => [s, Object.fromEntries(l)]))).toEqual({
+      'file:///C:/app/src/a.ts': { 3: 1 },
+      'file:///home/me/app/src/b.ts': { 3: 1 },
+    });
+  });
 });
 
 describe('mapToOriginal with mappings over whitespace', () => {

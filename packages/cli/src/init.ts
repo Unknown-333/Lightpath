@@ -2,6 +2,16 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { CONFIG_FILE, LightpathConfig } from './config.js';
+import {
+  detectNext,
+  type NextApp,
+  nextBasePath,
+  nextBundler,
+  nextDevArgs,
+  nextUrl,
+  type PackageJson,
+  parseVersion,
+} from './detect.js';
 import { parseJsonc, sameValue, setMemberChecked } from './jsonc.js';
 import { brokenNpxDir, npxVersionArgs, removeDirCommand, type warmNpx } from './mcp-probe.js';
 
@@ -167,13 +177,50 @@ export function findBlock(text: string): string | undefined {
     : undefined;
 }
 
-/** The dev command from package.json's `dev` script, run with the lockfile's package manager. */
-export function devCommand(dir: string, pkg: { scripts?: Record<string, string> }): string | undefined {
-  if (!pkg.scripts?.dev) return undefined;
-  if (existsSync(join(dir, 'pnpm-lock.yaml'))) return 'pnpm run dev';
-  if (existsSync(join(dir, 'yarn.lock'))) return 'yarn dev';
-  if (existsSync(join(dir, 'bun.lock')) || existsSync(join(dir, 'bun.lockb'))) return 'bun run dev';
-  return 'npm run dev';
+export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun';
+
+/** The package manager the folder's lockfile names; npm when there is none. */
+export function packageManager(dir: string): PackageManager {
+  if (existsSync(join(dir, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (existsSync(join(dir, 'yarn.lock'))) return 'yarn';
+  if (existsSync(join(dir, 'bun.lock')) || existsSync(join(dir, 'bun.lockb'))) return 'bun';
+  return 'npm';
+}
+
+/** The command that runs package.json script `name` with `pm`. */
+export function runScript(pm: PackageManager, name: string): string {
+  return pm === 'yarn' ? `yarn ${name}` : `${pm} run ${name}`;
+}
+
+/**
+ * The dev command: package.json's `dev` script, run with the lockfile's package manager. A Next.js
+ * app with no `dev` script (D-178) gets the script that runs `next dev`, or `next dev` itself
+ * through the package manager when no script runs it.
+ */
+export function devCommand(dir: string, pkg: PackageJson): string | undefined {
+  const pm = packageManager(dir);
+  if (typeof pkg.scripts?.dev === 'string' && pkg.scripts.dev) return runScript(pm, 'dev');
+  const next = detectNext(dir, pkg);
+  if (!next) return undefined;
+  if (next.devScript) return runScript(pm, next.devScript);
+  return { npm: 'npx next dev', pnpm: 'pnpm exec next dev', yarn: 'yarn next dev', bun: 'bunx next dev' }[pm];
+}
+
+/** The major version of the app's next: the installed one, else the range's lowest. */
+export function nextMajor(next: NextApp): number | undefined {
+  return parseVersion(next.installed ?? next.declared.replace(/^[^\d]*/, ''))?.[0];
+}
+
+/** The init line for a Next.js app (D-178): the version and the bundler its dev script picks. */
+export function nextNote(next: NextApp, pkg: PackageJson): string {
+  const major = nextMajor(next);
+  const line = next.devScript ? pkg.scripts?.[next.devScript] : undefined;
+  const args = typeof line === 'string' ? nextDevArgs(line) : undefined;
+  const bundler =
+    major !== undefined && args
+      ? `; "${next.devScript}" runs next dev with ${nextBundler(major, args) === 'turbopack' ? 'Turbopack' : 'webpack'}`
+      : '';
+  return `note      Next.js app (next ${next.installed ?? `${next.declared}, not installed`}${bundler}). Check it with: lightpath doctor`;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -309,7 +356,8 @@ export async function init(options: InitOptions): Promise<number> {
   }
 
   // 2. lightpath.config.json: only the keys it lacks.
-  const command = devCommand(cwd, pkg as { scripts?: Record<string, string> });
+  const command = devCommand(cwd, pkg as PackageJson);
+  const nextApp = detectNext(cwd, pkg as PackageJson);
   if (!isPlainObject(lp)) {
     failed = true;
     report('skipped', CONFIG_FILE, " (isn't valid JSON; left as is)");
@@ -328,9 +376,13 @@ export async function init(options: InitOptions): Promise<number> {
     }
     if (cdpPort !== undefined && lp.cdpPort === undefined) add.cdpPort = cdpPort;
     if (options.profile && lp.profile !== true) add.profile = true;
+    // D-178: next dev prints the bare origin, which is a 404 page under a basePath.
+    const basePath = nextApp ? nextBasePath(cwd, nextApp) : undefined;
+    if (nextApp && basePath && lp.url === undefined) add.url = nextUrl(nextApp, pkg as PackageJson, basePath);
     const next = { ...lp, ...add };
     report(await writeIfChanged(lpPath, lpRaw, `${JSON.stringify(next, null, 2)}\n`), CONFIG_FILE);
     if (options.profile) out(PROFILE_NOTE);
+    if (nextApp) out(nextNote(nextApp, pkg as PackageJson));
     if (lp.command === undefined && !command) {
       out(
         'note      package.json has no "dev" script, so no "command" was written and auto-start stays off.',

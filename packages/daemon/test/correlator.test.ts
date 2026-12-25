@@ -175,6 +175,100 @@ describe('Correlator', () => {
     );
   });
 
+  it('names scripts the agent marked unmapped, once each and only inside the roots (D-174)', () => {
+    const { store, send } = setup();
+    send({
+      type: 'scripts',
+      scripts: [
+        {
+          scriptId: '50',
+          url: 'file:///repo/.next/dev/server/chunks/a.js',
+          hash: 'u1',
+          length: 9,
+          unmapped: 'map-over-cap',
+        },
+        { scriptId: '51', url: 'file:///elsewhere/b.js', hash: 'u2', length: 9, unmapped: 'no-source-map' },
+      ],
+    });
+    const coverage = [
+      { scriptId: '50', url: 'file:///repo/.next/dev/server/chunks/a.js', functions: [] },
+      { scriptId: '51', url: 'file:///elsewhere/b.js', functions: [] },
+    ];
+    send({ ...delta('t_abc123def456'), coverage } as IngestMessage);
+    send({ ...delta('t_abc123def456'), coverage } as IngestMessage);
+    expect(store.get('t_abc123def456')?.unmapped).toEqual([
+      { path: '.next/dev/server/chunks/a.js', reason: 'map-over-cap' },
+    ]);
+    // No unmapped field when nothing was unmapped (older clients see the same trace as before).
+    send(delta('t_bbbbbbbbbbbb'));
+    expect(store.get('t_bbbbbbbbbbbb')).not.toHaveProperty('unmapped');
+  });
+
+  it('names a script whose map the mapper rejects and keeps the rest of the trace (D-174)', () => {
+    const { store, send } = setup();
+    // A map the mapper throws on: an index map section that points at another URL.
+    const bad = Buffer.from(
+      JSON.stringify({ version: 3, sections: [{ offset: { line: 0, column: 0 }, url: 'other.js.map' }] }),
+    ).toString('base64');
+    const badUrl = 'file:///repo/.next/server/chunk.js';
+    send({
+      type: 'scripts',
+      scripts: [
+        {
+          scriptId: '60',
+          url: badUrl,
+          hash: 'b1',
+          length: 5,
+          sourceMapURL: `data:application/json;base64,${bad}`,
+        },
+      ],
+    });
+    send({ type: 'source', scriptId: '60', hash: 'b1', url: badUrl, source: 'x();\n' });
+    const ok = delta('t_abc123def456') as Extract<IngestMessage, { type: 'delta' }>;
+    const coverage = [
+      {
+        scriptId: '60',
+        url: badUrl,
+        functions: [
+          { functionName: '', isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: 5, count: 1 }] },
+        ],
+      },
+      ...ok.coverage,
+    ];
+    send({ ...ok, coverage });
+    const trace = store.get('t_abc123def456');
+    expect(trace?.files.map((f) => f.path)).toEqual(['server/orders.js']);
+    expect(trace?.unmapped).toEqual([{ path: '.next/server/chunk.js', reason: 'no-source-map' }]);
+  });
+
+  it('names the files of scripts the request loaded for the first time (D-179)', () => {
+    const { store, send } = setup();
+    send({ ...delta('t_abc123def456'), loaded: ['9'] } as IngestMessage);
+    send(delta('t_bbbbbbbbbbbb'));
+    expect(store.get('t_abc123def456')?.requests[0]?.loaded).toEqual(['server/orders.js']);
+    expect(store.get('t_bbbbbbbbbbbb')?.requests[0]).not.toHaveProperty('loaded');
+  });
+
+  it('keeps how long the first request was held for the read before it (D-179)', () => {
+    const { store, send } = setup();
+    send(
+      { type: 'traceStart', traceId: 't_abc123def456', label: 'button: Both', target: {}, at: 900 },
+      'browser',
+    );
+    const read = (beforeRequest: { method: string; path: string; heldMs?: number }): IngestMessage => ({
+      type: 'delta',
+      phase: 'action',
+      startedAt: 950,
+      endedAt: 960,
+      traceId: 't_abc123def456',
+      beforeRequest,
+      coverage: [],
+    });
+    send(read({ method: 'GET', path: '/api/slow', heldMs: 563.4 }), 'browser');
+    expect(store.get('t_abc123def456')?.held).toEqual({ method: 'GET', path: '/api/slow', ms: 563 });
+    expect(store.get('t_abc123def456')?.phases?.[0]).toMatchObject({ kind: 'before-request' });
+  });
+
   it('ignores background deltas', () => {
     const { store, send } = setup();
     send({ ...delta(), phase: 'background' } as IngestMessage);

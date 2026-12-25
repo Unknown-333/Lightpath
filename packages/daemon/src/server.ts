@@ -25,6 +25,8 @@ export interface DaemonOptions {
   devServers?: ResolveContext['devServers'];
   /** Globs for workspace files to leave out of traces (`ignore` in lightpath.config.json). */
   ignore?: string[];
+  /** Whether a resolved path is a file on disk; others are dropped, never shown (D-177). */
+  exists?: ResolveContext['exists'];
   /** 0 picks a free port. */
   port?: number;
   token?: string;
@@ -62,6 +64,7 @@ export async function startDaemon(options: DaemonOptions): Promise<RunningDaemon
     workspaceRoots: options.workspaceRoots,
     ...(options.devServers ? { devServers: options.devServers } : {}),
     ...(options.ignore?.length ? { ignore: options.ignore } : {}),
+    ...(options.exists ? { exists: options.exists } : {}),
   });
 
   const server = http.createServer((req, res) => {

@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BrowserCollector } from '@lightpath-dev/browser';
 import { type RunningDaemon, startDaemon } from '@lightpath-dev/daemon';
@@ -79,6 +79,8 @@ export async function dev(options: DevOptions): Promise<number> {
   const roots = (options.roots?.length ? options.roots : [cwd]).map((r) => resolve(cwd, r));
   const daemon = await startDaemon({
     workspaceRoots: roots,
+    // A source map or dev server URL that names a file not on disk is never shown (D-177).
+    exists: (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true,
     ...(options.ignore?.length ? { ignore: options.ignore } : {}),
     ...(options.debug ? { log: say } : {}),
   });

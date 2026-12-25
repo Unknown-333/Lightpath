@@ -32,6 +32,25 @@ export const ScriptCoverage = z.object({
 });
 export type ScriptCoverage = z.infer<typeof ScriptCoverage>;
 
+/**
+ * D-174: why a workspace script that ran shows no lines. Its lines can't be placed on the
+ * user's files, so the answer names it with `[unmapped source]` instead of showing generated code.
+ */
+export const UnmappedReason = z.enum([
+  'no-source-map',
+  'map-over-cap',
+  'map-sources-outside-roots',
+  'generated',
+]);
+export type UnmappedReason = z.infer<typeof UnmappedReason>;
+
+export const UnmappedSource = z.object({
+  /** Workspace-relative path with forward slashes, of the script V8 ran (not a user file). */
+  path: z.string(),
+  reason: UnmappedReason,
+});
+export type UnmappedSource = z.infer<typeof UnmappedSource>;
+
 export const ScriptInfo = z.object({
   scriptId: z.string(),
   url: z.string(),
@@ -42,6 +61,11 @@ export const ScriptInfo = z.object({
    * daemon never fetches URLs or reads paths supplied by an agent.
    */
   sourceMapURL: z.string().startsWith('data:').optional(),
+  /**
+   * D-174: the agent won't send this script's source, because its lines can't be mapped to the
+   * user's files. The daemon names it in the trace's `unmapped` list. Optional: older agents omit it.
+   */
+  unmapped: UnmappedReason.optional(),
 });
 export type ScriptInfo = z.infer<typeof ScriptInfo>;
 
@@ -91,6 +115,8 @@ export const TraceRequest = z.object({
   /** True for a request run_action's `follow` window joined after the click settled. */
   follow: z.boolean().optional(),
   shared: SharedWork.optional(),
+  /** D-179: workspace files whose scripts were first loaded during this request (at most 10). */
+  loaded: z.array(z.string()).optional(),
 });
 export type TraceRequest = z.infer<typeof TraceRequest>;
 
@@ -208,6 +234,8 @@ export type TraceFollow = z.infer<typeof TraceFollow>;
 
 /** Most problems kept per trace; more are counted in `problemsDropped`. */
 export const MAX_TRACE_PROBLEMS = 50;
+/** Unmapped scripts kept per trace (D-174); answers show fewer. */
+export const MAX_UNMAPPED = 200;
 
 export const Trace = z.object({
   id: TraceId,
@@ -218,6 +246,8 @@ export const Trace = z.object({
   files: z.array(FileHits),
   requests: z.array(TraceRequest),
   dropped: z.array(z.object({ reason: DropReason, count: z.number().int().nonnegative() })),
+  /** D-174: workspace scripts that ran but can't be mapped, once each by path. Optional for older daemons. */
+  unmapped: z.array(UnmappedSource).optional(),
   phases: z.array(TracePhase).optional(),
   /** Outermost and nested; a function that runs in two phases appears twice. */
   functions: z.array(FunctionHit).optional(),
@@ -228,6 +258,11 @@ export const Trace = z.object({
   settleTimeout: SettleTimeout.optional(),
   /** Set when run_action asked to follow later requests (`follow`). */
   follow: TraceFollow.optional(),
+  /**
+   * D-179: the action's first request was held this long while the browser's coverage was read
+   * before it left (D-116), long enough that other requests of the action may have run without it.
+   */
+  held: z.object({ method: z.string(), path: z.string(), ms: z.number().nonnegative() }).optional(),
 });
 export type Trace = z.infer<typeof Trace>;
 

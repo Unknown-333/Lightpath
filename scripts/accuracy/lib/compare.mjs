@@ -34,6 +34,12 @@ export function compareScenario(trace, scenario, all, options = {}) {
       const got = countOf(trace, path, m.line);
       if (m.expect === '+') {
         if (got < 1) add(path, m.line, 'line', 'ran', 'not shown as run', m.text);
+      } else if (m.expect === 'u') {
+        // Didn't run, after a call that threw out of the function: the trace must show it unknown (D-179).
+        const unknown = (trace.functions ?? []).some(
+          (f) => f.path === path && (f.unknown ?? []).some((u) => u.lines.includes(m.line)),
+        );
+        if (got > 0 || !unknown) add(path, m.line, 'line', 'unknown', got > 0 ? got : 'not unknown', m.text);
       } else if (m.expect === 0) {
         if (got > 0) add(path, m.line, 'line', 0, got, m.text);
         else {

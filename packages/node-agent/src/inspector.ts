@@ -7,6 +7,8 @@ export interface ParsedScript {
   hash: string;
   length: number;
   sourceMapURL: string;
+  /** When V8 parsed it (ms since epoch); scripts already parsed at start get the start time. */
+  parsedAt: number;
 }
 
 const FN_KEY = Symbol.for('lightpath.functionUrl');
@@ -33,6 +35,7 @@ export class InspectorSession {
         hash: params.hash,
         length: params.length ?? 0,
         sourceMapURL: params.sourceMapURL ?? '',
+        parsedAt: Date.now(),
       });
     });
   }

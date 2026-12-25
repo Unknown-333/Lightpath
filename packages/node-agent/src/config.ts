@@ -17,7 +17,8 @@ const DEFAULT_SKIP = [
   // tsx's CLI process is skipped; the child it spawns to run your file is instrumented. Webpack's
   // CLI runs the dev server in its own process, so it's skipped like Vite; nodemon and concurrently
   // only start other processes (D-088). ts-node is NOT skipped: it runs your app in its process.
-  /[\\/]node_modules[\\/](?:(?:npm|pnpm|yarn|corepack|vite|typescript|esbuild|vitest|playwright(?:-core)?|@biomejs[\\/]biome|webpack|webpack-cli|webpack-dev-server|nodemon|concurrently)[\\/]|tsx[\\/]dist[\\/]cli\.)/,
+  // `next dev`'s CLI forks next/dist/server/lib/start-server.js, which runs every route (D-173).
+  /[\\/]node_modules[\\/](?:(?:npm|pnpm|yarn|corepack|vite|typescript|esbuild|vitest|playwright(?:-core)?|@biomejs[\\/]biome|webpack|webpack-cli|webpack-dev-server|nodemon|concurrently)[\\/]|tsx[\\/]dist[\\/]cli\.|next[\\/]dist[\\/]bin[\\/]next(?:\s|$))/,
   // Standalone shims and corepack caches: .../corepack/v1/pnpm/12.16.1/bin/pnpm.cjs
   /[\\/](npm|npx|pnpm|pnpx|yarn|corepack)(-cli)?(\.c?js)?(\s|$)/,
 ];

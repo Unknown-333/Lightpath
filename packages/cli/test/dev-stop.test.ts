@@ -22,14 +22,19 @@ const devJs = pathToFileURL(fileURLToPath(new URL('../dist/dev.js', import.meta.
 
 const dir = mkdtempSync(join(tmpdir(), 'lightpath-stop-'));
 const pids: number[] = [];
-afterEach(() => {
-  for (const pid of pids.splice(0)) {
+/** Processes that end by themselves once a killed one is gone (the shell around a dev command). */
+const parents: number[] = [];
+afterEach(async () => {
+  for (const pid of pids) {
     try {
       process.kill(pid);
     } catch {
       // Already gone.
     }
   }
+  // A process that still runs holds its working folder open on Windows, so the folder could not be
+  // removed (EBUSY in CI). Each test ends once they are all gone.
+  for (const pid of [...pids.splice(0), ...parents.splice(0)]) await until(() => !alive(pid), 10_000);
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
@@ -64,14 +69,16 @@ function project(name: string, exitAfterMs?: number): string {
     join(root, 'app.cjs'),
     [
       "const fs = require('node:fs');",
-      "fs.writeFileSync(require('node:path').join(__dirname, 'app.pid'), String(process.pid));",
+      "fs.writeFileSync(require('node:path').join(__dirname, 'app.pid'), process.pid + ' ' + process.ppid);",
       "const s = require('node:http').createServer((q, r) => r.end('ok')).listen(0, '127.0.0.1', () => console.log(\"Local: http://127.0.0.1:\" + s.address().port + \"/\"));",
       exitAfterMs === undefined ? '' : `setTimeout(() => process.exit(0), ${exitAfterMs});`,
     ].join('\n'),
   );
   return root;
 }
-const appPid = (root: string) => Number(readFileSync(join(root, 'app.pid'), 'utf8'));
+const appPid = (root: string) => Number(readFileSync(join(root, 'app.pid'), 'utf8').split(' ')[0]);
+/** The dev command's parent: on Windows the shell `lightpath dev` runs it in, which outlives a dead `lightpath dev`. */
+const appParent = (root: string) => Number(readFileSync(join(root, 'app.pid'), 'utf8').split(' ')[1]);
 
 describe('lightpath dev removes its discovery file (QA M2)', () => {
   it('when the browser fails to close', async () => {
@@ -117,6 +124,7 @@ describe('lightpath dev removes its discovery file (QA M2)', () => {
     const child = spawn(process.execPath, ['run.mjs'], { cwd: root, stdio: 'ignore', windowsHide: true });
     expect(await exited(child)).toBe(130);
     pids.push(appPid(root));
+    if (process.platform === 'win32') parents.push(appParent(root));
     expect(existsSync(discovery(root))).toBe(false);
   }, 30_000);
 });

@@ -23,6 +23,10 @@ export function mergeTraces(traces: readonly Trace[]): Trace {
     problems: [...(first.problems ?? [])],
     problemsDropped: first.problemsDropped ?? 0,
   };
+  // D-174: a script unmapped in any run is named once.
+  const unmapped = traces.flatMap((t) => t.unmapped ?? []);
+  if (unmapped.length > 0)
+    out.unmapped = unmapped.filter((u, i) => unmapped.findIndex((x) => x.path === u.path) === i);
   // The last run that hit its cap says which requests were still running (D-159).
   const timedOut = traces.findLast((t) => t.settleTimeout)?.settleTimeout;
   if (timedOut) out.settleTimeout = timedOut;

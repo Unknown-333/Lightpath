@@ -24,6 +24,7 @@ import type {
   Response,
   Route,
 } from 'playwright-core';
+import { ExternalMaps } from './external-maps.js';
 import { launchBrowser, launchPersistent } from './launch.js';
 import { countsTowardSettle, isNoiseScript, labelFor, shouldTag, type TargetInfo } from './rules.js';
 import { type SettleReason, SettleTracker } from './settle.js';
@@ -95,6 +96,12 @@ interface ScriptMeta {
 
 /** Script URL of the init script, so pauses inside it can be told apart from app pauses. */
 export const HOOK_URL = 'lightpath://hook.js';
+/**
+ * D-179: a before-request read that held its request this long is named in the trace. Reads
+ * measured 6 to 8 ms; on a Next.js Turbopack page, one that waited for the click's other request
+ * took about 560 ms, and the two then ran one after the other.
+ */
+const HELD_NOTE_MS = 50;
 const LAST = '__lightpathLast';
 /** Function names of the hook's listeners, so the collector can tell which one paused. */
 const HOOK_ACTION = 'lightpathAction';
@@ -220,6 +227,8 @@ export class BrowserCollector {
   #cdp: CDPSession | undefined;
   #active: TraceId | undefined;
   #warnedNoWebpackMaps = false;
+  /** Source maps as data: URLs, external ones fetched from the app's own origin (D-176). */
+  readonly #maps: ExternalMaps;
   /** True from a `beforeunload` during an action until the next document's `load` (D-091). */
   #navigating = false;
 
@@ -261,6 +270,8 @@ export class BrowserCollector {
   readonly #tagged = new Map<TraceId, { method: string; path: string }[]>();
   /** Traces whose first tagged request has had its read (D-128); cleared when the trace ends. */
   readonly #readBefore = new Set<TraceId>();
+  /** The send of each action's before-request read, still running after the request went on. */
+  readonly #beforeSends = new Map<TraceId, Promise<void>>();
   /** The current run_action's `fill` values (4+ characters): scrubbed from labels and logs (D-123 rule 6). */
   #secrets: string[] = [];
   /**
@@ -279,6 +290,7 @@ export class BrowserCollector {
       maxSettleMs: opts.maxSettleMs ?? 5000,
     });
     this.#backendOrigins = opts.backendOrigins ?? [new URL(opts.url).origin];
+    this.#maps = new ExternalMaps([new URL(opts.url).origin]);
   }
 
   get page(): Page | undefined {
@@ -323,6 +335,9 @@ export class BrowserCollector {
         length: s.length ?? 0,
         sourceMapURL: s.sourceMapURL ?? '',
       });
+      // External maps (Turbopack, D-176) are fetched now, so a click's delta doesn't wait.
+      if (s.sourceMapURL && !isNoiseScript(s.url))
+        void this.#maps.get({ ...s, sourceMapURL: s.sourceMapURL });
       if (
         !this.#warnedNoWebpackMaps &&
         !s.sourceMapURL &&
@@ -855,6 +870,8 @@ export class BrowserCollector {
         this.#settle.requestEnded();
       }
       const coverage = await this.#take();
+      // The before-request read goes out first, so the daemon gets the phases in order.
+      await this.#beforeSends.get(traceId);
       await this.#emit('action', coverage, at, traceId);
       this.#opts.send({
         type: 'traceEnd',
@@ -868,6 +885,7 @@ export class BrowserCollector {
       // Only run_action reads the tagged list (and then drops it); a person's click doesn't need it.
       if (!armed) this.#tagged.delete(traceId);
       this.#readBefore.delete(traceId);
+      this.#beforeSends.delete(traceId);
       endTrace(reason);
     }
   }
@@ -916,11 +934,17 @@ export class BrowserCollector {
       // a navigation: a read inside a held navigation deadlocks (ADR 0003); beforeunload covers it.
       // Only the action's first tagged request is read (D-128): later ones never wait for a read.
       // A follow-up is never read: its window is after the click's code (D-164).
+      let send: (() => void) | undefined;
       if (type !== 'navigation' && !followUp && !this.#readBefore.has(traceId)) {
         this.#readBefore.add(traceId);
-        await this.#readBeforeRequest(traceId, leaving);
+        send = await this.#readBeforeRequest(traceId, leaving);
       }
-      await route.continue({ headers: { ...request.headers(), [TRACE_HEADER]: traceId } });
+      try {
+        await route.continue({ headers: { ...request.headers(), [TRACE_HEADER]: traceId } });
+      } finally {
+        // D-179: the read goes to the daemon only after the request went on.
+        send?.();
+      }
       return;
     }
     await route.continue();
@@ -1014,20 +1038,50 @@ export class BrowserCollector {
   }
 
   /** One coverage read as the action's first tagged fetch or XHR leaves the page; its delta names it. */
-  async #readBeforeRequest(traceId: TraceId, leaving: { method: string; path: string }): Promise<void> {
+  /**
+   * Takes the "before" read and returns once it is taken, so the request goes on at once. Sending
+   * it (sources and maps first) runs after; the action's last read waits for it (#beforeSends).
+   * Sending inside the hold kept the request back 165 to 246 ms on a Next.js Turbopack page
+   * (measured, take 6 to 8 ms), long enough that two requests of one click no longer overlapped.
+   */
+  async #readBeforeRequest(
+    traceId: TraceId,
+    leaving: { method: string; path: string },
+  ): Promise<(() => void) | undefined> {
     const startedAt = performance.now();
+    let coverage: ScriptCoverage[];
     try {
-      const coverage = await this.#take();
-      const readMs = performance.now() - startedAt;
-      await this.#emit('action', coverage, Date.now(), traceId, leaving);
-      this.#log(
-        `request read for ${leaving.method} ${leaving.path}: ${readMs.toFixed(2)} ms, trace ${traceId}`,
-      );
+      coverage = await this.#take();
     } catch (err) {
       this.#log(
         `could not read coverage before ${leaving.method} ${leaving.path}: ${(err as Error).message}`,
       );
+      return;
     }
+    const readMs = performance.now() - startedAt;
+    const at = Date.now();
+    // D-179: a long hold can keep this request from running alongside the action's others.
+    const before = readMs >= HELD_NOTE_MS ? { ...leaving, heldMs: Math.round(readMs) } : leaving;
+    // The send starts only once the request went on (`go`, called by #onRoute after
+    // route.continue): #emit's first part runs at once when called (it reads sources and maps
+    // before its first await), and inside the hold it kept the request back 450 ms (measured).
+    let go: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const sent = released.then(() => this.#emit('action', coverage, at, traceId, before));
+    const logged = sent.then(
+      () =>
+        this.#log(
+          `request read for ${leaving.method} ${leaving.path}: ${readMs.toFixed(2)} ms, trace ${traceId}`,
+        ),
+      (err: unknown) =>
+        this.#log(
+          `could not send the read before ${leaving.method} ${leaving.path}: ${(err as Error).message}`,
+        ),
+    );
+    this.#beforeSends.set(traceId, logged);
+    return go;
   }
 
   /**
@@ -1109,7 +1163,7 @@ export class BrowserCollector {
     raw: ScriptCoverage[],
     startedAt: number,
     traceId?: TraceId,
-    beforeRequest?: { method: string; path: string },
+    beforeRequest?: { method: string; path: string; heldMs?: number },
   ): Promise<void> {
     const coverage = raw.filter((s) => !isNoiseScript(s.url));
     if (coverage.length === 0 && phase === 'background') return;
@@ -1141,6 +1195,7 @@ export class BrowserCollector {
         const scriptSource = needSource
           ? (await this.#cdp.send('Debugger.getScriptSource', { scriptId })).scriptSource
           : undefined;
+        const map = await this.#maps.get(meta);
         this.#opts.send({
           type: 'scripts',
           scripts: [
@@ -1149,8 +1204,8 @@ export class BrowserCollector {
               url: meta.url,
               hash: meta.hash,
               length: meta.length,
-              // Vite inlines maps as data: URLs (unverified, M3). External maps are not fetched yet.
-              ...(meta.sourceMapURL.startsWith('data:') ? { sourceMapURL: meta.sourceMapURL } : {}),
+              // Vite and webpack's eval devtools inline data: URLs; Turbopack's are fetched (D-176).
+              ...map,
             },
           ],
         });
