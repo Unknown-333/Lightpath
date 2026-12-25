@@ -14,7 +14,13 @@ import {
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { AUTO_START_WAIT_MS, AutoStarter, type AutoStartOptions, DEV_LOG } from './autostart.js';
+import {
+  AUTO_START_WAIT_MS,
+  AutoStarter,
+  type AutoStartOptions,
+  DEV_LOG,
+  START_COMMAND,
+} from './autostart.js';
 import { fitText, MAX_CHARS } from './budget.js';
 import { withCode } from './code.js';
 import { diffFunctions, hasFunctions } from './diff.js';
@@ -181,9 +187,14 @@ const includeCodeSchema = z.boolean().optional().describe('Add the code that ran
  */
 const idSchema = z.string();
 const badIds = (...ids: (string | undefined)[]) =>
-  ids.filter((id): id is string => id !== undefined && !traceIdSchema.safeParse(id).success);
+  ids.filter((id): id is string => id !== undefined && id !== 'last' && !traceIdSchema.safeParse(id).success);
 const badIdText = (tool: string, ids: string[]) =>
-  `${tool} did nothing: ${ids.map((id) => JSON.stringify(id)).join(', ')} is not a trace id like "t_abc123def456". list_traces shows them.`;
+  `${tool} did nothing: ${ids.map((id) => JSON.stringify(id)).join(', ')} is not a trace id like "t_abc123def456", or "last". list_traces shows them.`;
+const noTraceText = (id: string) =>
+  id === 'last' ? 'No traces yet, so there is no "last" one.' : `No trace ${id}; it may have been evicted.`;
+/** A trace id, with "last" read as the newest trace, as compareTo and `lightpath open` take it (QA p3). */
+const traceIdOf = async (c: DaemonClient, id: string): Promise<string | undefined> =>
+  id === 'last' ? (await c.listTraces({ limit: 1 }))[0]?.id : id;
 
 /**
  * Builds the MCP server (docs/ARCHITECTURE.md section 9.3). Every call reads the discovery file
@@ -195,12 +206,19 @@ export function createMcpServer(options: McpOptions): McpServer {
   const starter = new AutoStarter(resolve(options.workspaceRoot), options.autoStart);
   /** The auto-start line, printed at the start of the next tool result (D-122). */
   let note: string | undefined;
+  /**
+   * Until when a daemon this server started may still be opening its browser: any tool may have
+   * started it, and the first run_action after that waits for the browser as if it had (QA M1).
+   * run_action clears it once it has waited.
+   */
+  let browserDue = 0;
   const ensure = async (): Promise<Live> => {
     const live = await liveDaemon(options.workspaceRoot);
-    if (live) return live;
+    if (live) return Date.now() < browserDue ? { ...live, started: true } : live;
     if (!starter.enabled) throw new Error(redact(starter.notRunning()));
     note = starter.start();
     const deadline = Date.now() + (options.autoStartWaitMs ?? AUTO_START_WAIT_MS);
+    browserDue = deadline;
     while (Date.now() < deadline) {
       await sleep(250);
       const up = await liveDaemon(options.workspaceRoot);
@@ -307,8 +325,19 @@ export function createMcpServer(options: McpOptions): McpServer {
           isError: true,
         };
       }
+      // The daemon checks this too, but its 400 is raw JSON (QA m5); the range is ActionRequest's.
+      const t = input.timeoutMs;
+      if (t !== undefined && !(Number.isInteger(t) && t >= MIN_TIMEOUT_MS && t <= MAX_TIMEOUT_MS)) {
+        return {
+          ...reply(
+            `run_action did nothing: timeoutMs must be a whole number of milliseconds from ${MIN_TIMEOUT_MS} to ${MAX_TIMEOUT_MS} (default 5000).`,
+          ),
+          isError: true,
+        };
+      }
       try {
         const { info, started } = await ensure();
+        const due = browserDue;
         // The daemon answers after the settle cap, the backend wait (1.5 s) and the press wait (2 s).
         const send = () => postAction(info.port, info.token, request, (input.timeoutMs ?? 5000) + 30_000);
         let result = await send();
@@ -316,7 +345,9 @@ export function createMcpServer(options: McpOptions): McpServer {
         // and the app may still be rendering its first data then (seen in CI: the shop's product
         // rows weren't there yet). So right after a start, `no_browser` is retried up to the
         // start wait, and `not_found` for up to 10 s more.
-        const deadline = Date.now() + (options.autoStartWaitMs ?? AUTO_START_WAIT_MS);
+        // That start may have been another tool's call; the wait ends with the start wait (QA M1).
+        const deadline = started ? due : 0;
+        browserDue = 0;
         let renderDeadline = Number.POSITIVE_INFINITY;
         while (started && !result.ok && Date.now() < deadline) {
           if (result.error.code === 'not_found') {
@@ -442,12 +473,12 @@ export function createMcpServer(options: McpOptions): McpServer {
       if (bad.length) return { ...reply(badIdText('get_trace', bad)), isError: true };
       if (page !== undefined && !Number.isInteger(page))
         return { ...reply('get_trace did nothing: page must be a whole number, 1 or more.'), isError: true };
-      const found = await withClient(async (c) => ({
-        trace: await c.getTrace(traceId),
-        roots: c.workspaceRoots,
-      }));
+      const found = await withClient(async (c) => {
+        const id = await traceIdOf(c, traceId);
+        return { trace: id ? await c.getTrace(id) : null, roots: c.workspaceRoots };
+      });
       const { trace, roots } = found;
-      if (!trace) return reply(`No trace ${traceId}; it may have been evicted.`);
+      if (!trace) return { ...reply(noTraceText(traceId)), isError: true };
       if (file === undefined && fn === undefined)
         return await traceReply(
           { trace, roots, render: (max) => summarizeTrace(trace, [], max) },
@@ -485,8 +516,18 @@ export function createMcpServer(options: McpOptions): McpServer {
     async ({ a, b }) => {
       const bad = badIds(a, b);
       if (bad.length) return { ...reply(badIdText('diff_traces', bad)), isError: true };
-      const [ta, tb] = await withClient((c) => Promise.all([c.getTrace(a), c.getTrace(b)]));
-      if (!ta || !tb) return reply(`Trace not found: ${[!ta && a, !tb && b].filter(Boolean).join(', ')}`);
+      const [ta, tb] = await withClient(async (c) => {
+        const get = async (id: string) => {
+          const found = await traceIdOf(c, id);
+          return found ? c.getTrace(found) : null;
+        };
+        return Promise.all([get(a), get(b)]);
+      });
+      if (!ta || !tb)
+        return {
+          ...reply(`Trace not found: ${[!ta && a, !tb && b].filter(Boolean).join(', ')}`),
+          isError: true,
+        };
       // Traces from a daemon before build 2 have no function list: compare lines.
       return reply(
         hasFunctions(ta) && hasFunctions(tb)
@@ -514,6 +555,10 @@ const STARTED_RENDER_WAIT_MS = 10_000;
 
 /** Most runs one run_action call may do with `times` (D-142). */
 export const MAX_TIMES = 5;
+
+/** run_action's `timeoutMs` range, as `ActionRequest` in @lightpath-dev/protocol checks it. */
+const MIN_TIMEOUT_MS = 500;
+const MAX_TIMEOUT_MS = 30_000;
 
 /** The most a `compareTo` diff takes of run_action's 16,000 characters; the trace gets the rest (D-144). */
 const MAX_DIFF_CHARS = 6000;
@@ -601,7 +646,7 @@ async function findDaemonWithRoot(workspaceRoot: string): Promise<{ info: Daemon
   }
   if (raw === undefined) {
     throw new Error(
-      `Lightpath isn't running in ${workspaceRoot}. Start it with: lightpath dev -- <your dev command>`,
+      `Lightpath isn't running in ${workspaceRoot}. Start it with: ${START_COMMAND} -- <your dev command>`,
     );
   }
   return { info: DaemonDiscovery.parse(JSON.parse(raw)), root: dir };

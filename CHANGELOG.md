@@ -26,6 +26,13 @@ Only packages whose published files changed get 0.1.8 (D-107, D-181): `core` (fr
 ### Fixed
 
 - The sign-in hint's ready-made call for a form with no submit button now presses Enter. It used to click the last field instead (D-169).
+- `run_action` right after another tool had auto-started `lightpath dev` (for example `list_traces` first) answered `no_browser` with advice to restart. It now waits for the browser and the first render, as the call that started it does, up to the 60 s start wait (D-182).
+- On Windows, `.lightpath/daemon.json` was left behind after every agent session, so the next `doctor` said "stale". The auto-start now asks `lightpath dev` to stop and waits up to 8 s before it ends the process tree, and `lightpath dev` deletes its discovery file on every exit, also on Ctrl+C or a closed terminal (D-182).
+- `lightpath dev --url notaurl` crashed with a stack trace; it now prints one line and exits 1. A dev command that fails to start or exits with an error now gets one Lightpath line with the command, its exit code and what to check (D-182).
+- `lightpath dev --debug` watched the daemon's own URL instead of the app's (D-182).
+- `run_action` with a `timeoutMs` outside 500 to 30,000 now gets a plain sentence with the allowed range instead of the daemon's raw error (D-182).
+- `get_trace` and `diff_traces` take `"last"`, as `compareTo` and `lightpath open` do, and an unknown trace id is now an error answer (D-182).
+- The "Lightpath isn't running" message names `npx @lightpath-dev/cli dev -- <your dev command>`, which works without a global install (D-182).
 - A trace whose id happened to contain a word like `key` could hide part of its header: `Trace t_58547skeyyax: [redacted] Mark as paid`. Trace ids now never hold a word redaction treats as secret, and redaction never reads a `Trace t_<id>:` header as a secret's name (D-183).
 
 ### Benchmark

@@ -64,6 +64,8 @@ describe('lightpath mcp auto-start', () => {
     const deadline = Date.now() + 10_000;
     while (alive(pid) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
     expect(alive(pid)).toBe(false);
+    // It stopped cleanly, so doctor finds no stale discovery file (QA M2, D-182).
+    expect(existsSync(join(root, '.lightpath', 'daemon.json'))).toBe(false);
   }, 90_000);
 
   it('without autoStart, says how to start it and starts nothing', async () => {
@@ -76,7 +78,10 @@ describe('lightpath mcp auto-start', () => {
       const res = await client.callTool({ name: 'list_traces', arguments: {} });
       const text = (res.content as { text: string }[])[0]?.text ?? '';
       expect(text).toContain(`Lightpath isn't running in ${root}`);
-      expect(text).toContain('it runs "node tiny.mjs" from lightpath.config.json');
+      // An npx-only user has no `lightpath` on PATH (QA m4).
+      expect(text).toContain(
+        'Start it with: npx @lightpath-dev/cli dev (it runs "node tiny.mjs" from lightpath.config.json)',
+      );
       expect(text).toContain('"autoStart": true');
       expect(existsSync(join(root, '.lightpath', 'dev.log'))).toBe(false);
     } finally {

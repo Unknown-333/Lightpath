@@ -269,3 +269,42 @@ describe('run_action compareTo (D-144)', () => {
     expect(received).toHaveLength(before);
   });
 });
+
+describe('run_action timeoutMs out of range (QA m5)', () => {
+  it('answers with the allowed range in a sentence, not the daemon JSON, and acts on nothing', async () => {
+    const before = received.length;
+    for (const timeoutMs of [100, 30_001, 1500.5]) {
+      const res = await call('run_action', { target: 'button "Add to cart"', timeoutMs });
+      expect(res).toEqual({
+        text: 'run_action did nothing: timeoutMs must be a whole number of milliseconds from 500 to 30000 (default 5000).',
+        isError: true,
+      });
+    }
+    expect(received).toHaveLength(before);
+    expect((await call('run_action', { target: 'button "Add to cart"', timeoutMs: 500 })).isError).toBe(
+      false,
+    );
+  });
+});
+
+describe('get_trace and diff_traces take "last" (QA p3)', () => {
+  it('reads "last" as the newest trace, and an unknown id is an error', async () => {
+    queue = [(i) => traceOf(i, 'button: First', []), (i) => traceOf(i, 'button: Newest', [])];
+    const first = /^Trace (t_\d{12})/.exec(
+      (await call('run_action', { target: 'button "First"' })).text,
+    )?.[1];
+    await call('run_action', { target: 'button "Newest"' });
+    const last = await call('get_trace', { traceId: 'last' });
+    expect(last.isError).toBe(false);
+    expect(last.text).toMatch(/^Trace t_\d{12}: button: Newest/);
+    const diff = await call('diff_traces', { a: first, b: 'last' });
+    expect(diff.isError).toBe(false);
+    expect(diff.text).toMatch(/^Trace t_\d{12} \(button: First\) .+ t_\d{12} \(button: Newest\):/);
+    expect(await call('get_trace', { traceId: 't_zzzzzzzzzzzz' })).toEqual({
+      text: 'No trace t_zzzzzzzzzzzz; it may have been evicted.',
+      isError: true,
+    });
+    const missing = await call('diff_traces', { a: first, b: 't_zzzzzzzzzzzz' });
+    expect(missing).toEqual({ text: 'Trace not found: t_zzzzzzzzzzzz', isError: true });
+  });
+});
