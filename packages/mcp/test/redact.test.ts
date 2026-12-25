@@ -38,6 +38,21 @@ describe('redact', () => {
     expect(redact('monkey=1')).toBe('monkey=[redacted]');
   });
 
+  it('rule 5: a trace id before ":" is a header, not a key (D-183, QA M4)', () => {
+    for (const id of ['t_58547skeyyax', 't_abcsig12345x', 't_tokenpass123', 't_k3x9q0m2a7bz'])
+      expect(redact(`Trace ${id}: button: Mark as paid`)).toBe(`Trace ${id}: button: Mark as paid`);
+    const header = summarizeTrace({ ...trace, id: 't_58547skeyyax', label: 'button: Mark as paid' });
+    expect(redact(header).split('\n')[0]).toBe('Trace t_58547skeyyax: button: Mark as paid');
+    // Real secrets around the same shape are still hidden.
+    expect(redact('t_58547skeyyax=abc')).toBe('t_58547skeyyax=[redacted]');
+    expect(redact('"t_58547skeyyax": "abc"')).toBe('"t_58547skeyyax": "[redacted]"');
+    expect(redact('t_58547skeyyax1: abc')).toBe('t_58547skeyyax1: [redacted]');
+    expect(redact('apikey_t_58547skeyyax: abc')).toBe('apikey_t_58547skeyyax: [redacted]');
+    expect(redact('x.t_58547skeyyax: abc')).toBe('x.t_58547skeyyax: [redacted]');
+    expect(redact('Trace t_58547skeyyax: token: abc')).toBe('Trace t_58547skeyyax: token: [redacted]');
+    expect(redact('session_token: s1 api.key=k2')).toBe('session_token: [redacted] api.key=[redacted]');
+  });
+
   it('leaves the summary format alone', () => {
     for (const s of [
       'not run: 15-17',

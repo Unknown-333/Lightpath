@@ -84,6 +84,15 @@ describe('resolveTarget: loopback only', () => {
       expect(isLoopbackAddress(a)).toBe(false);
     expect(newRequestTraceId()).toMatch(/^t_[a-z0-9]{12}$/);
   });
+
+  it('makes trace ids with no secret word in them (D-183, QA M4)', () => {
+    // About 1 in 2,200 random ids held one, so 200,000 ids would hold about 90.
+    const words = /token|key|secret|pass|auth|session|sig/;
+    for (let i = 0; i < 200_000; i++) {
+      const id = newRequestTraceId();
+      if (words.test(id) || !/^t_[a-z0-9]{12}$/.test(id)) expect.fail(`bad trace id ${id}`);
+    }
+  });
 });
 
 // A stand-in app server: it records what it got, and, for /traced, reports a backend delta to the
