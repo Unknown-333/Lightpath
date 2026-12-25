@@ -325,7 +325,7 @@ export class Correlator {
         path: delta.request.path,
         ...(delta.request.status !== undefined ? { status: delta.request.status } : {}),
         durationMs: Math.max(0, delta.endedAt - delta.startedAt),
-        overlapped: (delta.overlapped?.length ?? 0) > 0,
+        overlapped: (delta.overlapped?.length ?? 0) > 0 || (delta.overlappedUntagged ?? 0) > 0,
         ...(followUp ? { follow: true } : {}),
         ...(delta.shared ? { shared: delta.shared } : {}),
         ...(agent.framework ? { framework: agent.framework } : {}),

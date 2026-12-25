@@ -113,6 +113,33 @@ describe('Next.js build output (D-173, D-174)', () => {
     expect(sourcesSent(sent)).toEqual(['same']);
   });
 
+  it('counts a request without a trace header as overlapping (D-179)', () => {
+    const session = {
+      scripts: new Map(),
+      take: () => [],
+      source: () => '',
+      functionUrl: () => undefined,
+    } as unknown as InspectorSession;
+    const sent: IngestMessage[] = [];
+    const agent = new Agent(
+      session,
+      { url: 'http://127.0.0.1:1', token: 't', roots: [normalizeRoot(root)], debug: false },
+      (m) => sent.push(m),
+      'file:///lightpath/agent/dist/agent.js',
+    );
+    const tagged = { method: 'POST', url: '/lab', headers: { 'x-lightpath-trace': 't_abc123def456' } };
+    const plain = { method: 'GET', url: '/api/slow', headers: {} };
+    agent.onRequestStart(tagged);
+    agent.onRequestStart(plain);
+    agent.onResponseFinish(plain, { statusCode: 200 });
+    agent.onResponseFinish(tagged, { statusCode: 200 });
+    const deltas = sent.flatMap((m) => (m.type === 'delta' && m.phase === 'action' ? [m] : []));
+    expect(deltas.map((d) => [d.request?.path, d.overlapped, d.overlappedUntagged])).toEqual([
+      ['/api/slow', ['t_abc123def456'], undefined],
+      ['/lab', undefined, 1],
+    ]);
+  });
+
   it('keeps a workspace script with no map comment as it was', () => {
     const sent = run([{ url: url(root, 'server.js'), hash: 'plain', length: 10, sourceMapURL: '' }]);
     expect(scriptsSent(sent)).toEqual([{ hash: 'plain', unmapped: undefined }]);

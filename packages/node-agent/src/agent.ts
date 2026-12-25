@@ -24,6 +24,8 @@ interface InFlight {
   startedAt: number;
   request: RequestInfo;
   overlapped: Set<string>;
+  /** D-179: requests with no trace header that were in flight at the same time. */
+  untagged?: number;
   /** D-167: every async id below this one was made before the request started. */
   watermark: number;
   /** Timer callbacks made before the request that ran inside it, by function. */
@@ -97,8 +99,12 @@ export class Agent {
       watermark: this.#watermark(),
     };
     for (const other of this.#inFlight.values()) {
+      // Coverage is per process, so any request in flight at the same time can add lines, with a
+      // trace header or without one (D-179).
       if (other.traceId) entry.overlapped.add(other.traceId);
+      else entry.untagged = (entry.untagged ?? 0) + 1;
       if (traceId) other.overlapped.add(traceId);
+      else other.untagged = (other.untagged ?? 0) + 1;
     }
     this.#inFlight.set(req, entry);
   }
@@ -178,6 +184,7 @@ export class Agent {
       ...(entry?.traceId ? { traceId: entry.traceId } : {}),
       ...(entry ? { request: entry.request } : {}),
       ...(overlapped ? { overlapped } : {}),
+      ...(entry?.untagged ? { overlappedUntagged: entry.untagged } : {}),
       ...(shared ? { shared } : {}),
     });
   }
