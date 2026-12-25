@@ -101,8 +101,8 @@ function click(at) {
       amp * 0.5 * Math.sin(2 * Math.PI * 2100 * t) * Math.exp(-t / 0.006)
     );
   };
-  add(at, 0.03, (t) => tick(t, 0.5), 0.15);
-  add(at + 0.08, 0.03, (t) => tick(t, 0.22), 0.15);
+  add(at, 0.03, (t) => tick(t, 0.75), 0.15);
+  add(at + 0.08, 0.03, (t) => tick(t, 0.32), 0.15);
 }
 
 /** Quiet key ticks while the fix types. */
@@ -175,13 +175,13 @@ function resolve(at, amp = 1) {
 click(T.click1);
 click(T.click2);
 swell(T.lensOpen[0] - 0.1, 1.7);
-hit(T.lit28, 0.55, 0.8);
+hit(T.lit28, 0.38, 0.8);
 keys(T.type[0], T.type[1], 22);
 swell(T.reopen[0], T.reopen[1] - T.reopen[0] - 0.1);
 resolve(T.relight[0]);
 hit(T.relight[0], 0.35, 0.5);
 resolve(T.dot, 0.6);
-hit(T.draw[1], 0.4, 0.6);
+hit(T.draw[1], 0.3, 0.6);
 
 function wav(file, l, r) {
   const buf = Buffer.alloc(44 + l.length * 4);

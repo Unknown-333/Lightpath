@@ -56,3 +56,12 @@ A fresh subagent graded the first 12 stills **C+**. It said the first frame does
 - The pointer stays on Kestrel Labs' button after the press.
 - The second click now changes the cards at once, as the real app does, before the lens opens again.
 - The draft encodes at crf 23. `render.mjs` stops if an MP4 is 15 MB or larger.
+
+## The final round (X and LinkedIn)
+
+- **Music.** Pixabay and FreePD could not be reached from here (Pixabay answers 403; FreePD has closed), so the track comes from OpenGameArt under CC0: "Gravity Turn" (action version) by vitalezzz, a sci-fi electronic score with a slow build. Its tempo was measured at 130 BPM with an onset comb, and it is slowed to 118 BPM. The cut starts so a beat lands on the first click. Details and the file's SHA-256 are in CREDITS.md.
+- **On the beat.** `src/timeline.js` puts the click (beat 0), the lens (beat 4), the light landing on 28 over the dark block (beat 12), the fix typing (beat 29), the second click (beat 34), the lines lighting (beat 39) and the logo (beats 47-52) on the grid.
+- **Sound design.** Made in code (`sound.mjs`): trackpad clicks, key ticks, two low swells, soft low hits, and a bright, airy resolve built from noise and high glints. It has no fixed pitch, so it cannot clash with the key of the track. The music sits under the effects and rises through the reveal, and the mix is set to -14 LUFS with a limiter 2 dB under full scale.
+- **The real number.** The after-fix figures now come from the real Kestrel Labs runs in `real/`, not from the placeholder.
+- **The end card**, as in concept B: the light draws the mark (dot, stem, bend, bar, square), the drawn strokes hand over to the logo file, the wordmark wipes in, and the line, the command and the repo arrive one beat apart. The code is written here and adapted from B's idea, not imported.
+- **1:1 cut** for the X and LinkedIn feeds: the stacked layout of 9:16 at 1080x1080, 30 px code. The camera pulls back as the lens opens, so the lens clears the two lines of words.
