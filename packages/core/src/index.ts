@@ -5,7 +5,14 @@ export { compileIgnore } from './ignore.js';
 export { LineIndex } from './line-index.js';
 export { coveredLines, type LineCounts, rangesToLines } from './lines.js';
 export { PERIODIC_WINDOWS, PeriodicFunctions } from './noise.js';
-export { mapScript, mergeLineCounts, type ScriptInput, type ScriptResult } from './pipeline.js';
+export {
+  mapScript,
+  mergeLineCounts,
+  type ScriptInput,
+  type ScriptResult,
+  type Unmapped,
+  type UnmappedReason,
+} from './pipeline.js';
 export {
   normalizePath,
   type ResolveContext,

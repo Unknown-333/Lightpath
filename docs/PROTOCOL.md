@@ -50,7 +50,7 @@ interface ScriptInfo {
   url: string;
   hash: string; // from Debugger.scriptParsed
   length: number;
-  sourceMapURL?: string; // must be a data: URL; the Node agent inlines external .map files from the workspace (the daemon never reads files)
+  sourceMapURL?: string; // must be a data: URL; the Node agent inlines external .map files from the workspace, the browser collector fetches same-origin ones (D-176); the daemon never reads files
   unmapped?: 'no-source-map' | 'map-over-cap' | 'map-sources-outside-roots' | 'generated'; // D-174: no `source` follows; the trace names the script instead
 }
 ```

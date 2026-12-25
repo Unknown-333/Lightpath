@@ -206,12 +206,9 @@ describe('Correlator', () => {
 
   it('names a script whose map the mapper rejects and keeps the rest of the trace (D-174)', () => {
     const { store, send } = setup();
-    // A map the mapper throws on (a nested index map is not allowed by the spec).
+    // A map the mapper throws on: an index map section that points at another URL.
     const bad = Buffer.from(
-      JSON.stringify({
-        version: 3,
-        sections: [{ offset: { line: 0, column: 0 }, map: { version: 3, sections: [] } }],
-      }),
+      JSON.stringify({ version: 3, sections: [{ offset: { line: 0, column: 0 }, url: 'other.js.map' }] }),
     ).toString('base64');
     const badUrl = 'file:///repo/.next/server/chunk.js';
     send({

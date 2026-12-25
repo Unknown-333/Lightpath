@@ -1,4 +1,10 @@
-import { eachMapping, originalPositionFor, type SourceMapInput, TraceMap } from '@jridgewell/trace-mapping';
+import {
+  eachMapping,
+  FlattenMap,
+  originalPositionFor,
+  type SectionedSourceMapInput,
+  TraceMap,
+} from '@jridgewell/trace-mapping';
 import { CODE, isJumpOnly, PUNCT, previousCode } from './code-mask.js';
 import { countAt, type Segment } from './flatten.js';
 import type { LineIndex } from './line-index.js';
@@ -22,7 +28,7 @@ export type OriginalCounts = Map<string, LineCounts>;
 export function mapToOriginal(
   segments: readonly Segment[],
   generated: LineIndex,
-  map: SourceMapInput,
+  map: SectionedSourceMapInput,
   mapUrl?: string,
 ): OriginalCounts {
   const tracer = newTraceMap(map, mapUrl);
@@ -95,7 +101,7 @@ export function mapToOriginal(
  * for an error's location (D-121). Undefined when the map has nothing there.
  */
 export function originalLocation(
-  map: SourceMapInput,
+  map: SectionedSourceMapInput,
   mapUrl: string | undefined,
   line: number,
   column: number,
@@ -104,9 +110,13 @@ export function originalLocation(
   return pos.source != null && pos.line != null ? { source: pos.source, line: pos.line } : undefined;
 }
 
-/** A TraceMap for a script's map, with Windows paths in `sources` fixed (see below). */
-export function newTraceMap(map: SourceMapInput, mapUrl?: string): TraceMap {
-  return new TraceMap(withWindowsSourcesAsUrls(map), mapUrl);
+/**
+ * A TraceMap for a script's map, with Windows paths in `sources` fixed (see below). Index maps
+ * (`sections`, which Turbopack writes for every chunk, D-176) are flattened into one.
+ */
+export function newTraceMap(map: SectionedSourceMapInput, mapUrl?: string): TraceMap {
+  if (map instanceof TraceMap) return map;
+  return FlattenMap(withWindowsSourcesAsUrls(map), mapUrl);
 }
 
 interface OpenSpan {
@@ -130,11 +140,20 @@ const WINDOWS_ABSOLUTE = /^[a-zA-Z]:[\\/]/;
  * Some tools write them as-is: tsx on Windows emits `C:\repo\src\a.ts`. trace-mapping only knows
  * URLs and POSIX paths, so it treats `C:\...` as relative and appends it to the map URL, which
  * yields a path that exists nowhere. POSIX absolute paths and URLs already resolve correctly.
+ * Each section of an index map is rewritten the same way.
  */
-function withWindowsSourcesAsUrls(map: SourceMapInput): SourceMapInput {
+function withWindowsSourcesAsUrls(map: SectionedSourceMapInput): SectionedSourceMapInput {
   if (map instanceof TraceMap) return map;
   const parsed =
-    typeof map === 'string' ? (JSON.parse(map) as Exclude<SourceMapInput, string | TraceMap>) : map;
+    typeof map === 'string' ? (JSON.parse(map) as Exclude<SectionedSourceMapInput, string>) : map;
+  if (parsed instanceof TraceMap) return parsed;
+  if ('sections' in parsed) {
+    if (!Array.isArray(parsed.sections)) return parsed;
+    return {
+      ...parsed,
+      sections: parsed.sections.map((s) => ({ ...s, map: withWindowsSourcesAsUrls(s.map) })),
+    };
+  }
   const root = parsed.sourceRoot;
   const rootIsWindows = typeof root === 'string' && WINDOWS_ABSOLUTE.test(root);
   if (!rootIsWindows && !parsed.sources.some((s) => s != null && WINDOWS_ABSOLUTE.test(s))) return parsed;
@@ -158,14 +177,14 @@ function windowsPathToUrl(path: string): string {
  * Decodes an inline `data:` source map URL (base64 or percent-encoded JSON).
  * Returns `undefined` for non-data URLs, which the caller must fetch itself.
  */
-export function decodeDataUrlSourceMap(url: string): SourceMapInput | undefined {
+export function decodeDataUrlSourceMap(url: string): SectionedSourceMapInput | undefined {
   if (!url.startsWith('data:')) return undefined;
   const comma = url.indexOf(',');
   if (comma < 0) return undefined;
   const meta = url.slice(5, comma);
   const body = url.slice(comma + 1);
   const json = meta.endsWith(';base64') ? decodeBase64Utf8(body) : decodeURIComponent(body);
-  return JSON.parse(json) as SourceMapInput;
+  return JSON.parse(json) as SectionedSourceMapInput;
 }
 
 function decodeBase64Utf8(b64: string): string {

@@ -279,7 +279,7 @@ export class Correlator {
       }
       const map = (c: typeof coverage) =>
         mapScript({ coverage: c, source, ...(sourceMap ? { sourceMap } : {}) }, this.#ctx);
-      let result: ReturnType<typeof map> & { unmapped?: UnmappedSource[] };
+      let result: ReturnType<typeof map>;
       let fgFiles: Map<string, LineCounts>;
       let fns: ReturnType<typeof mapFunctions>;
       try {
@@ -301,8 +301,8 @@ export class Correlator {
         continue;
       }
       for (const [reason, n] of result.dropped) this.#drop(pending, reason, n);
-      // D-174: core names the workspace scripts it couldn't map (P2's pipeline result).
-      for (const u of result.unmapped ?? []) this.#addUnmapped(pending, u);
+      // D-174, D-177: core names the workspace scripts and sources it couldn't map.
+      for (const u of result.unmapped) this.#addUnmapped(pending, u);
       for (const [path, lines] of result.files) {
         const fgLines = fgFiles.get(path);
         const foreground = fgLines !== undefined && [...fgLines.values()].some((c) => c > 0);
@@ -577,7 +577,9 @@ export class Correlator {
   /** D-174: names a script that ran but can't be mapped, when it is a workspace file. */
   #unmapped(p: PendingTrace, url: string, reason: UnmappedReason): void {
     const r = resolveFile(url, this.#ctx);
-    if (r.kind === 'workspace') this.#addUnmapped(p, { path: r.path, reason });
+    // Build output (`.next/`) resolves as dropped but keeps its path inside the roots (D-177).
+    const path = r.path;
+    if (path !== undefined) this.#addUnmapped(p, { path, reason });
   }
 
   #addUnmapped(p: PendingTrace, u: UnmappedSource): void {

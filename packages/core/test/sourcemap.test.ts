@@ -76,6 +76,23 @@ describe('mapToOriginal with Windows absolute sources', () => {
     const result = mapToOriginal(segments, gen, encoded(sources, root), 'file:///C:/Users/me/app/dist/a.js');
     expect([...result.keys()]).toEqual([expected]);
   });
+
+  it('rewrites the sources of each section of an index map (Turbopack, D-176)', () => {
+    // Section 1 starts at generated line 1 and maps to a.ts; section 2 starts at line 3 (b.ts).
+    const gen3 = new LineIndex('a\nb\nc\nd\n');
+    const sectioned = {
+      version: 3 as const,
+      sections: [
+        { offset: { line: 0, column: 0 }, map: encoded(['C:\\app\\src\\a.ts']) },
+        { offset: { line: 2, column: 0 }, map: encoded(['file:///home/me/app/src/b.ts']) },
+      ],
+    };
+    const result = mapToOriginal(segments, gen3, sectioned, 'http://localhost:3000/_next/static/chunks/x.js');
+    expect(Object.fromEntries([...result].map(([s, l]) => [s, Object.fromEntries(l)]))).toEqual({
+      'file:///C:/app/src/a.ts': { 3: 1 },
+      'file:///home/me/app/src/b.ts': { 3: 1 },
+    });
+  });
 });
 
 describe('mapToOriginal with mappings over whitespace', () => {
