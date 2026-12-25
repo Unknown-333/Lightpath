@@ -1,0 +1,10 @@
+# The real output of `lightpath init --agent claude-code` in a fresh copy of examples/invoices
+# (this repo's CLI at e41f1b8, run 2026-12-24; npx fetched @lightpath-dev/cli 0.1.6). The command
+# line is the repo README's install line.
+$ npx @lightpath-dev/cli init --agent claude-code
+created   .mcp.json
+created   lightpath.config.json
+created   AGENTS.md
+npx       installing @lightpath-dev/cli@0.1.6 for the server's first start...
+ready     npx has @lightpath-dev/cli@0.1.6 (2.5 s)
+Done. Restart Claude Code so it loads the server, then run lightpath doctor.

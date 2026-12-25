@@ -18,13 +18,18 @@
 import { execSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
 const app = join(repo, 'examples', 'invoices');
-const out = join(here, 'real');
+// --out <dir> writes the runs elsewhere (the v5 film uses brand/promo/v5/real); --scale 2 takes the
+// app's screenshots at twice the pixels (boxes in capture.json stay in CSS pixels).
+const { values: args } = parseArgs({ options: { out: { type: 'string' }, scale: { type: 'string' } } });
+const out = args.out ? resolve(args.out) : join(here, 'real');
+const SCALE = Number(args.scale ?? 1);
 const API = 'http://127.0.0.1:3002/api/invoices';
 const CDP_PORT = 9333;
 const CDP = `http://127.0.0.1:${CDP_PORT}`;
@@ -106,6 +111,8 @@ try {
     await until(() => log.join('').includes('Click anything in the browser window'), 90_000),
     'lightpath dev opened its browser',
   );
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips the terminal's colour codes
+  writeFileSync(join(out, 'dev.txt'), log.join('').replace(/\x1b\[[0-9;]*m/g, ''));
   must(await until(() => answers(API), 60_000), 'the API answers');
   lightpath = await mcpClient('lightpath', process.execPath, [
     join(repo, 'packages', 'cli', 'dist', 'bin.js'),
@@ -122,6 +129,8 @@ try {
     .find((p) => p.url().startsWith('http'));
   must(Boolean(page), "Lightpath's page of the app is open");
   await page.setViewportSize(VIEW);
+  // at --scale 2 Chrome draws the page again at twice the pixels for the screenshot itself
+  const cdp = SCALE === 1 ? null : await page.context().newCDPSession(page);
   const kestrel = page.getByRole('row').filter({ hasText: 'Kestrel Labs' });
   if (!(await kestrel.isVisible())) {
     await page.reload();
@@ -140,10 +149,20 @@ try {
       .catch(() => {});
   const shot = async (name, boxes = {}) => {
     await sleep(400);
-    await page.screenshot({ path: join(out, `app-${name}.png`) });
+    if (cdp) {
+      const clip = { x: 0, y: 0, ...VIEW, scale: SCALE };
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
+      writeFileSync(join(out, `app-${name}.png`), Buffer.from(data, 'base64'));
+    } else await page.screenshot({ path: join(out, `app-${name}.png`) });
     const at = { outstanding: await box(outstanding) };
     for (const [k, loc] of Object.entries(boxes)) at[k] = await box(loc);
-    meta.screenshots[name] = { file: `app-${name}.png`, ...VIEW, text: await outstanding.textContent(), at };
+    meta.screenshots[name] = {
+      file: `app-${name}.png`,
+      ...VIEW,
+      scale: SCALE,
+      text: await outstanding.textContent(),
+      at,
+    };
   };
   meta.screenshots = {};
   const pay = (client) =>

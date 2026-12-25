@@ -1,0 +1,9 @@
+lightpath daemon on http://127.0.0.1:54558
+
+  VITE v8.3.5  ready in 337 ms
+
+  ➜  Local:   http://localhost:5174/
+  ➜  Network: use --host to expose
+invoices api listening on port 3002
+lightpath Chrome's debugging port is open on 127.0.0.1:9333 (cdpPort): any program on this computer can drive this browser while lightpath dev runs. Clicks are traced from the mouse release, so pointerdown and mousedown handlers aren't in click traces.
+lightpath watching http://localhost:5174. Click anything in the browser window.
