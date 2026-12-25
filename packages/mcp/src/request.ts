@@ -4,6 +4,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { TRACE_HEADER, type Trace, type TraceId } from '@lightpath-dev/protocol';
+import { holdsSecretWord } from './redact.js';
 
 /** Longest wait after the response for the backend trace (design section 4A, D-125). */
 export const REQUEST_TRACE_WAIT_MS = 1500;
@@ -102,12 +103,17 @@ export async function resolveTarget(
 /** `/api/orders?token=x` → `/api/orders`: queries never reach the output (they can hold secrets). */
 export const pathOnly = (pathOrUrl: string) => pathOrUrl.split(/[?#]/)[0] ?? pathOrUrl;
 
-/** `t_` + 12 random base36 characters, the TraceId format (packages/protocol/src/model.ts). */
+/**
+ * `t_` + 12 random base36 characters, the TraceId format (packages/protocol/src/model.ts), with no
+ * secret word in it (D-183). @lightpath-dev/api-test uses this one too.
+ */
 export function newRequestTraceId(): TraceId {
   const alphabet = '0123456789abcdefghijklmnopqrstuvwxyz';
-  const bytes = randomBytes(12);
-  let id = 't_';
-  for (const b of bytes) id += alphabet[b % 36];
+  let id: string;
+  do {
+    id = 't_';
+    for (const b of randomBytes(12)) id += alphabet[b % 36];
+  } while (holdsSecretWord(id));
   return id as TraceId;
 }
 

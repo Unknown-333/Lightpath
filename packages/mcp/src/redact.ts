@@ -1,15 +1,25 @@
 const WORDS = 'token|key|secret|pass|auth|session|sig';
 const R = '[redacted]';
 
+/**
+ * True when `text` holds a word rules 2 and 5 treat as secret. Trace ids are redrawn until this is
+ * false (D-183), so an id never looks like a secret's name. Keep packages/core/src/ids.ts in step.
+ */
+export const holdsSecretWord = (text: string) => new RegExp(WORDS, 'i').test(text);
+
 /** Rule 2: URL query values whose name holds a secret word, any case. */
 const QUERY = new RegExp(`([?&][^=&#\\s]*(?:${WORDS})[^=&#\\s]*=)([^&#\\s]*)`, 'gi');
 /** Rule 3: bearer tokens. */
 const BEARER = /\b(Bearer\s+)(?!\[redacted\])[^\s"',;]+/gi;
 /** Rule 4: JWT-like strings, three base64url parts, the first starting `eyJ`. */
 const JWT = /\beyJ[\w-]*\.[\w-]+\.[\w-]+/g;
-/** Rule 5: `key=value` and `key: value` (quoted or not) whose key holds a secret word. */
+/**
+ * Rule 5: `key=value` and `key: value` (quoted or not) whose key holds a secret word. The key
+ * starts a word, and a trace id followed by `:` is never a key (D-183): `Trace t_58547skeyyax:
+ * button: Mark as paid` is a trace header, not a secret named `t_58547skeyyax`.
+ */
 const PAIR = new RegExp(
-  `(["']?)([\\w.-]*(?:${WORDS})[\\w.-]*)\\1(\\s*[:=]\\s*)(["']?)(?!\\[redacted\\])([^\\s"'&,;)}\\]]+)\\4`,
+  `(["']?)(?<![\\w.-])(?!t_[a-z0-9]{12}\\s*:)([\\w.-]*(?:${WORDS})[\\w.-]*)\\1(\\s*[:=]\\s*)(["']?)(?!\\[redacted\\])([^\\s"'&,;)}\\]]+)\\4`,
   'gi',
 );
 
