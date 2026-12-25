@@ -25,14 +25,15 @@ const inWorkspace = (u: string) => u.toLowerCase().startsWith(`${workspaceUrl.to
 const script = url(workspace, 'dist', 'a.js');
 const map = (sources: string[], extra: object = {}) =>
   JSON.stringify({ version: 3, sources, names: [], mappings: 'AAAA', ...extra });
-const decode = (dataUrl: string | undefined) =>
-  dataUrl && JSON.parse(Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64').toString('utf8'));
+const decode = (dataUrl: unknown) =>
+  typeof dataUrl === 'string' &&
+  JSON.parse(Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64').toString('utf8'));
 
 describe('readExternalSourceMap', () => {
   it('reads a map next to the script and makes its sources absolute', () => {
     writeFileSync(join(workspace, 'dist', 'a.js.map'), map(['../src/a.ts']));
     const result = readExternalSourceMap(script, 'a.js.map', inWorkspace);
-    expect(result?.startsWith('data:application/json;base64,')).toBe(true);
+    expect(typeof result === 'string' && result.startsWith('data:application/json;base64,')).toBe(true);
     expect(decode(result)).toMatchObject({ version: 3, sources: [url(workspace, 'src', 'a.ts')] });
   });
 
@@ -93,7 +94,10 @@ describe('readExternalSourceMap', () => {
       [url(workspace, 'src', 'b.ts')],
     ]);
     expect(decoded.sections[1].map.sourceRoot).toBeUndefined();
-    expect(mapSources(result as string)).toEqual([url(workspace, 'src', 'a.ts'), url(workspace, 'src', 'b.ts')]);
+    expect(mapSources(result as string)).toEqual([
+      url(workspace, 'src', 'a.ts'),
+      url(workspace, 'src', 'b.ts'),
+    ]);
     expect(mapSources('data:application/json;base64,e30')).toEqual([]);
     expect(mapSources('not a data url')).toBeUndefined();
   });

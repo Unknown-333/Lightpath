@@ -104,7 +104,6 @@ export const DropReason = z.enum([
 ]);
 export type DropReason = z.infer<typeof DropReason>;
 
-
 export const TraceRequest = z.object({
   collector: CollectorKind,
   pid: z.number().int(),

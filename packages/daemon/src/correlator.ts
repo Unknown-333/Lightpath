@@ -571,7 +571,8 @@ export class Correlator {
   }
 
   #addUnmapped(p: PendingTrace, u: UnmappedSource): void {
-    const list = (p.trace.unmapped ??= []);
+    p.trace.unmapped ??= [];
+    const list = p.trace.unmapped;
     if (list.length < MAX_UNMAPPED && !list.some((x) => x.path === u.path)) list.push({ ...u });
   }
 

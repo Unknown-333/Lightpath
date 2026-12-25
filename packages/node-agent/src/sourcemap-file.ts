@@ -79,7 +79,9 @@ export function readExternalSourceMap(
     const root = typeof part.sourceRoot === 'string' && part.sourceRoot !== '' ? part.sourceRoot : undefined;
     const base = root ? toUrl(root.endsWith('/') || root.endsWith('\\') ? root : `${root}/`, mapUrl) : mapUrl;
     if (!base) return { unmapped: 'no-source-map' };
-    const sources = part.sources.map((s: unknown) => (typeof s === 'string' ? (toUrl(s, base)?.href ?? s) : s));
+    const sources = part.sources.map((s: unknown) =>
+      typeof s === 'string' ? (toUrl(s, base)?.href ?? s) : s,
+    );
     part.sources = webpackSourcesToFiles(sources, startDir, inWorkspace);
     delete part.sourceRoot;
   }

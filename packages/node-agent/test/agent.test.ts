@@ -8,6 +8,8 @@ import { Agent } from '../src/agent.js';
 import { normalizeRoot } from '../src/config.js';
 import type { InspectorSession, ParsedScript } from '../src/inspector.js';
 
+type Script = Omit<ParsedScript, 'scriptId'>;
+
 const base = mkdtempSync(join(tmpdir(), 'lightpath-agent-'));
 const root = join(base, 'app');
 const chunks = join(root, '.next', 'dev', 'server', 'chunks');
@@ -17,18 +19,26 @@ afterAll(() => rmSync(base, { recursive: true, force: true }));
 const url = (...parts: string[]) => pathToFileURL(join(...parts)).href;
 const map = (sources: string[]) => ({ version: 3, sources, names: [], mappings: 'AAAA' });
 /** A Turbopack-style index map next to a chunk, as `next dev` writes them (D-173). */
-function chunk(name: string, sources: string[]): ParsedScript {
+function chunk(name: string, sources: string[]): Script {
   writeFileSync(
     join(chunks, `${name}.js.map`),
-    JSON.stringify({ version: 3, sources: [], sections: [{ offset: { line: 0, column: 0 }, map: map(sources) }] }),
+    JSON.stringify({
+      version: 3,
+      sources: [],
+      sections: [{ offset: { line: 0, column: 0 }, map: map(sources) }],
+    }),
   );
   return { url: url(chunks, `${name}.js`), hash: name, length: 10, sourceMapURL: `${name}.js.map` };
 }
 
 /** Runs one tagged request over `scripts` and returns what the agent sent. */
-function run(scripts: ParsedScript[]): IngestMessage[] {
-  const byId = new Map(scripts.map((s, i) => [String(i), s]));
-  const coverage: ScriptCoverage[] = scripts.map((s, i) => ({ scriptId: String(i), url: s.url, functions: [] }));
+function run(scripts: Script[]): IngestMessage[] {
+  const byId = new Map(scripts.map((s, i) => [String(i), { ...s, scriptId: String(i) }]));
+  const coverage: ScriptCoverage[] = scripts.map((s, i) => ({
+    scriptId: String(i),
+    url: s.url,
+    functions: [],
+  }));
   let taken = 0;
   const session = {
     scripts: byId,
@@ -50,7 +60,9 @@ function run(scripts: ParsedScript[]): IngestMessage[] {
 }
 
 const scriptsSent = (sent: IngestMessage[]) =>
-  sent.flatMap((m) => (m.type === 'scripts' ? m.scripts : [])).map((s) => ({ hash: s.hash, unmapped: s.unmapped }));
+  sent
+    .flatMap((m) => (m.type === 'scripts' ? m.scripts : []))
+    .map((s) => ({ hash: s.hash, unmapped: s.unmapped }));
 const sourcesSent = (sent: IngestMessage[]) => sent.flatMap((m) => (m.type === 'source' ? [m.hash] : []));
 
 describe('Next.js build output (D-173, D-174)', () => {
@@ -59,7 +71,12 @@ describe('Next.js build output (D-173, D-174)', () => {
       chunk('user', [url(root, 'app', 'api', 'route.ts')]),
       chunk('next-runtime', [url(root, 'node_modules', 'next', 'dist', 'server.js')]),
       chunk('elsewhere', [url(base, 'other', 'lib.ts')]),
-      { url: url(root, '.next', 'dev', 'server', 'app', 'page.js'), hash: 'no-map', length: 10, sourceMapURL: '' },
+      {
+        url: url(root, '.next', 'dev', 'server', 'app', 'page.js'),
+        hash: 'no-map',
+        length: 10,
+        sourceMapURL: '',
+      },
     ]);
     expect(scriptsSent(sent)).toEqual([
       { hash: 'user', unmapped: undefined },
@@ -72,7 +89,9 @@ describe('Next.js build output (D-173, D-174)', () => {
   it('names a workspace script whose map is missing, and never sends its code', () => {
     const dist = join(root, 'dist');
     mkdirSync(dist, { recursive: true });
-    const sent = run([{ url: url(dist, 'server.js'), hash: 'lost', length: 10, sourceMapURL: 'server.js.map' }]);
+    const sent = run([
+      { url: url(dist, 'server.js'), hash: 'lost', length: 10, sourceMapURL: 'server.js.map' },
+    ]);
     expect(scriptsSent(sent)).toEqual([{ hash: 'lost', unmapped: 'no-source-map' }]);
     expect(sourcesSent(sent)).toEqual([]);
   });

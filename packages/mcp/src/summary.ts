@@ -186,7 +186,8 @@ export const MAX_UNMAPPED_LINES = 10;
 export function unmappedLines(trace: Trace): string[] {
   const list = trace.unmapped ?? [];
   const lines = list.slice(0, MAX_UNMAPPED_LINES).map((u) => `[unmapped source] ${u.path} (${u.reason})`);
-  if (list.length > MAX_UNMAPPED_LINES) lines.push(`[unmapped source] and ${list.length - MAX_UNMAPPED_LINES} more`);
+  if (list.length > MAX_UNMAPPED_LINES)
+    lines.push(`[unmapped source] and ${list.length - MAX_UNMAPPED_LINES} more`);
   return lines;
 }
 
