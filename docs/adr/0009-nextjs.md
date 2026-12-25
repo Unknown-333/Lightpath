@@ -28,6 +28,6 @@ The agent stays as it is and learns three rules (D-173): skip `next dev`'s CLI p
 ## Consequences
 
 - With `--webpack`, route handlers and Pages API routes show their own lines and not-run lines (scratch app, both checked by hand against the code).
-- With Turbopack, the daemon's mapper (`packages/core`, `TraceMap`) can't read index maps yet, so the user's chunks show as `[unmapped source] .next/dev/server/chunks/... (no-source-map)` until the browser line (P2) moves core to a mapper that reads sections. That is a stated limit, never wrong lines.
+- With Turbopack, core reads the index maps (`FlattenMap`, D-176) and the same requests show the same lines as webpack mode. A chunk whose map can't be read is named `[unmapped source] ... (no-source-map)` (D-175), never shown as code.
 - Edge runtime code (middleware, `runtime = 'edge'`) runs in a `vm` sandbox and isn't traced; the limits text says so (D-179).
 - A Next major that changes its process layout or `.next` paths needs a new measurement; `next` is pinned to 16.5.3 in the tests.
