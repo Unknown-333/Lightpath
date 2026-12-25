@@ -1677,6 +1677,22 @@ The Node agent and the Python agent have no runtime dependencies on purpose (D-0
 - Rejected: naming the inline script in the phase title (the browser collector does not report it; a bigger change for one title); hiding trace ids from `redact()` by replacing them first (a second pass over every string for one shape); removing letters from the id alphabet (changes the TraceId format in protocol).
 - Revert: drop the redraw loops in `ids.ts` and `request.ts`, `holdsSecretWord` and the lookbehind and lookahead in rule 5 in `redact.ts`, the `resumed` branch of `functionLine` and the `shown` filter in `summarizeTrace`, and give `packages/api-test/src/client.ts` back its own id maker.
 
+### D-184 Fix lines name `npx @lightpath-dev/cli`, the Chromium fix pins Playwright's version, and `lightpath open last` opens the last click
+
+- Date: 2026-12-25 (round 17, QA 0.1.8 pass 1: M3, m4, p1, p2, p5; Tier 1)
+- Problem: the clean-room QA run (`npx` only, as the README says) found fix lines that don't work or aren't exact. `npx playwright install chromium` runs today's Playwright (1.66.1), which downloads Chromium build 1260, while the pinned playwright-core 1.64.1 looks for build 1248, so a machine with no Chrome or Edge stays broken. Fix lines named `lightpath ...`, which isn't on PATH for an npx user. Some fixes weren't commands: "delete it", "Turn one of them off", `--agent <agent>` when doctor knew the agent, and no fix at all for an MCP config with no `"command"`. `lightpath open last` opened a background poll that ran after the click.
+- Decision:
+  - The no-browser fix (launch.ts, both messages, and `lightpath try`) is `npx playwright@<version> install chromium`, with the version read from the installed playwright-core's package.json at run time (`INSTALL_CHROMIUM`, exported by `@lightpath-dev/browser`). Today: `npx playwright@1.64.1 install chromium`.
+  - Fix lines in cli (doctor, init, open, login, profile, try) and browser's profile messages name `npx @lightpath-dev/cli <command>` (`CLI` in init.ts). Prose that names `lightpath dev` as a thing is unchanged.
+  - doctor: the AGENTS.md and CLAUDE.md fixes name the first agent whose MCP config names Lightpath; the stale `daemon.json` line gives `del "<path>"` on Windows (cmd and PowerShell) or `rm -f "<path>"`; the profile + cdpPort warning says to remove `"cdpPort"` from the config file it names, or set `"profile": false`; Auto-start with no `"command"` is now a `!` warning (still passing) with the fix: `init --agent <agent>` when package.json has a dev script, else the keys to add; autoStart off names the key to add. "Daemon not running" and the cdpPort restart line give the start command.
+  - `connectApp`'s no-dev note names the start command: `npx @lightpath-dev/cli dev --no-browser -- <your start command>`.
+  - `lightpath open last` (and the default) opens the newest browser trace (a click or key press) among the newest 50, else the newest trace. MCP's `compareTo: "last"` is unchanged (it already matches by label).
+  - `init` prints `npx installing ...` only when npx is still busy after 1 s, so a spec npx already has prints only `ready`.
+  - Help: cac's `(default: true)` after `--no-browser` and `--no-open` is removed from the help text; the flags were already read from argv.
+- Not changed here: `packages/mcp/src/autostart.ts` `notRunning()` and `cli/src/dev.ts` (another QA fix item); the D-139 sign-in hint in browser `target.ts` and collector messages still name `lightpath login` and `lightpath dev`; README Troubleshooting and docs/try.md still say `npx playwright install chromium` (the 0.1.8 release item updates them).
+- Tests: launch.test.ts (the command matches package.json's pinned playwright-core), npx-warm.test.ts (no install line when npx answers at once), cli.test.ts (help), html.test.ts (`last` over a newer backend trace), init.test.ts and login.test.ts (doctor fix lines), api-test app.test.ts.
+- Revert: revert this PR's commit.
+
 ### D-185 `within` never counts matches outside the row it names; ambiguous matches show their row text with spaces (QA 0.1.8 m3, p4)
 
 - Date: 2026-12-25 (round 17, QA fixes item QF-D; written with the failing tests, before the fix)

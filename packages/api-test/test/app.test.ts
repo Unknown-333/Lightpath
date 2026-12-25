@@ -168,7 +168,9 @@ describe('off and unavailable', () => {
       await api.get('/price');
       await api.get('/price');
       expect(diagnostics).toEqual([
-        expect.stringMatching(/^Not traced by Lightpath: no lightpath dev runs in /),
+        expect.stringMatching(
+          /^Not traced by Lightpath: no lightpath dev runs in .*Start your app under it there first: npx @lightpath-dev\/cli dev --no-browser -- <your start command>$/,
+        ),
       ]);
       await app.stop();
       await rm(empty, { recursive: true, force: true });

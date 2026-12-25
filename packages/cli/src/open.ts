@@ -5,6 +5,7 @@ import { liveDaemon, type SourceFile, workspaceReader } from '@lightpath-dev/mcp
 import { DaemonClient, type Trace } from '@lightpath-dev/protocol';
 import { loadConfig } from './config.js';
 import { renderTraceHtml } from './html.js';
+import { CLI } from './init.js';
 
 export interface OpenOptions {
   /** Where to look for `.lightpath/daemon.json`, then in each parent. */
@@ -36,9 +37,25 @@ export function openInBrowser(file: string): void {
 }
 
 /** The fix line when no daemon answers: the dev command from the config, if it has one. */
-async function startCommand(cwd: string): Promise<string> {
+export async function startCommand(cwd: string): Promise<string> {
   const loaded = await loadConfig(cwd).catch(() => undefined);
-  return loaded?.config.command?.length ? 'lightpath dev' : 'lightpath dev -- <your dev command>';
+  return loaded?.config.command?.length ? `${CLI} dev` : `${CLI} dev -- <your dev command>`;
+}
+
+/** How many of the newest traces `last` looks through for a click or key press. */
+const LAST_SCAN = 50;
+
+/**
+ * "last" (D-184): the newest browser trace (a click or key press), so a background poll that ran
+ * after the click isn't the one opened. With none among the newest LAST_SCAN, the newest trace.
+ */
+async function lastAction(client: DaemonClient): Promise<Trace | null> {
+  const newest = await client.listTraces({ limit: LAST_SCAN });
+  for (const summary of newest) {
+    const trace = await client.getTrace(summary.id);
+    if (trace?.origin === 'browser') return trace;
+  }
+  return newest[0] ? client.getTrace(newest[0].id) : null;
 }
 
 /**
@@ -57,7 +74,7 @@ export async function openTrace(options: OpenOptions): Promise<number> {
   if (!live) {
     err(
       `lightpath open: Lightpath isn't running in ${resolve(options.cwd)}. Traces live in lightpath dev's memory (the last 200) and are gone when it stops.\n` +
-        `Fix: start it, do the action again, then run lightpath open last:\n  ${await startCommand(options.cwd)}`,
+        `Fix: start it, do the action again, then run ${CLI} open last:\n  ${await startCommand(options.cwd)}`,
     );
     return 1;
   }
@@ -66,18 +83,18 @@ export async function openTrace(options: OpenOptions): Promise<number> {
   const sources = new Map<string, SourceFile | undefined>();
   try {
     if (wanted === 'last') {
-      const [latest] = await client.listTraces({ limit: 1 });
+      const latest = await lastAction(client);
       if (!latest) {
         err(
-          'lightpath open: no traces yet. Click something in the app (or call run_action), then:\n  lightpath open last',
+          `lightpath open: no traces yet. Click something in the app (or call run_action), then:\n  ${CLI} open last`,
         );
         return 1;
       }
-      trace = await client.getTrace(latest.id);
+      trace = latest;
     } else trace = await client.getTrace(wanted);
     if (!trace) {
       err(
-        `lightpath open: no trace ${wanted}. lightpath dev keeps the last 200 and loses them when it stops. For the newest one:\n  lightpath open last`,
+        `lightpath open: no trace ${wanted}. lightpath dev keeps the last 200 and loses them when it stops. For the newest one:\n  ${CLI} open last`,
       );
       return 1;
     }

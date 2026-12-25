@@ -5,6 +5,7 @@ import type { BrowserContext } from 'playwright-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   heldLock,
+  INSTALL_CHROMIUM,
   launchPersistent,
   lockMessage,
   type PersistentLauncher,
@@ -48,11 +49,27 @@ describe('launchPersistent (D-158)', () => {
     await launchPersistent(dir, {}, fake(['chrome']).launch);
     const later = fake(['msedge', 'chromium']);
     await expect(launchPersistent(dir, {}, later.launch)).rejects.toThrow(
-      /made with chrome, and it didn't start[\s\S]*Install chrome again, or start over with a new profile: lightpath profile clear/,
+      /made with chrome, and it didn't start[\s\S]*Install chrome again, or start over with a new profile: npx @lightpath-dev\/cli profile clear/,
     );
     expect(later.calls.map((c) => c.channel)).toEqual(['chrome']);
     await expect(launchPersistent(dir, { channel: 'msedge' }, later.launch)).rejects.toThrow(
       /made with chrome, not msedge/,
+    );
+  });
+
+  // QA 0.1.8 M3: a bare `npx playwright install chromium` runs today's Playwright, whose Chromium
+  // build this playwright-core doesn't look for.
+  it('names the install command for the pinned playwright-core when no browser starts', async () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    expect(INSTALL_CHROMIUM).toBe(`npx playwright@${pkg.dependencies['playwright-core']} install chromium`);
+    await expect(launchPersistent(dir, {}, fake([]).launch)).rejects.toThrow(
+      `Install Google Chrome or Microsoft Edge, or run: ${INSTALL_CHROMIUM}`,
+    );
+    await launchPersistent(dir, {}, fake(['chromium']).launch);
+    await expect(launchPersistent(dir, {}, fake([]).launch)).rejects.toThrow(
+      `Install it again (${INSTALL_CHROMIUM}), or start over with a new profile: npx @lightpath-dev/cli profile clear`,
     );
   });
 

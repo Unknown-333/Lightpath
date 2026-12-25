@@ -145,7 +145,7 @@ export async function connectApp(options: ConnectOptions): Promise<TracedApp> {
   // A discovery file can outlive a lightpath dev that was killed: only a daemon that answers counts.
   const healthy = found && (await daemonAnswers(found.info.port));
   if (!found || !healthy) {
-    const note = `Not traced by Lightpath: no lightpath dev runs in ${from} or a folder above it.`;
+    const note = `Not traced by Lightpath: no lightpath dev runs in ${from} or a folder above it. Start your app under it there first: npx @lightpath-dev/cli dev --no-browser -- <your start command>`;
     return tracedApp({ ...base, source: undefined, note }, async () => {});
   }
   let source: FeedSource | undefined;
