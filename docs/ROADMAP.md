@@ -1,6 +1,6 @@
 # Lightpath roadmap
 
-**Status (December 25, 2026):** 0.1.6 is the latest release, on [npm](https://www.npmjs.com/package/@lightpath-dev/cli) and [GitHub](https://github.com/Unknown-333/Lightpath/releases/tag/v0.1.6). 0.1.8 is prepared and not published yet. Full list of changes: [CHANGELOG.md](../CHANGELOG.md).
+**Status (December 25, 2026):** 0.1.8 is the latest release, on [npm](https://www.npmjs.com/package/@lightpath-dev/cli) and [GitHub](https://github.com/Unknown-333/Lightpath/releases/tag/v0.1.8). Full list of changes: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Shipped in 0.1.8
 
