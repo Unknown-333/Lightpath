@@ -96,6 +96,12 @@ interface ScriptMeta {
 
 /** Script URL of the init script, so pauses inside it can be told apart from app pauses. */
 export const HOOK_URL = 'lightpath://hook.js';
+/**
+ * D-179: a before-request read that held its request this long is named in the trace. Reads
+ * measured 6 to 8 ms; on a Next.js Turbopack page, one that waited for the click's other request
+ * took about 560 ms, and the two then ran one after the other.
+ */
+const HELD_NOTE_MS = 50;
 const LAST = '__lightpathLast';
 /** Function names of the hook's listeners, so the collector can tell which one paused. */
 const HOOK_ACTION = 'lightpathAction';
@@ -264,6 +270,8 @@ export class BrowserCollector {
   readonly #tagged = new Map<TraceId, { method: string; path: string }[]>();
   /** Traces whose first tagged request has had its read (D-128); cleared when the trace ends. */
   readonly #readBefore = new Set<TraceId>();
+  /** The send of each action's before-request read, still running after the request went on. */
+  readonly #beforeSends = new Map<TraceId, Promise<void>>();
   /** The current run_action's `fill` values (4+ characters): scrubbed from labels and logs (D-123 rule 6). */
   #secrets: string[] = [];
   /**
@@ -861,6 +869,8 @@ export class BrowserCollector {
         this.#settle.requestEnded();
       }
       const coverage = await this.#take();
+      // The before-request read goes out first, so the daemon gets the phases in order.
+      await this.#beforeSends.get(traceId);
       await this.#emit('action', coverage, at, traceId);
       this.#opts.send({
         type: 'traceEnd',
@@ -874,6 +884,7 @@ export class BrowserCollector {
       // Only run_action reads the tagged list (and then drops it); a person's click doesn't need it.
       if (!armed) this.#tagged.delete(traceId);
       this.#readBefore.delete(traceId);
+      this.#beforeSends.delete(traceId);
       endTrace(reason);
     }
   }
@@ -1020,20 +1031,38 @@ export class BrowserCollector {
   }
 
   /** One coverage read as the action's first tagged fetch or XHR leaves the page; its delta names it. */
+  /**
+   * Takes the "before" read and returns once it is taken, so the request goes on at once. Sending
+   * it (sources and maps first) runs after; the action's last read waits for it (#beforeSends).
+   * Sending inside the hold kept the request back 165 to 246 ms on a Next.js Turbopack page
+   * (measured, take 6 to 8 ms), long enough that two requests of one click no longer overlapped.
+   */
   async #readBeforeRequest(traceId: TraceId, leaving: { method: string; path: string }): Promise<void> {
     const startedAt = performance.now();
+    let coverage: ScriptCoverage[];
     try {
-      const coverage = await this.#take();
-      const readMs = performance.now() - startedAt;
-      await this.#emit('action', coverage, Date.now(), traceId, leaving);
-      this.#log(
-        `request read for ${leaving.method} ${leaving.path}: ${readMs.toFixed(2)} ms, trace ${traceId}`,
-      );
+      coverage = await this.#take();
     } catch (err) {
       this.#log(
         `could not read coverage before ${leaving.method} ${leaving.path}: ${(err as Error).message}`,
       );
+      return;
     }
+    const readMs = performance.now() - startedAt;
+    const at = Date.now();
+    // D-179: a long hold can keep this request from running alongside the action's others.
+    const before = readMs >= HELD_NOTE_MS ? { ...leaving, heldMs: Math.round(readMs) } : leaving;
+    const sent = this.#emit('action', coverage, at, traceId, before).then(
+      () =>
+        this.#log(
+          `request read for ${leaving.method} ${leaving.path}: ${readMs.toFixed(2)} ms, trace ${traceId}`,
+        ),
+      (err: unknown) =>
+        this.#log(
+          `could not send the read before ${leaving.method} ${leaving.path}: ${(err as Error).message}`,
+        ),
+    );
+    this.#beforeSends.set(traceId, sent);
   }
 
   /**
@@ -1115,7 +1144,7 @@ export class BrowserCollector {
     raw: ScriptCoverage[],
     startedAt: number,
     traceId?: TraceId,
-    beforeRequest?: { method: string; path: string },
+    beforeRequest?: { method: string; path: string; heldMs?: number },
   ): Promise<void> {
     const coverage = raw.filter((s) => !isNoiseScript(s.url));
     if (coverage.length === 0 && phase === 'background') return;

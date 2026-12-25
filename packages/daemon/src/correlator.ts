@@ -249,7 +249,9 @@ export class Correlator {
     // the request has its index.
     let phase: OpenPhase | undefined;
     if (delta.beforeRequest) {
-      phase = { kind: 'before-request', at: delta.endedAt, leaving: delta.beforeRequest };
+      const { heldMs, ...leaving } = delta.beforeRequest;
+      phase = { kind: 'before-request', at: delta.endedAt, leaving };
+      if (heldMs !== undefined) pending.trace.held = { ...leaving, ms: Math.round(heldMs) };
       pending.phases.push(phase);
     } else if (!delta.request) {
       phase = this.#closingPhase(pending, delta.endedAt);

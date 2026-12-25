@@ -56,6 +56,8 @@ export const NEXT_CASES = [
     id: 'next-overlap',
     click: 'button "Warm and save"',
     say: ['POST /lab', 'GET /api/slow', 'overlapped with another request'],
+    // Lightpath may hold the click's first request for its coverage read; then the answer says so.
+    statedBy: { 'overlapped with another request': 'overlap' },
   },
 ];
 
@@ -231,8 +233,14 @@ export function checkNext(variant, c, scenarios, trace, answer) {
     if (!named)
       out.push(mismatch(c.id, 'unmapped', `${c.unmapped} [unmapped source] in the answer`, 'not named'));
   }
-  for (const text of c.say ?? [])
-    if (!answer.includes(text)) out.push(mismatch(c.id, 'answer', `the answer says "${text}"`, 'missing'));
+  for (const text of c.say ?? []) {
+    if (answer.includes(text)) continue;
+    const m = mismatch(c.id, 'answer', `the answer says "${text}"`, 'missing');
+    // D-179: text the answer may leave out only when a `limit (<code>):` line says why.
+    const code = c.statedBy?.[text];
+    if (code && limitLine(answer, code)) m.stated = true;
+    out.push(m);
+  }
   if (c.limit) {
     const stated = limitLine(answer, c.limit);
     for (const m of out) m.stated = Boolean(stated);

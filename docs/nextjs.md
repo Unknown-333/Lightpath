@@ -39,13 +39,12 @@ limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handl
 
 Middleware and `runtime = 'edge'` routes run in Next's Edge sandbox, where the Node agent can't see them. `doctor` lists those files.
 
-A trace with two or more server requests, none of them marked overlapped, also says:
+Lightpath holds a click's first request while it reads the page's coverage. When that takes 50 ms or more (seen on Turbopack pages while another request of the same click was running), the trace says so, because the requests may then not run at the same time as they would without Lightpath, and are not marked overlapped:
 
 ```text
-limit (overlap): under Turbopack, requests that ran at the same time may not be marked "overlapped"; a request's lines may then include the other's
+limit (overlap): GET /api/slow was held 560 ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath
 ```
 
-Under `--webpack`, requests that run at the same time are marked `overlapped with another request`. Under Turbopack (next 16.5.3) they were not, and why is not known yet.
 
 Also:
 

@@ -190,23 +190,19 @@ describe('summarizeTrace (design section 6.1)', () => {
         { ...r, path: '/api/stock', framework: 'next' },
       ],
     }).split('\n');
-    // Two Next requests, neither marked overlapped: the Turbopack overlap limit is stated too.
-    expect(lines.filter((l) => l.startsWith('limit (overlap):'))).toEqual([
-      'limit (overlap): under Turbopack, requests that ran at the same time may not be marked "overlapped"; a request\'s lines may then include the other\'s',
-    ]);
-    const marked = summarizeTrace({
-      ...checkout,
-      requests: [
-        { ...r, framework: 'next', overlapped: true },
-        { ...r, path: '/api/stock', framework: 'next', overlapped: true },
-      ],
-    });
-    expect(marked).not.toContain('limit (overlap):');
-    expect(summarizeTrace({ ...checkout, requests: [{ ...r, framework: 'next' }] })).not.toContain(
-      'limit (overlap):',
-    );
     expect(lines.filter((l) => l.startsWith('limit (edge):'))).toEqual([
       "limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace",
+    ]);
+  });
+
+  it('says when the first request was held for the coverage read (D-179)', () => {
+    expect(summarizeTrace(checkout)).not.toContain('limit (overlap):');
+    const lines = summarizeTrace({
+      ...checkout,
+      held: { method: 'GET', path: '/api/slow?token=x', ms: 1560 },
+    }).split('\n');
+    expect(lines.filter((l) => l.startsWith('limit (overlap):'))).toEqual([
+      "limit (overlap): GET /api/slow was held 1,560 ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath",
     ]);
   });
 

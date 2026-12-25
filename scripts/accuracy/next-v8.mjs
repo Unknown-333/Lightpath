@@ -8,6 +8,12 @@
 // anything here. The result is compared with the hand-written marks.
 //
 // Usage: node scripts/accuracy/next-v8.mjs [turbopack|webpack] [--json <file>]
+//
+// Turbopack runs server code from files under .next/ with external maps, which Node keeps in the
+// coverage file's source-map-cache, so every line can be checked. `next dev --webpack` runs each
+// module through eval (`webpack-internal://`); Node's coverage output has neither the source nor
+// the map of eval'd code (also with --enable-source-maps, measured on Node 24.13), so the webpack run
+// can't place any line and is not a cross-check. CI runs it for Turbopack only.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -70,6 +76,7 @@ function fixturePath(source) {
 function mapCoverageFile(file) {
   const json = JSON.parse(readFileSync(file, 'utf8'));
   const cache = json['source-map-cache'] ?? {};
+  const cacheByDecoded = new Map(Object.entries(cache).map(([k, v]) => [safeDecode(k), v]));
   const counts = new Map();
   const scripts = [];
   for (const script of json.result) {
@@ -90,7 +97,8 @@ function mapCoverageFile(file) {
       script.url.startsWith('file:') || /^[a-z]:[\\/]/i.test(script.url) || script.url.startsWith('/');
     if (onDisk && !script.url.replace(/\\/g, '/').toLowerCase().includes(MARKER)) continue;
     if (script.url.startsWith('node:')) continue;
-    const entry = cache[script.url];
+    // Node keys the cache by the encoded file URL (`%5Broot-of-the-server%5D`), V8 reports it as is.
+    const entry = cache[script.url] ?? cacheByDecoded.get(safeDecode(script.url));
     if (!entry?.data || !entry.lineLengths) {
       scripts.push({ url: script.url, kind, mapped: 'no map in Node source-map-cache' });
       // A fixture file run as is (no map): its own lines. Offsets need the file's own text.
@@ -113,11 +121,27 @@ function mapCoverageFile(file) {
     const sources = map.sources ?? [];
     const toFixture = sources.map((s) => (s == null ? undefined : fixturePath(s)));
     let hits = 0;
+    const texts = new Map();
+    const lineText = (idx, line) => {
+      if (!texts.has(idx)) texts.set(idx, map.sourcesContent?.[idx]?.split('\n'));
+      return texts.get(idx)?.[line - 1];
+    };
     eachMapping(map, (m) => {
       if (m.source == null || m.originalLine == null) return;
       const idx = sources.indexOf(m.source);
       const path = toFixture[idx] ?? fixturePath(m.source);
       if (!path) return;
+      // A `}` that closes the block above belongs to that block, not to this line's code: the same
+      // line rule as the marks (`} else if (...)` counts by its condition).
+      const text = lineText(idx, m.originalLine);
+      if (
+        text?.[m.originalColumn] === '}' &&
+        text
+          .slice(m.originalColumn + 1)
+          .replace(/\/\/.*$/, '')
+          .trim()
+      )
+        return;
       const offset = starts[m.generatedLine - 1] + m.generatedColumn;
       const count = core.countAt(segs, offset);
       if (count === undefined) return;
@@ -133,6 +157,14 @@ function mapCoverageFile(file) {
     });
   }
   return { counts, scripts };
+}
+
+function safeDecode(url) {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
 }
 
 /** Line -> highest count of two maps (a `LineCounts` array from core is turned into a map). */
@@ -205,7 +237,9 @@ for (const variant of variants) {
         scripts.push(...one.scripts.map((s) => ({ ...s, file: f })));
       }
       const diffs = compareMarks(c.id, counts);
-      disagreements += diffs.length;
+      // Edge runtime code runs in Next's `vm` sandbox with no file or map in Node's cache, so V8's
+      // coverage can't place it either; the case is a stated limit (README section 4, `edge`).
+      if (!c.limit) disagreements += diffs.length;
       results.push({
         scenario: c.id,
         files: fresh.length,
@@ -216,7 +250,7 @@ for (const variant of variants) {
         diffs,
       });
       console.log(
-        `${diffs.length ? 'DIFF' : 'AGREE'} v8 ${variant} ${c.id} (${fresh.length} coverage files, ${scripts.length} fixture scripts)`,
+        `${diffs.length ? (c.limit ? `STATED (limit ${c.limit})` : 'DIFF') : 'AGREE'} v8 ${variant} ${c.id} (${fresh.length} coverage files, ${scripts.length} fixture scripts)`,
       );
       for (const s of scripts) console.log(`    script ${s.kind} ${s.url.slice(0, 140)}: ${s.mapped}`);
       for (const d of diffs)

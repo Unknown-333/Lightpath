@@ -47,7 +47,9 @@ jobs:
       # Ground truth without Lightpath: NODE_V8_COVERAGE of the same server scenarios vs the marks.
       - name: NODE_V8_COVERAGE cross-check
         if: ${{ !cancelled() }}
-        run: set -o pipefail; node scripts/accuracy/next-v8.mjs --json nextjs-logs/v8.json 2>&1 | tee nextjs-logs/v8.log
+        # Turbopack only: Node's coverage output has no source or map for webpack's eval'd modules
+        # (scripts/accuracy/next-v8.mjs explains).
+        run: set -o pipefail; node scripts/accuracy/next-v8.mjs turbopack --json nextjs-logs/v8.json 2>&1 | tee nextjs-logs/v8.log
       - name: collect logs
         if: failure()
         run: |

@@ -108,21 +108,22 @@ export function problemLines(trace: Trace): string[] {
   if (shared) out.push(shared);
   const next = nextLine(trace);
   if (next) out.push(next);
-  const nextOverlap = nextOverlapLine(trace);
-  if (nextOverlap) out.push(nextOverlap);
+  const held = heldLine(trace);
+  if (held) out.push(held);
   return out;
 }
 
 /**
- * D-179: under Turbopack, two requests a click sent at the same time came back not marked
- * overlapped (CI, next 16.5.3, all three systems), while webpack marked them. Lightpath can't tell
- * the bundler from the trace, so a Next.js trace with two or more server requests and none marked
- * says so.
+ * D-179: the click's first request waited for Lightpath's coverage read (D-116). Other requests of
+ * the click went on meanwhile, so they may not have run at the same time as without Lightpath, and
+ * are then not marked overlapped. Uses the `limit (<code>):` form scripts/accuracy checks.
  */
-export function nextOverlapLine(trace: Trace): string | undefined {
-  const next = trace.requests.filter((r) => r.framework === 'next');
-  if (next.length < 2 || next.some((r) => r.overlapped)) return undefined;
-  return 'limit (overlap): under Turbopack, requests that ran at the same time may not be marked "overlapped"; a request\'s lines may then include the other\'s';
+export function heldLine(trace: Trace): string | undefined {
+  const h = trace.held;
+  if (!h) return undefined;
+  return redact(
+    `limit (overlap): ${h.method} ${h.path.split('?')[0]} was held ${h.ms.toLocaleString('en-US')} ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath`,
+  );
 }
 
 /**

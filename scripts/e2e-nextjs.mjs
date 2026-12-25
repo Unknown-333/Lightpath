@@ -44,11 +44,31 @@ const portFree = async () => {
   }
   return false;
 };
+/**
+ * True once lightpath dev is gone: its discovery file removed, or the process it names no longer
+ * running. On Windows the MCP server ends lightpath dev with taskkill, which gives it no time to
+ * remove the file (a stale file is a stated case, README Troubleshooting), so the pid decides.
+ */
 const devExited = async () => {
   const discovery = join(app, '.lightpath', 'daemon.json');
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     if (!existsSync(discovery)) return true;
+    let pid;
+    try {
+      pid = JSON.parse(readFileSync(discovery, 'utf8')).pid;
+    } catch {
+      pid = undefined;
+    }
+    if (typeof pid === 'number' && !alive(pid)) return true;
     await sleep(200);
   }
   return false;
@@ -172,7 +192,13 @@ for (const variant of variants) {
     check(await portFree(), `${variant}: closing the MCP client stopped lightpath dev and next dev`);
     // lightpath dev removes its discovery file only after its command (node dev.mjs, which waits for
     // next dev) has exited, so once it's gone nothing writes into .next any more.
-    check(await devExited(), `${variant}: lightpath dev exited (its discovery file is gone)`);
+    const exited = await devExited();
+    check(
+      exited,
+      `${variant}: lightpath dev exited (its discovery file is gone or names no running process)`,
+    );
+    // A file a killed lightpath dev left behind would point the next run at a dead daemon.
+    if (exited) rmSync(join(app, '.lightpath', 'daemon.json'), { force: true });
     rmSync(config, { force: true });
     const log = join(app, '.lightpath', 'dev.log');
     if (existsSync(log)) rmSync(log, { force: true });

@@ -10,6 +10,12 @@ import { NEXT_VARIANTS, readNextScenarios, runNextVariant } from './lib/next.mjs
  */
 const KNOWN = [
   {
+    scenario: 'next-server-action',
+    variant: 'webpack',
+    kind: 'isolation',
+    why: "webpack runs the server actions module's registration again on each action request, and that code maps to each action's export line (slowAction's line 18); the function's body stays 0 (CI on 3 systems and local)",
+  },
+  {
     kind: 'unknown',
     why: 'a line that ran shows as unknown, not as run: inside a try whose catch ran, code with no counter of its own may come after the throw (D-153)',
   },

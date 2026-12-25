@@ -258,6 +258,11 @@ export const Trace = z.object({
   settleTimeout: SettleTimeout.optional(),
   /** Set when run_action asked to follow later requests (`follow`). */
   follow: TraceFollow.optional(),
+  /**
+   * D-179: the action's first request was held this long while the browser's coverage was read
+   * before it left (D-116), long enough that other requests of the action may have run without it.
+   */
+  held: z.object({ method: z.string(), path: z.string(), ms: z.number().nonnegative() }).optional(),
 });
 export type Trace = z.infer<typeof Trace>;
 

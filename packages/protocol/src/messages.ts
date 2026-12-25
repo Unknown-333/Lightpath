@@ -42,7 +42,14 @@ export const DeltaMessage = z.object({
   shared: SharedWork.optional(),
   request: RequestInfo.optional(),
   /** Browser only: this delta ends when that request left the page (D-116). `path` has no query. */
-  beforeRequest: z.object({ method: z.string(), path: z.string() }).optional(),
+  beforeRequest: z
+    .object({
+      method: z.string(),
+      path: z.string(),
+      /** D-179: how long the request was held for this read, when it was long enough to say so. */
+      heldMs: z.number().nonnegative().optional(),
+    })
+    .optional(),
   coverage: z.array(ScriptCoverage),
 });
 

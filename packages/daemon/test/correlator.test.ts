@@ -265,6 +265,26 @@ describe('Correlator', () => {
     expect(store.get('t_bbbbbbbbbbbb')?.requests[0]).not.toHaveProperty('framework');
   });
 
+  it('keeps how long the first request was held for the read before it (D-179)', () => {
+    const { store, send } = setup();
+    send(
+      { type: 'traceStart', traceId: 't_abc123def456', label: 'button: Both', target: {}, at: 900 },
+      'browser',
+    );
+    const read = (beforeRequest: { method: string; path: string; heldMs?: number }): IngestMessage => ({
+      type: 'delta',
+      phase: 'action',
+      startedAt: 950,
+      endedAt: 960,
+      traceId: 't_abc123def456',
+      beforeRequest,
+      coverage: [],
+    });
+    send(read({ method: 'GET', path: '/api/slow', heldMs: 563.4 }), 'browser');
+    expect(store.get('t_abc123def456')?.held).toEqual({ method: 'GET', path: '/api/slow', ms: 563 });
+    expect(store.get('t_abc123def456')?.phases?.[0]).toMatchObject({ kind: 'before-request' });
+  });
+
   it('ignores background deltas', () => {
     const { store, send } = setup();
     send({ ...delta(), phase: 'background' } as IngestMessage);
