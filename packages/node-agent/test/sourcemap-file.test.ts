@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { MAX_MAP_BYTES, readExternalSourceMap } from '../src/sourcemap-file.js';
+import {
+  MAX_MAP_BYTES,
+  readExternalSourceMap,
+  webpackModule,
+  webpackSourcesToFiles,
+  withWebpackFiles,
+} from '../src/sourcemap-file.js';
 
 const base = mkdtempSync(join(tmpdir(), 'lightpath-map-'));
 const workspace = join(base, 'app');
@@ -70,5 +76,70 @@ describe('readExternalSourceMap', () => {
   it('ignores scripts that are not files', () => {
     expect(readExternalSourceMap('node:internal/x', 'x.js.map', inWorkspace)).toBeUndefined();
     expect(readExternalSourceMap('http://localhost:5173/a.js', 'a.js.map', inWorkspace)).toBeUndefined();
+  });
+});
+
+// D-172: webpack's sources are relative to its `context`, which the map doesn't name.
+describe('webpack sources', () => {
+  // The app lives in app/api (webpack's context); Lightpath runs in app (the workspace root).
+  const api = join(workspace, 'api');
+  mkdirSync(join(api, 'src'), { recursive: true });
+  mkdirSync(join(api, 'dist', 'webpack'), { recursive: true });
+  writeFileSync(join(api, 'src', 'server.ts'), '');
+  writeFileSync(join(workspace, 'top.ts'), '');
+  writeFileSync(join(base, 'outside.ts'), '');
+  const inRoot = (u: string) => u.toLowerCase() === workspaceUrl.toLowerCase() || inWorkspace(u);
+  const bundle = url(api, 'dist', 'webpack', 'server.cjs');
+  const sources = [
+    'webpack://api/./src/server.ts',
+    'webpack://api/./top.ts',
+    'webpack://api/./src/missing.ts',
+    'webpack://api/./node_modules/fastify/fastify.js',
+    'webpack://api/webpack/runtime/define property getters',
+    'webpack://api/../../outside.ts',
+  ];
+  const expected = [
+    url(api, 'src', 'server.ts'),
+    url(workspace, 'top.ts'),
+    'webpack://api/src/missing.ts',
+    'webpack://api/node_modules/fastify/fastify.js',
+    'webpack://api/webpack/runtime/define%20property%20getters',
+    'webpack://api/outside.ts',
+  ];
+
+  it('finds each source in the nearest folder from the .map up to the workspace root', () => {
+    writeFileSync(join(api, 'dist', 'webpack', 'server.cjs.map'), map(sources));
+    const result = decode(readExternalSourceMap(bundle, 'server.cjs.map', inRoot));
+    expect(result.sources).toEqual(expected);
+  });
+
+  it('does the same for inline maps, and keeps a map with no webpack source as it is', () => {
+    const inline = `data:application/json;base64,${Buffer.from(map(sources)).toString('base64')}`;
+    const result = decode(withWebpackFiles(inline, join(api, 'dist', 'webpack'), inRoot));
+    expect(result.sources.slice(0, 2)).toEqual(expected.slice(0, 2));
+    expect(result.sources[3]).toBe(sources[3]);
+    const plain = `data:application/json;base64,${Buffer.from(map(['../src/a.ts'])).toString('base64')}`;
+    expect(withWebpackFiles(plain, api, inRoot)).toBe(plain);
+    expect(withWebpackFiles(inline, undefined, inRoot)).toBe(inline);
+    expect(withWebpackFiles('data:application/json;base64,e30', api, inRoot)).toBe(
+      'data:application/json;base64,e30',
+    );
+  });
+
+  it('never looks above the workspace root', () => {
+    expect(webpackSourcesToFiles(['webpack://api/./outside.ts'], api, inRoot)).toEqual([
+      'webpack://api/./outside.ts',
+    ]);
+  });
+
+  it.each([
+    ['webpack://api/./src/a.ts?4f2a', './src/a.ts'],
+    ['webpack-internal:///./src/a.ts', './src/a.ts'],
+    ['webpack://api/css-loader!./src/a.css', './src/a.css'],
+    ['webpack://api/./node_modules/x/a.js', undefined],
+    ['webpack://api/webpack/bootstrap', undefined],
+    ['file:///repo/src/a.ts', undefined],
+  ])('reads the module path of %s', (input, path) => {
+    expect(webpackModule(input)).toBe(path);
   });
 });

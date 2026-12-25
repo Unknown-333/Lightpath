@@ -1,8 +1,10 @@
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { IngestMessage, RequestInfo, ScriptCoverage, SharedWork } from '@lightpath-dev/protocol';
 import type { AgentConfig } from './config.js';
 import { normalizeRoot } from './config.js';
 import type { InspectorSession } from './inspector.js';
-import { readExternalSourceMap } from './sourcemap-file.js';
+import { readExternalSourceMap, webpackModule, withWebpackFiles } from './sourcemap-file.js';
 
 const TRACE_HEADER = 'x-lightpath-trace';
 const TRACE_ID = /^t_[a-z0-9]{12}$/;
@@ -44,6 +46,8 @@ export class Agent {
   readonly #ownUrlPrefix: string;
   readonly #watermark: () => number;
   readonly #nodeOwn = new WeakMap<object, boolean>();
+  /** Folder of the script Node was started with: where webpack's `eval` modules look for files (D-172). */
+  readonly #entryDir = process.argv[1] ? dirname(resolve(process.argv[1])) : undefined;
 
   constructor(
     session: InspectorSession,
@@ -178,7 +182,11 @@ export class Agent {
   #pushSources(coverage: ScriptCoverage[]): void {
     for (const { scriptId } of coverage) {
       const script = this.#session.scripts.get(scriptId);
-      if (!script || this.#sentHashes.has(script.hash) || !this.#inWorkspace(script.url)) continue;
+      if (!script || this.#sentHashes.has(script.hash)) continue;
+      // A module webpack's `eval` devtools ran is the bundle's own code (D-172); #keep already
+      // dropped `node_modules` ones.
+      const evalModule = webpackModule(script.url) !== undefined;
+      if (!evalModule && !this.#inWorkspace(script.url)) continue;
       this.#sentHashes.add(script.hash);
       let source: string;
       try {
@@ -186,9 +194,14 @@ export class Agent {
       } catch {
         continue;
       }
+      const inWorkspace = (u: string) => this.#inWorkspace(u);
       const sourceMapURL = script.sourceMapURL.startsWith('data:')
-        ? script.sourceMapURL
-        : readExternalSourceMap(script.url, script.sourceMapURL, (u) => this.#inWorkspace(u));
+        ? withWebpackFiles(
+            script.sourceMapURL,
+            evalModule ? this.#entryDir : folderOf(script.url),
+            inWorkspace,
+          )
+        : readExternalSourceMap(script.url, script.sourceMapURL, inWorkspace);
       this.#send({
         type: 'scripts',
         scripts: [
@@ -197,7 +210,8 @@ export class Agent {
             url: script.url,
             hash: script.hash,
             length: script.length,
-            // Inline maps as V8 reported them; external .map files read once, as data: URLs.
+            // Inline maps as V8 reported them (webpack sources found on disk, D-172); external
+            // .map files read once, as data: URLs.
             ...(sourceMapURL ? { sourceMapURL } : {}),
           },
         ],
@@ -212,5 +226,14 @@ export class Agent {
     if (/^\/[a-zA-Z]:/.test(path)) path = path.slice(1);
     const p = normalizeRoot(path);
     return this.#config.roots.some((root) => p === root || p.startsWith(`${root}/`));
+  }
+}
+
+/** The folder of a `file:` script, or undefined when the URL isn't a local path. */
+function folderOf(fileUrl: string): string | undefined {
+  try {
+    return dirname(fileURLToPath(fileUrl));
+  } catch {
+    return undefined;
   }
 }
