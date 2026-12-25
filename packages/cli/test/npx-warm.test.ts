@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setupChecks } from '../src/doctor.js';
-import { init } from '../src/init.js';
+import { INSTALL_NOTICE_MS, init } from '../src/init.js';
 import {
   brokenNpxDir,
   npxVersionArgs,
@@ -192,6 +192,26 @@ describe('init installs the pinned CLI through npx before the first start', () =
     expect(calls).toEqual([`cmd /c npx -y ${SPEC} --version true`]);
     expect(lines).toContain(`ready     npx has ${SPEC} (12.3 s)`);
     expect(lines.at(-1)).toContain('Done. Restart Claude Code');
+    expect(lines.at(-1)).toContain('then run: npx @lightpath-dev/cli doctor');
+  });
+
+  // QA 0.1.8 p2: no "installing" line when npx already has the spec and answers at once.
+  it('says it is installing only while npx is still busy', async () => {
+    const ready = { ok: true, ms: 200, stderr: '', exit: '0' };
+    const installing = `npx       installing ${SPEC} for the server's first start...`;
+    expect((await initWith(ready)).lines).not.toContain(installing);
+    const lines: string[] = [];
+    await init({
+      cwd: dir,
+      agent: 'claude-code',
+      version: V,
+      tools: TOOLS,
+      platform: 'win32',
+      out: (l) => lines.push(l),
+      warm: () => new Promise((r) => setTimeout(() => r(ready), INSTALL_NOTICE_MS + 300)),
+    });
+    expect(lines.indexOf(installing)).toBeGreaterThanOrEqual(0);
+    expect(lines.indexOf(installing)).toBeLessThan(lines.indexOf(`ready     npx has ${SPEC} (0.2 s)`));
   });
 
   it('exits 1 with the remove command when the npx folder is broken', async () => {

@@ -13,10 +13,13 @@ import {
   AGENT_SETUP,
   AGENTS,
   agentsBlock,
+  CLI,
+  devCommand,
   findBlock,
   INIT_AGENTS,
   mcpCommand,
   PACKAGE,
+  parseJson,
   SERVER_NAME,
 } from './init.js';
 import { parseJsonc } from './jsonc.js';
@@ -31,6 +34,7 @@ import {
   type WarmResult,
   warmNpx,
 } from './mcp-probe.js';
+import { startCommand } from './open.js';
 import { profileDir, projectDirOf } from './profile.js';
 
 export interface Check {
@@ -91,7 +95,7 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
       run: async () => {
         // Look where `lightpath mcp` looks: here, then each parent (D-102).
         const found = await findDiscovery(cwd);
-        if (!found) return { ok: true, detail: 'not running (start it with lightpath dev)' };
+        if (!found) return { ok: true, detail: `not running (start it with: ${await startCommand(cwd)})` };
         const { root, info } = found;
         const where = root === resolve(cwd) ? '' : ` (started in ${root})`;
         try {
@@ -100,7 +104,7 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
         } catch {
           return {
             ok: false,
-            detail: `stale ${join(root, DISCOVERY_FILE)} (port ${info.port} not answering); delete it`,
+            detail: `stale ${join(root, DISCOVERY_FILE)} (port ${info.port} not answering); delete it: ${deleteFileCommand(join(root, DISCOVERY_FILE))}`,
           };
         }
       },
@@ -117,6 +121,11 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
     process.stdout.write(`${mark} ${check.name}: ${detail}\n`);
   }
   return failed === 0 ? 0 : 1;
+}
+
+/** The command that deletes one file: `del` works in cmd and PowerShell, `rm -f` in POSIX shells. */
+export function deleteFileCommand(path: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? `del "${path}"` : `rm -f "${path}"`;
 }
 
 /**
@@ -162,7 +171,7 @@ export function cdpPortCheck(cwd: string, configFile?: string): Check {
       if (running) {
         return {
           ok: false,
-          detail: `lightpath dev is running, but ${where} doesn't answer. Stop it and start it again: lightpath dev`,
+          detail: `lightpath dev is running, but ${where} doesn't answer. Stop it and start it again: ${await startCommand(cwd)}`,
         };
       }
       return { ok: true, detail: `${where} opens when lightpath dev starts` };
@@ -204,6 +213,9 @@ export async function setupChecks(
   type Started = { warm: WarmResult | undefined; result: ProbeResult };
   const started = new Map<string, Promise<Started>>();
   let configured = 0;
+  /** The agents whose config names Lightpath: their init rewrites the AGENTS.md block too. */
+  const found: string[] = [];
+  const initFix = () => `${CLI} init --agent ${found[0] ?? `<${INIT_AGENTS.join('|')}>`}`;
 
   for (const agent of AGENTS) {
     const setup = AGENT_SETUP[agent];
@@ -215,11 +227,12 @@ export async function setupChecks(
     if (json === undefined || typeof json !== 'object' || json === null) {
       if (raw.includes(`"${SERVER_NAME}"`)) {
         configured++;
+        found.push(agent);
         checks.push({
           name,
           run: async () => ({
             ok: false,
-            detail: `${setup.file} isn't valid JSON, so it can't be checked; fix the file, then run lightpath init --agent ${agent} again`,
+            detail: `${setup.file} isn't valid JSON, so it can't be checked; fix the file, then run: ${CLI} init --agent ${agent}`,
           }),
         });
       }
@@ -230,6 +243,7 @@ export async function setupChecks(
       | undefined;
     if (entry === undefined) continue;
     configured++;
+    found.push(agent);
     checks.push({
       name,
       run: async () => {
@@ -252,20 +266,20 @@ export async function setupChecks(
         if (platform === 'win32' && command === 'npx') {
           return {
             ok: false,
-            detail: `${setup.file} starts a bare npx, which a client can't start on Windows without a shell. Use "command": "cmd", "args": ${JSON.stringify(expected.args)} (lightpath init --agent ${agent} writes it)`,
+            detail: `${setup.file} starts a bare npx, which a client can't start on Windows without a shell. Use "command": "cmd", "args": ${JSON.stringify(expected.args)} (${CLI} init --agent ${agent} writes it)`,
           };
         }
         if (platform !== 'win32' && command === 'cmd') {
           return {
             ok: false,
-            detail: `${setup.file} starts "cmd", which exists only on Windows. Use "command": "npx", "args": ${JSON.stringify(expected.args)} (lightpath init --agent ${agent} writes it)`,
+            detail: `${setup.file} starts "cmd", which exists only on Windows. Use "command": "npx", "args": ${JSON.stringify(expected.args)} (${CLI} init --agent ${agent} writes it)`,
           };
         }
         const pinned = args.find((a) => a.startsWith(`${PACKAGE}@`));
         if (pinned && pinned !== `${PACKAGE}@${version}`) {
           return {
             ok: false,
-            detail: `${setup.file} pins ${pinned}, but this CLI is ${version}; run lightpath init --agent ${agent} again`,
+            detail: `${setup.file} pins ${pinned}, but this CLI is ${version}; run: ${CLI} init --agent ${agent}`,
           };
         }
         const key = JSON.stringify([command, args]);
@@ -290,7 +304,7 @@ export async function setupChecks(
         if (w?.running) {
           return {
             ok: true,
-            detail: `${shown}: npx is still installing ${pinned ?? PACKAGE} after ${Math.round(w.ms / 1000)} s (first start); not checked yet. Run lightpath doctor again when it's done`,
+            detail: `${shown}: npx is still installing ${pinned ?? PACKAGE} after ${Math.round(w.ms / 1000)} s (first start); not checked yet. When it's done, run: ${CLI} doctor`,
           };
         }
         const installed = w && w.ms >= 3000 ? ` (npx installed it first, ${(w.ms / 1000).toFixed(1)} s)` : '';
@@ -305,7 +319,7 @@ export async function setupChecks(
           if (broken) {
             return {
               ok: false,
-              detail: `${shown} can't start: npx's folder ${broken} has no package.json (an install that was stopped part way). Remove it, then run lightpath doctor again: ${removeDirCommand(broken)}`,
+              detail: `${shown} can't start: npx's folder ${broken} has no package.json (an install that was stopped part way). Remove it, then run ${CLI} doctor again: ${removeDirCommand(broken)}`,
             };
           }
           if (w && !w.ok) {
@@ -343,18 +357,17 @@ export async function setupChecks(
     checks.push({
       name: `${file} block`,
       run: async () => {
-        if (text === undefined)
-          return { ok: false, detail: `no ${file}; run lightpath init --agent <agent>` };
-        const found = findBlock(text);
-        if (found === undefined) {
-          return { ok: false, detail: `${file} has no Lightpath block; run lightpath init --agent <agent>` };
+        if (text === undefined) return { ok: false, detail: `no ${file}; run: ${initFix()}` };
+        const written = findBlock(text);
+        if (written === undefined) {
+          return { ok: false, detail: `${file} has no Lightpath block; run: ${initFix()}` };
         }
-        if (found !== block && found !== agentsBlock(tools, { playwright: true })) {
-          const named = [...found.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1] as string);
+        if (written !== block && written !== agentsBlock(tools, { playwright: true })) {
+          const named = [...written.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1] as string);
           const unknown = [...new Set(named)].filter((t) => !tools.includes(t));
           return {
             ok: false,
-            detail: `${file} block is out of date${unknown.length ? ` (names ${unknown.join(', ')}, which this server doesn't have)` : ''}; run lightpath init --agent <agent> again`,
+            detail: `${file} block is out of date${unknown.length ? ` (names ${unknown.join(', ')}, which this server doesn't have)` : ''}; run: ${initFix()}`,
           };
         }
         return { ok: true, detail: `names only tools the server lists (${tools.length} tools)` };
@@ -367,7 +380,7 @@ export async function setupChecks(
       name: 'Agent setup',
       run: async () => ({
         ok: true,
-        detail: `none found (optional; lightpath init --agent <${INIT_AGENTS.join('|')}>)`,
+        detail: `none found (optional; ${initFix()})`,
       }),
     });
     return checks;
@@ -379,16 +392,24 @@ export async function setupChecks(
       try {
         const loaded = await loadConfig(cwd, configFile);
         const config = (loaded?.config ?? {}) as { command?: string | string[]; autoStart?: boolean };
+        const file = loaded?.path ?? join(cwd, CONFIG_FILE);
         if (config.command === undefined) {
+          // QA 0.1.8 m4: the fix, with the dev script init would pick when package.json has one.
+          const pkg = parseJson(await readFile(join(cwd, 'package.json'), 'utf8').catch(() => ''));
+          const dev =
+            typeof pkg === 'object' && pkg !== null
+              ? devCommand(cwd, pkg as { scripts?: Record<string, string> })
+              : undefined;
           return {
             ok: true,
-            detail: `no "command" in ${CONFIG_FILE}, so lightpath mcp can't start lightpath dev by itself`,
+            warn: true,
+            detail: `no "command" in ${file}, so lightpath mcp can't start lightpath dev by itself. To turn it on, ${dev ? `run: ${initFix()}` : `add to ${file}: "command": "<your dev command>", "autoStart": true`}`,
           };
         }
         const command = Array.isArray(config.command) ? config.command.join(' ') : config.command;
         return {
           ok: true,
-          detail: `command "${command}", autoStart ${config.autoStart === true ? 'on' : 'off'}`,
+          detail: `command "${command}", autoStart ${config.autoStart === true ? 'on' : `off (to turn it on, add to ${file}: "autoStart": true)`}`,
         };
       } catch (err) {
         if (err instanceof ConfigError) return { ok: false, detail: err.message };
@@ -424,23 +445,23 @@ export function profileCheck(
         return {
           ok: true,
           detail: meta
-            ? `off, but a saved profile exists in ${dir} (made with ${meta}); lightpath dev uses it with "profile": true (lightpath init --profile). Delete it with: lightpath profile clear`
+            ? `off, but a saved profile exists in ${dir} (made with ${meta}); lightpath dev uses it with "profile": true (${CLI} init --profile). Delete it with: ${CLI} profile clear`
             : 'off (a fresh browser profile each run)',
         };
       }
       const lock = meta ? await heldLock(dir) : undefined;
       const state = meta
         ? `made with ${meta}${lock ? ', locked now (a browser has it open, or one crashed)' : ''}`
-        : 'not made yet; sign in once with: lightpath login';
+        : `not made yet; sign in once with: ${CLI} login`;
       const detail =
         `${dir} (${state}). It keeps the cookies of every site you sign in to there; use a test account. ` +
-        'On macOS and Linux the browser encrypts them only weakly. Delete it with: lightpath profile clear';
+        `On macOS and Linux the browser encrypts them only weakly. Delete it with: ${CLI} profile clear`;
       // D-163, D-161: with the debugging port open, any local program can drive the signed-in browser.
       if (loaded.config.cdpPort !== undefined) {
         return {
           ok: true,
           warn: true,
-          detail: `${detail}. "cdpPort" is on too: while lightpath dev runs, any program on this computer can drive this signed-in browser with no token. Turn one of them off unless the account is a test account`,
+          detail: `${detail}. "cdpPort" is on too: while lightpath dev runs, any program on this computer can drive this signed-in browser with no token. Unless the account is a test account, remove "cdpPort" from ${loaded.path} (Playwright MCP then can't attach), or set "profile": false there (lightpath dev then starts signed out)`,
         };
       }
       return { ok: true, detail };

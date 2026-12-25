@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { deleteFileCommand } from '../src/doctor.js';
 import { type ProbeResult, setupChecks } from '../src/index.js';
 import {
   AGENT_SETUP,
@@ -361,6 +362,38 @@ describe('doctor setup checks', () => {
     expect(byName['AGENTS.md block']).toMatchObject({ ok: false });
     expect(byName['AGENTS.md block']?.detail).toContain('names run_action');
     expect(byName['CLAUDE.md block']).toMatchObject({ ok: false });
+    // QA 0.1.8 m4: the fix names the agent doctor found, in the npx form.
+    for (const name of ['AGENTS.md block', 'CLAUDE.md block'])
+      expect(byName[name]?.detail).toContain('run: npx @lightpath-dev/cli init --agent claude-code');
+  });
+
+  // QA 0.1.8 m4: the stale daemon.json fix is a command for this OS's shells.
+  it('names the delete command for a stale file in cmd/PowerShell and POSIX shells', () => {
+    expect(deleteFileCommand('C:\\app\\.lightpath\\daemon.json', 'win32')).toBe(
+      'del "C:\\app\\.lightpath\\daemon.json"',
+    );
+    expect(deleteFileCommand('/app/.lightpath/daemon.json', 'linux')).toBe(
+      'rm -f "/app/.lightpath/daemon.json"',
+    );
+  });
+
+  // QA 0.1.8 m4: an MCP config with no lightpath.config.json used to pass with no fix.
+  it('warns, with the fix, when auto-start has no command', async () => {
+    write('.mcp.json', JSON.stringify({ mcpServers: { lightpath: mcpCommand(V, 'linux') } }));
+    write('AGENTS.md', agentsBlock(TOOLS));
+    let auto = (await results('linux', () => ok())).out.find((r) => r.name === 'Auto-start');
+    expect(auto).toMatchObject({ ok: true, warn: true });
+    expect(auto?.detail).toContain('To turn it on, run: npx @lightpath-dev/cli init --agent claude-code');
+    write('package.json', JSON.stringify({ name: 'app' }));
+    auto = (await results('linux', () => ok())).out.find((r) => r.name === 'Auto-start');
+    expect(auto?.detail).toContain(
+      `add to ${join(dir, 'lightpath.config.json')}: "command": "<your dev command>", "autoStart": true`,
+    );
+    write('lightpath.config.json', JSON.stringify({ command: 'npm run dev' }));
+    auto = (await results('linux', () => ok())).out.find((r) => r.name === 'Auto-start');
+    expect(auto).toMatchObject({ ok: true });
+    expect(auto?.warn).toBeUndefined();
+    expect(auto?.detail).toContain('autoStart off (to turn it on, add to');
   });
 
   it("flags a lightpath entry in a file it can't parse", async () => {
