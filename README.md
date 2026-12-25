@@ -30,17 +30,15 @@
 <p align="center">If it helps you, a ⭐ helps others find it.</p>
 
 <p align="center">
-  <a href="docs/media/promo/lightpath-promo-16x9.mp4"><img alt="Frame from the Lightpath promo film: ledger.ts lines 14-28 after one click on Mark as paid, where lines 16-27 did not run" src="docs/media/promo/poster.png" width="640"></a><br>
-  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 29-second film</a> <a href="brand/promo/README.md"></a>
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4"><img alt="The Lightpath promo film: a click on Mark as paid leaves Outstanding unchanged. A pink thread follows the click into server/services/ledger.ts, where getSummary lines 16-27 did not run. After a one-line fix, the click runs them and Outstanding drops." src="docs/media/promo/lightpath-promo.gif" width="640"></a><br>
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 29-second film</a>
 </p>
 
 ---
 
 **Playwright shows your agent the page. Lightpath shows it the code that ran.**
 
-**Your coding agent reads your code, but it doesn't see which lines a click actually ran.**
-
-Lightpath is an MCP server for React + Node apps. Your agent clicks a button in your running app and gets back the lines that click ran, in the browser and on the server, from V8's own coverage.
+Lightpath is an MCP server for React + Node apps: your agent clicks a button in your running app and gets back the lines that click ran, in the browser and on the server, from V8's own coverage.
 
 See it first, with nothing to set up: `npx @lightpath-dev/cli try` runs a small demo app with a planted bug and shows the trace your agent would read ([docs/try.md](docs/try.md)).
 
@@ -63,7 +61,11 @@ POST /api/invoices/INV-2041/pay → 200 [node, 8 ms]
 
 ![In tududi, a user reports that "Plan your day" lists low-priority tasks first. The agent clicks the link with run_action, the trace shows GET /api/daily-plan/candidates ran orderCandidates in ranking.js, and the agent flips the priority comparison](docs/media/tududi-demo.gif)
 
+**Works with Playwright MCP.**
 
+- [Playwright MCP](https://github.com/microsoft/playwright-mcp) lets your agent see the page and click through it. Lightpath shows the code each click ran.
+- One command sets up both on the same browser: `npx @lightpath-dev/cli init --agent claude-code --with-playwright`
+- How it fits together: [Lightpath + Playwright MCP](#lightpath--playwright-mcp).
 
 ## Quick start
 
