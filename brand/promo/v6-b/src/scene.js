@@ -9,13 +9,14 @@ export const LENGTH = 29.5;
 
 // The beats, in seconds (README.md has the shot list).
 export const T = {
-  line1: [0.3, 2.85],
+  line1: [0.3, 3.0],
   pointerIn: [0.25, 1.35],
   press: 1.45,
   paid: 1.95,
   toast: [2.0, 4.4],
-  born: 2.6,
-  line2: [3.15, 5.45],
+  born: 1.5,
+  lift: 3.0,
+  line2: [3.25, 5.5],
   L14: 5.9,
   L15: 6.6,
   arc: [6.85, 8.3],
@@ -124,10 +125,14 @@ function routes(L) {
   };
   // run 1: the planted bug. 14, 15, then the early return jumps to 28.
   const r1 = toPanel(new Route(btnR, rowC).mark('start'));
-  if (L.shape === 'wide') r1.line(lane, y15).mark('L15');
-  else r1.line(lane, y15).mark('L15');
+  r1.line(lane, y15).mark('L15');
+  // one smooth arc: it leaves 15 heading down the lane, swings out to its apex and comes back
+  // into the lane at 28, so there is no corner where the line meets the arc
   const bow = L.code.arcX;
-  r1.cubic(bow - (lane - bow) * 0.2, y15 + 30, bow - (lane - bow) * 0.2, y28 - 30, lane, y28).mark('L28');
+  const mid = (y15 + y28) / 2;
+  const h = mid - y15;
+  r1.cubic(lane, y15 + h * 0.3, bow, mid - h * 0.62, bow, mid);
+  r1.cubic(bow, mid + h * 0.62, lane, y28 - h * 0.3, lane, y28).mark('L28');
   r1.done();
 
   // run 2: after the fix, every line, then back to the Outstanding card.
@@ -174,7 +179,9 @@ function build(shape) {
   const R = routes(L);
   const { r1, r2 } = R;
   const run1 = schedule(r1, [
-    [T.born + 0.15, 'start'],
+    [T.born + 0.1, 'start'],
+    // the light is born on the button at the click and waits there while the page answers
+    [T.lift + 0.2, 36, MOVE],
     [T.L14, 'L14', CRUISE],
     [T.L15, 'L15', MOVE],
     [T.arc[0], 'L15', LINEAR],
@@ -209,7 +216,7 @@ function build(shape) {
   const { W, H } = L.frame;
   const wide = shape === 'wide';
   const appShot = wide
-    ? { x: L.app.x + L.app.w / 2, y: L.app.h / 2, z: 0.98, sy: 600 }
+    ? { x: 950, y: 430, z: 1.36, sy: 610 }
     : { x: L.app.x + L.app.w / 2, y: L.app.h / 2, z: 1.2, sy: 978 };
   const block = [
     L.code.arcX - 40,
@@ -242,15 +249,15 @@ function build(shape) {
   };
   const text = (t) => (t < T.line2[1] ? (wide ? 600 : 1000) : H / 2);
   const target = (t) => {
-    if (t < T.born) {
+    if (t < T.lift) {
       const k = ramp(t, 0.8, 1.6, MOVE);
       return { ...appShot, x: appShot.x + (wide ? 24 : 8) * k, z: appShot.z * (1 + 0.015 * k) };
     }
     if (t < T.L14 - 0.4) {
-      const k = ramp(t, T.born, T.L14 - 0.4, MOVE);
+      const k = ramp(t, T.lift, T.L14 - 0.4, MOVE);
       const f = follow(run1, t, 0.45, lerp(appShot.z, wide ? 1.18 : 1.3, k), lerp(appShot.sy, text(t), k));
       // ease from the page to the head, then lean ahead toward the code
-      return { ...f, x: lerp(appShot.x, f.x + codeOff * ramp(t, T.born + 1.5, T.L14 - 0.4, MOVE), k), y: lerp(appShot.y, f.y, k) };
+      return { ...f, x: lerp(appShot.x, f.x + codeOff * ramp(t, T.lift + 1.5, T.L14 - 0.4, MOVE), k), y: lerp(appShot.y, f.y, k) };
     }
     if (t < T.arc[1] + 0.2) return follow(run1, t, 0.3, wide ? 1.3 : 1.5, text(t), codeOff);
     if (t < T.toFix) {

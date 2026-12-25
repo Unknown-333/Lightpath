@@ -50,7 +50,7 @@ const BANNED = [
 ];
 // The six review stills, one per beat of the take.
 const STILLS = [
-  ['1-click', 2.35],
+  ['1-click', 2.6],
   ['2-leaves', 4.6],
   ['3-skip', 8.9],
   ['4-hero', 12.5],

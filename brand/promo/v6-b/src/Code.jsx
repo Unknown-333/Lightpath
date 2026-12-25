@@ -104,9 +104,8 @@ export function CodePanel({ S, t }) {
                   position: 'absolute',
                   left: lane,
                   right: 0,
-                  top: 3,
-                  bottom: 3,
-                  borderRadius: '0 0 0 0',
+                  top: 0,
+                  bottom: 0,
                   background: `rgba(255,79,159,${0.13 * st.lit})`,
                   transform: `scaleX(${LAND(st.wipe)})`,
                   transformOrigin: 'left center',
@@ -179,23 +178,20 @@ export function TraceLabel({ S, t }) {
   const [h2, t2] = story.after.nowRuns.split(/ (?=now runs )/);
   const one = life(t, T.label, T.reset[0], 0.7, 0.4);
   const two = life(t, T.L28b - 0.55, T.fadeApp[0], 0.4, 0.5);
-  const x = code.x + (wide ? 560 : 150);
-  const y = (lineY(S.L, 21) + lineY(S.L, 22)) / 2;
+  // set straight on the code, beside the short lines at the foot of the block, so it covers no code
+  const x = code.x + (wide ? 590 : 214);
+  const y = wide ? (lineY(S.L, 25) + lineY(S.L, 26)) / 2 : (lineY(S.L, 24) + lineY(S.L, 25)) / 2;
   const chip = (k, a, b, bColor) =>
     k > 0 ? (
       <div
         style={{
           position: 'absolute',
           left: x,
-          top: y - 34 + (1 - LAND(Math.min(1, k * 1.2))) * 10,
-          height: 68,
-          padding: '0 26px',
+          top: y - 24 + (1 - LAND(Math.min(1, k * 1.2))) * 8,
+          height: 48,
           display: 'flex',
           alignItems: 'center',
           gap: size * 0.6,
-          borderRadius: 16,
-          background: '#fffdf9',
-          boxShadow: `0 0 0 1px rgba(43,38,132,0.12), 0 18px 40px -16px rgba(43,38,132,0.35)`,
           font: `400 ${size}px ${MONO}`,
           whiteSpace: 'pre',
           opacity: k,

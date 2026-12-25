@@ -90,7 +90,7 @@ export function App({ S, t }) {
   const press = Math.max(life(t, T.press, T.press + 0.08, 0.06, 0.16), life(t, T.press2, T.press2 + 0.08, 0.06, 0.16));
   const tick = ramp(t, T.tick[0], T.tick[1], MOVE);
   // after the first click the page takes the response's summary and Outstanding is the same: a quiet ring says look here
-  const look = life(t, T.paid + 0.25, T.paid + 0.9, 0.35, 0.6);
+  const look = life(t, T.paid + 0.15, T.lift + 0.1, 0.3, 0.5);
   const glow = life(t, T.card - 0.05, T.card + 0.35, 0.15, 0.9);
   const toast = Math.max(life(t, ...T.toast), life(t, ...T.toast2));
   const toastIn = t < T.toast2[0] ? ramp(t, T.toast[0], T.toast[0] + 0.5) : ramp(t, T.toast2[0], T.toast2[0] + 0.5);
@@ -205,12 +205,12 @@ export function App({ S, t }) {
               boxShadow:
                 isOut && glow > 0
                   ? `0 0 0 ${2 * glow}px ${PINK}, 0 0 ${40 * glow}px ${10 * glow}px rgba(255,79,159,${0.25 * glow}), 0 1px 2px rgba(43,38,132,0.05)`
-                  : isOut && look > 0
+                  : i < 2 && look > 0
                     ? `0 0 0 ${2.5 * look}px rgba(43,38,132,${0.4 * look}), 0 1px 2px rgba(43,38,132,0.05)`
                     : card({}).boxShadow,
             })}
           >
-            <div style={{ position: 'absolute', left: 24, top: 22, font: `400 17px ${SANS}`, color: MUTED }}>{label}</div>
+            <div style={{ position: 'absolute', left: 24, top: 22, font: `400 ${wide ? 17 : 19}px ${SANS}`, color: MUTED }}>{label}</div>
             <div
               data-testid={isOut ? 'outstanding' : undefined}
               style={{ position: 'absolute', left: 24, top: wide ? 54 : 56, font: `600 ${size}px ${SANS}`, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}
@@ -221,7 +221,7 @@ export function App({ S, t }) {
                 f0
               )}
             </div>
-            <div style={{ position: 'absolute', left: 24, bottom: 22, font: `400 15px ${SANS}`, color: MUTED }}>
+            <div style={{ position: 'absolute', left: 24, bottom: 20, font: `400 ${wide ? 15 : 17}px ${SANS}`, color: MUTED }}>
               <span style={{ opacity: 1 - tick }}>{h0}</span>
               <span style={{ position: 'absolute', left: 0, opacity: tick, whiteSpace: 'nowrap' }}>{h1}</span>
             </div>
@@ -230,7 +230,7 @@ export function App({ S, t }) {
       })}
 
       {/* the table */}
-      <div style={{ position: 'absolute', top: app.head, left: 0, right: 0, font: `400 15px ${SANS}`, color: MUTED }}>
+      <div style={{ position: 'absolute', top: app.head, left: 0, right: 0, font: `400 ${wide ? 15 : 17}px ${SANS}`, color: MUTED }}>
         <span style={{ position: 'absolute', left: mainL }}>Client</span>
         {wide ? <span style={{ position: 'absolute', left: cols.invoice }}>Invoice</span> : null}
         {wide ? <span style={{ position: 'absolute', left: cols.due }}>Due</span> : null}
@@ -263,15 +263,15 @@ export function App({ S, t }) {
             >
               {r.initials}
             </span>
-            <span style={{ position: 'absolute', left: cols.name, top: c - 24, font: `600 ${wide ? 17 : 18}px ${SANS}` }}>{r.client}</span>
-            <span style={{ position: 'absolute', left: cols.name, top: c + 3, font: wide ? `400 14px ${SANS}` : `400 15px ${MONO}`, color: MUTED }}>
+            <span style={{ position: 'absolute', left: cols.name, top: c - (wide ? 24 : 27), font: `600 ${wide ? 17 : 20}px ${SANS}` }}>{r.client}</span>
+            <span style={{ position: 'absolute', left: cols.name, top: c + 3, font: wide ? `400 14px ${SANS}` : `400 17px ${MONO}`, color: MUTED }}>
               {wide ? r.contact : r.id}
             </span>
             {wide ? <span style={{ position: 'absolute', left: cols.invoice, top: c - 11, font: `400 16px ${MONO}`, color: MUTED }}>{r.id}</span> : null}
             {wide ? (
               <span style={{ position: 'absolute', left: cols.due, top: c - 11, font: `${status === 'overdue' && k < 0.5 ? 600 : 400} 16px ${SANS}` }}>{r.due}</span>
             ) : null}
-            <span style={{ position: 'absolute', right: app.w - cols.amount, top: c - 12, font: `400 17px ${SANS}`, fontVariantNumeric: 'tabular-nums' }}>{r.amount}</span>
+            <span style={{ position: 'absolute', right: app.w - cols.amount, top: c - 12, font: `400 ${wide ? 17 : 19}px ${SANS}`, fontVariantNumeric: 'tabular-nums' }}>{r.amount}</span>
             <Pill status={status} x={cols.status} y={c} opacity={1 - k} />
             {k > 0 ? <Pill status="paid" x={cols.status} y={c} opacity={k} /> : null}
             {payable ? (
@@ -302,7 +302,7 @@ export function App({ S, t }) {
                   position: 'absolute',
                   right: app.w - btn.right,
                   top: c - 11,
-                  font: `400 15px ${SANS}`,
+                  font: `400 ${wide ? 15 : 17}px ${SANS}`,
                   color: MUTED,
                   opacity: i === 0 ? k : 1,
                 }}

@@ -82,7 +82,7 @@ function Words({ S, t }) {
 function Pointer({ S, t, cam, W, H }) {
   const [bx, by] = buttonAt(S);
   const legs = [
-    { a: T.pointerIn[0], b: T.pointerIn[1], press: T.press, from: [bx + 300, by + 330], out: T.born - 0.45 },
+    { a: T.pointerIn[0], b: T.pointerIn[1], press: T.press, from: [bx + 300, by + 330], out: T.lift - 0.05 },
     { a: T.pointer2[0], b: T.pointer2[1], press: T.press2, from: [bx + 160, by + 200], out: T.born2 + 0.25 },
   ];
   const leg = legs.find((l) => t >= l.a - 0.3 && t < l.out + 0.5);
@@ -135,7 +135,11 @@ function Request({ S, t, run }) {
     : ramp(run.s(t), r.at.reqStart, r.at.reqEnd, (x) => x);
   const reveal2 = S.run2.s(t) > S.run2.route.at.reqStart ? 1 : 0;
   const k = t < T.reset[0] ? reveal : t < T.born2 ? 1 - ramp(t, T.reset[0], T.reset[1]) : reveal2 * ramp(t, T.born2 + 0.3, T.L14b);
-  const fade = 1 - ramp(t, T.fadeApp[0], T.fadeApp[1], MOVE);
+  // it steps back while the hero holds, so the frame keeps one subject
+  const fade = (1 - ramp(t, T.fadeApp[0], T.fadeApp[1], MOVE)) * (1 - life(t, T.arc[1] - 0.4, T.reset[0], 0.8, 0.5));
+  const text = story.request;
+  // wide: the light reads it one whole character at a time (never half a glyph)
+  const n = wide ? k * text.length : text.length;
   return (
     <div
       style={{
@@ -145,14 +149,15 @@ function Request({ S, t, run }) {
         font: `400 ${req.size}px ${MONO}`,
         color: INDIGO,
         whiteSpace: 'pre',
-        opacity: fade,
-        clipPath: wide ? `inset(-20px ${(1 - k) * 100}% -20px -20px)` : undefined,
-        ...(wide ? {} : { opacity: fade * k, transform: `translateX(${(1 - LAND(k)) * -12}px)` }),
+        opacity: wide ? fade : fade * k,
+        transform: wide ? undefined : `translateX(${(1 - LAND(k)) * -12}px)`,
       }}
     >
-      {story.request.split('→')[0]}
-      <span style={{ color: MUTED }}>→</span>
-      {story.request.split('→')[1]}
+      {[...text].map((ch, i) => (
+        <span key={i} style={{ opacity: Math.min(1, Math.max(0, n - i)), color: ch === '→' ? MUTED : INDIGO }}>
+          {ch}
+        </span>
+      ))}
     </div>
   );
 }
