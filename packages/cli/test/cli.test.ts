@@ -5,10 +5,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import type { Trace } from '@lightpath-dev/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findLocalUrl, UrlWatcher } from '../src/detect.js';
 import { agentEnv, nodeVersionProblem, toShellCommand, withRequire } from '../src/env.js';
 import { formatTrace } from '../src/format.js';
+import { main } from '../src/main.js';
 
 const url =
   process.platform === 'win32'
@@ -277,4 +278,22 @@ describe('formatTrace', () => {
     ]);
     expect(out.join('\n')).not.toContain('timeout:');
   });
+});
+
+// QA 0.1.8 p1: cac prints "(default: true)" after --no-<x> flags, which reads as if they were on.
+describe('help', () => {
+  it.each(['dev', 'open', 'try'])(
+    "%s --help prints no '(default: true)' after a --no- flag",
+    async (command) => {
+      const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+      try {
+        await main(['node', 'lightpath', command, '--help']);
+        const text = log.mock.calls.map((c) => String(c[0])).join('\n');
+        expect(text).toMatch(/--no-(browser|open) /);
+        expect(text).not.toContain('(default: true)');
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
 });

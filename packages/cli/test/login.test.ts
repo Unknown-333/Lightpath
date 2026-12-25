@@ -73,7 +73,7 @@ describe('lightpath login (D-163)', () => {
     expect(text).toContain('Use a test account');
     expect(text).toContain('opening http://localhost:5173/login on the saved browser profile');
     expect(text).not.toContain('next=');
-    expect(text).toContain('Turn it on: lightpath init --profile');
+    expect(text).toContain('Turn it on: npx @lightpath-dev/cli init --profile');
     // launchPersistent pins the browser in the profile, outside the project.
     expect(existsSync(join(saved, 'lightpath-profile.json'))).toBe(true);
     expect(existsSync(join(project, '.lightpath'))).toBe(false);
@@ -102,7 +102,7 @@ describe('lightpath login (D-163)', () => {
     const lines: string[] = [];
     const { seen, launch } = fakeLauncher();
     expect(await login({ cwd: project, out: (l) => lines.push(l), locate, launch })).toBe(1);
-    expect(lines.join('\n')).toContain('lightpath login http://localhost:5173/login');
+    expect(lines.join('\n')).toContain('npx @lightpath-dev/cli login http://localhost:5173/login');
     expect(
       await login({ cwd: project, url: 'file:///etc/passwd', out: (l) => lines.push(l), locate, launch }),
     ).toBe(1);
@@ -192,7 +192,7 @@ describe('doctor: saved browser profile (D-158, D-163)', () => {
 
   it('on: not made yet points at lightpath login; made says the browser', async () => {
     config({ profile: true });
-    expect((await run()).detail).toContain('not made yet; sign in once with: lightpath login');
+    expect((await run()).detail).toContain('not made yet; sign in once with: npx @lightpath-dev/cli login');
     made();
     const on = await run();
     expect(on.detail).toContain('(made with chrome)');
@@ -205,5 +205,9 @@ describe('doctor: saved browser profile (D-158, D-163)', () => {
     expect(both.ok).toBe(true);
     expect(both.warn).toBe(true);
     expect(both.detail).toContain('"cdpPort" is on too');
+    // QA 0.1.8 m4: which setting to change, and where.
+    expect(both.detail).toContain(
+      `remove "cdpPort" from ${join(project, 'lightpath.config.json')} (Playwright MCP then can't attach), or set "profile": false there`,
+    );
   });
 });
