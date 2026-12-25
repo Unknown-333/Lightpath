@@ -77,6 +77,8 @@ export function readNextScenarios() {
   return scenarios;
 }
 
+/** Longest one run_request or run_action call may take before the case fails as no answer. */
+const CALL_TIMEOUT_MS = 30_000;
 const port = () => Number(process.env.ACCURACY_NEXT_PORT ?? 7805);
 const cdpPort = () => Number(process.env.ACCURACY_CDP_PORT ?? 7890);
 
@@ -99,7 +101,7 @@ export async function startNext(variant, env) {
 export async function warm(base) {
   for (const path of [...NEXT_CASES.filter((c) => c.request).map((c) => c.request), '/api/slow', '/lab']) {
     for (let i = 0; i < 3; i++) {
-      const ok = await fetch(`${base}${path}`).then(
+      const ok = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(60_000) }).then(
         (r) => r.text().then(() => true),
         () => false,
       );
@@ -127,8 +129,10 @@ export async function runNextVariant(variant, scenarios, log) {
       LIGHTPATH_ROOTS: nextRoot,
     });
     timings.ready = Date.now() - started;
+    log(`  ${variant}: next dev ready in ${timings.ready} ms; warming routes`);
     await warm(next.base);
     timings.warm = Date.now() - started - timings.ready;
+    log(`  ${variant}: warm in ${timings.warm} ms; opening the browser`);
     const origin = new URL(next.base).origin;
     daemon.correlator.addDevServer(origin, nextRoot);
     collector = new browserPkg.BrowserCollector({
@@ -144,9 +148,14 @@ export async function runNextVariant(variant, scenarios, log) {
     mcp = await mcpClient(nextRoot);
     for (const c of NEXT_CASES) {
       const t0 = Date.now();
-      const answer = c.request
-        ? await mcp.call('run_request', { method: 'GET', url: `${next.base}${c.request}` })
-        : await mcp.call('run_action', { target: c.click });
+      log(`  ${variant} ${c.id} ...`);
+      const call = c.request
+        ? mcp.call('run_request', { method: 'GET', url: `${next.base}${c.request}` })
+        : mcp.call('run_action', { target: c.click });
+      const answer = await Promise.race([
+        call,
+        sleep(CALL_TIMEOUT_MS).then(() => `(no answer in ${CALL_TIMEOUT_MS} ms)`),
+      ]);
       timings[c.id] = Date.now() - t0;
       const trace = store.get(traceIdOf(answer) ?? '');
       results.push(checkNext(variant, c, scenarios, trace, answer));
@@ -193,8 +202,12 @@ export function checkNext(variant, c, scenarios, trace, answer) {
   } else {
     out.push(...compareScenario(trace, s, scenarios, { sourceOf: sourceLines }));
     // Generated code is never shown as the user's file (README section 5).
-    const generated = trace.files.filter((f) => /(^|\/)(\.next|node_modules)\//.test(f.path)).map((f) => f.path);
-    if (generated.length) out.push(mismatch(c.id, 'path', 'no .next/ or node_modules/ path', generated.join(', ')));
+    // `_next/` is the URL path of Next's client chunks; `.next/` is where its output is on disk.
+    const generated = trace.files
+      .filter((f) => /(^|\/)(\.next|_next|node_modules)\//.test(f.path))
+      .map((f) => f.path);
+    if (generated.length)
+      out.push(mismatch(c.id, 'path', 'no .next/, _next/ or node_modules/ path', generated.join(', ')));
   }
   if (c.unmapped) {
     if (trace?.files.some((f) => f.path === c.unmapped))
