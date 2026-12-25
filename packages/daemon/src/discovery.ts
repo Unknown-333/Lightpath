@@ -24,19 +24,25 @@ export async function writeDiscovery(workspaceRoot: string, info: DaemonDiscover
 }
 
 /**
- * `rename`, tried again for up to 2 s on Windows, where replacing a file that a reader has open
- * fails with EPERM, EACCES or EBUSY until the reader closes it.
+ * `rename` that a concurrent reader can't fail. On Windows an open file can't be replaced, but it
+ * can be deleted (Node opens files with delete sharing). So retry for 100 ms, then remove the old
+ * file first: a reader sees the old file, none, or the whole new one, never half of one.
+ * The retries don't use timers (D-187): Windows timers fire on a ~16 ms tick, and a reader that
+ * also waits on that tick met retry after retry, for seconds.
+ * shortcut: a program that holds the file open without delete sharing for 2 s still fails this.
  */
 async function renameOver(from: string, to: string): Promise<void> {
-  const deadline = Date.now() + 2000;
+  const start = Date.now();
   for (;;) {
     try {
       await rename(from, to);
       return;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code ?? '';
-      if (Date.now() >= deadline || !['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw err;
-      await new Promise((r) => setTimeout(r, 10));
+      const waited = Date.now() - start;
+      if (waited >= 2000 || !['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw err;
+      if (waited >= 100) await rm(to, { force: true }).catch(() => {});
+      await new Promise((r) => setImmediate(r));
     }
   }
 }

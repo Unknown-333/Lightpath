@@ -19,6 +19,7 @@ vi.mock('@lightpath-dev/browser', () => ({
 const { dev } = await import('../src/dev.js');
 const bin = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
 const devJs = pathToFileURL(fileURLToPath(new URL('../dist/dev.js', import.meta.url))).href;
+const browserJs = pathToFileURL(fileURLToPath(new URL('../../browser/dist/index.js', import.meta.url))).href;
 
 const dir = mkdtempSync(join(tmpdir(), 'lightpath-stop-'));
 const pids: number[] = [];
@@ -108,6 +109,34 @@ describe('lightpath dev removes its discovery file (QA M2)', () => {
     expect(code).not.toBe('timeout');
     expect(existsSync(discovery(root))).toBe(false);
     expect(await until(() => !alive(app), 5000)).toBe(true);
+  }, 30_000);
+
+  // QA 0.1.8 M1: an MCP client kills the server 2 s after closing it, and Chrome can close slower.
+  it('as soon as it is asked to stop, while the browser is still closing', async () => {
+    const root = project('slow-browser');
+    writeFileSync(
+      join(root, 'run.mjs'),
+      [
+        "import { writeFileSync } from 'node:fs';",
+        `const { BrowserCollector } = await import(${JSON.stringify(browserJs)});`,
+        "BrowserCollector.prototype.start = async () => writeFileSync('browser.up', '');",
+        'BrowserCollector.prototype.stop = () => new Promise(() => {});',
+        `const { dev } = await import(${JSON.stringify(devJs)});`,
+        "await dev({ command: [process.execPath, 'app.cjs'] });",
+      ].join('\n'),
+    );
+    const child = spawn(process.execPath, ['run.mjs'], {
+      cwd: root,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      windowsHide: true,
+    });
+    if (child.pid) pids.push(child.pid);
+    expect(await until(() => existsSync(discovery(root)) && existsSync(join(root, 'browser.up')))).toBe(true);
+    pids.push(appPid(root));
+    child.send('lightpath:stop');
+    expect(await until(() => !existsSync(discovery(root)), 3000)).toBe(true);
+    expect(child.exitCode).toBeNull();
+    await exited(child);
   }, 30_000);
 
   it('when something calls process.exit, as Playwright does on SIGINT, SIGTERM and SIGHUP', async () => {
