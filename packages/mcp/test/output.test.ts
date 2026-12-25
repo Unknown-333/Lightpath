@@ -179,6 +179,22 @@ describe('summarizeTrace (design section 6.1)', () => {
     );
   });
 
+  it('states the Next.js limits once when next dev served a request (D-179)', () => {
+    const [r] = checkout.requests;
+    if (!r) throw new Error('bad fixture');
+    expect(summarizeTrace(checkout)).not.toContain('next.js:');
+    const lines = summarizeTrace({
+      ...checkout,
+      requests: [
+        { ...r, framework: 'next' },
+        { ...r, path: '/api/stock', framework: 'next' },
+      ],
+    }).split('\n');
+    expect(lines.filter((l) => l.startsWith('next.js:'))).toEqual([
+      "next.js: middleware and runtime = 'edge' routes aren't traced; code that runs after the response is sent (after(), streamed Suspense) may be missing",
+    ]);
+  });
+
   it('keeps any tool text under the cap with a cut line (fitText)', () => {
     const long = Array.from({ length: 3000 }, (_, i) => `line ${i} ${'x'.repeat(20)}`).join('\n');
     const out = fitText(long, MAX_CHARS, 't_abc123def456');

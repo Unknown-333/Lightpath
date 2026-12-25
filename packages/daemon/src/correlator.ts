@@ -39,7 +39,12 @@ interface AgentState {
   scripts: Map<string, ScriptInfo>;
   /** Functions this agent keeps running while idle (ARCHITECTURE 4.6, rule 2). */
   periodic: PeriodicFunctions;
+  /** D-179: the process is `next dev`'s server, so answers state Next.js limits. */
+  framework?: 'next';
 }
+
+/** `next dev` forks this file and runs every route in it (D-173, measured on 16.5.3). */
+const NEXT_SERVER = /[\\/]next[\\/]dist[\\/]server[\\/]lib[\\/]start-server\.js(\s|$)/;
 
 /** A phase while the trace is open; ordered and numbered when it is published (D-116). */
 interface OpenPhase {
@@ -112,6 +117,7 @@ export class Correlator {
           pid: message.pid,
           scripts: new Map(),
           periodic: new PeriodicFunctions(),
+          ...(NEXT_SERVER.test(message.processTitle) ? { framework: 'next' as const } : {}),
         });
         return;
       case 'scripts': {
@@ -322,6 +328,7 @@ export class Correlator {
         overlapped: (delta.overlapped?.length ?? 0) > 0,
         ...(followUp ? { follow: true } : {}),
         ...(delta.shared ? { shared: delta.shared } : {}),
+        ...(agent.framework ? { framework: agent.framework } : {}),
       });
     }
     // A browser trace ends only with traceEnd, after the frontend's own delta. Backend deltas

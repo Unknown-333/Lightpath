@@ -106,7 +106,18 @@ export function problemLines(trace: Trace): string[] {
   if (follow) out.push(follow);
   const shared = sharedLine(trace);
   if (shared) out.push(shared);
+  const next = nextLine(trace);
+  if (next) out.push(next);
   return out;
+}
+
+/**
+ * D-179: once per trace with a request `next dev` served. These parts of a Next.js app run where
+ * the Node agent can't see them, so their lines are never in the trace, ran or not.
+ */
+export function nextLine(trace: Trace): string | undefined {
+  if (!trace.requests.some((r) => r.framework === 'next')) return undefined;
+  return "next.js: middleware and runtime = 'edge' routes aren't traced; code that runs after the response is sent (after(), streamed Suspense) may be missing";
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;

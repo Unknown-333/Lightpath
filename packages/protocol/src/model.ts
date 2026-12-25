@@ -115,6 +115,8 @@ export const TraceRequest = z.object({
   /** True for a request run_action's `follow` window joined after the click settled. */
   follow: z.boolean().optional(),
   shared: SharedWork.optional(),
+  /** D-179: served by `next dev`, so the answer states what Next.js code isn't traced. */
+  framework: z.enum(['next']).optional(),
 });
 export type TraceRequest = z.infer<typeof TraceRequest>;
 

@@ -183,6 +183,7 @@ interface Trace {
     overlapped: boolean;
     follow?: boolean; // D-164: joined in run_action's follow window, after the click settled
     shared?: { timers: number }; // D-167: other timer callbacks ran inside this request's window; its lines may include theirs
+    framework?: 'next'; // D-179: served by `next dev`'s server process; answers state what Next.js code isn't traced
   }[];
   dropped: {
     reason: 'node_modules' | 'outside-workspace' | 'no-source' | 'no-source-map' | 'internal' | 'ignored';
