@@ -16,7 +16,7 @@ import { type WebSocket, WebSocketServer } from 'ws';
 import { BACKEND_WAIT_MS, runAction } from './actions.js';
 import { authorize, newToken } from './auth.js';
 import { Correlator } from './correlator.js';
-import { removeDiscovery, writeDiscovery } from './discovery.js';
+import { readDiscovery, removeDiscovery, writeDiscovery } from './discovery.js';
 import { MemoryStore, type Store } from './store.js';
 
 export interface DaemonOptions {
@@ -199,7 +199,9 @@ export async function startDaemon(options: DaemonOptions): Promise<RunningDaemon
       for (const client of wss.clients) client.close();
       wss.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      if (options.writeDiscoveryFile !== false && root) await removeDiscovery(root);
+      // Only its own file: a newer daemon may have written one while this one was closing (D-187).
+      if (options.writeDiscoveryFile !== false && root && (await readDiscovery(root))?.token === token)
+        await removeDiscovery(root);
     },
   };
 }

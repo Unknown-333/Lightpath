@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { closeSync, openSync } from 'node:fs';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,6 +70,19 @@ describe('discovery file (D-186)', () => {
     expect(partial).toEqual([]);
     expect(await readDiscovery(root)).toMatchObject({ port: 1299 });
     // The temporary file is renamed, never left behind.
+    expect((await readdir(join(root, '.lightpath'))).sort()).toEqual(['.gitignore', 'daemon.json']);
+  }, 30_000);
+
+  it('a reader that keeps the file open does not fail the write (D-187)', async () => {
+    // Windows refuses to rename over an open file: this failed with EPERM after 2 s.
+    await writeDiscovery(root, info(1000));
+    const held = openSync(join(root, DISCOVERY_FILE), 'r');
+    try {
+      await writeDiscovery(root, info(1001));
+    } finally {
+      closeSync(held);
+    }
+    expect(await readDiscovery(root)).toMatchObject({ port: 1001 });
     expect((await readdir(join(root, '.lightpath'))).sort()).toEqual(['.gitignore', 'daemon.json']);
   }, 30_000);
 });
