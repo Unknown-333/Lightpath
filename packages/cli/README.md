@@ -11,7 +11,9 @@
 
 **Show your coding agent the exact lines one click ran.**
 
-Lightpath is an MCP server for React + Node apps. Your agent clicks a button in your running app and gets back the code that click ran, in the browser and on the server, line by line. It reads V8's own coverage, so it shows what ran, not a guess from file names.
+Lightpath is an MCP server for React + Node apps. Your agent clicks a button in your running app and gets back the code that click ran, in the browser and on the server, line by line. It reads V8's own coverage, so it shows the lines that ran and the lines that did not.
+
+See it first, with nothing to set up: `npx @lightpath-dev/cli try` runs a small demo app with a planted bug and shows the trace your agent would read ([how it works](https://github.com/Unknown-333/Lightpath/blob/main/docs/try.md)).
 
 ![In tududi, a user reports that "Plan your day" lists low-priority tasks first. The agent clicks the link with run_action, the trace shows GET /api/daily-plan/candidates ran orderCandidates in ranking.js, and the agent flips the priority comparison](https://raw.githubusercontent.com/Unknown-333/Lightpath/main/docs/media/tududi-demo.gif)
 
@@ -42,6 +44,14 @@ Without an agent, `npx @lightpath-dev/cli dev -- npm run dev` opens your app and
 | `lightpath init --profile`                                   | Sets `"profile": true`, so sign-ins are kept between runs                                                             |
 | `lightpath login [url]`                                      | Opens the browser on the saved profile so you sign in once, with a test account                                       |
 | `lightpath open [traceId\|last]`                             | Writes one trace as a self-contained HTML page and opens it                                                           |
+| `lightpath try`                                              | Runs a small demo app with a planted bug and prints the trace an agent would read                                     |
+
+New in 0.1.8:
+
+- [`lightpath try`](https://github.com/Unknown-333/Lightpath/blob/main/docs/try.md): a demo app inside the CLI, one click, one trace, nothing to set up.
+- [`@lightpath-dev/api-test`](https://github.com/Unknown-333/Lightpath/blob/main/docs/api-test.md): in `node --test` or Vitest API tests, each test shows the server code its requests ran.
+- [Bundled Node backends](https://github.com/Unknown-333/Lightpath/blob/main/docs/bundled-backends.md): webpack bundles run from a parent folder, and webpack's `eval` modules, now show your files.
+- `run_action`: a plain-text `fill` target such as `password` finds the field by its label or placeholder.
 
 New in 0.1.6:
 
@@ -57,7 +67,7 @@ Everything stays on your machine: the daemon listens on `127.0.0.1` only and nee
 
 - [What your agent gets](https://github.com/Unknown-333/Lightpath#what-your-agent-gets) and [the MCP tools](https://github.com/Unknown-333/Lightpath#mcp-tools).
 - [Set up per agent](https://github.com/Unknown-333/Lightpath#set-up-your-agent) and [how it works](https://github.com/Unknown-333/Lightpath#how-it-works).
-- [The benchmark](https://github.com/Unknown-333/Lightpath#benchmark): Lightpath didn't raise the fix rate, and the README says so.
+- [The benchmark](https://github.com/Unknown-333/Lightpath/blob/main/docs/ROADMAP.md#does-it-help-an-agent): Lightpath didn't raise the fix rate, and the roadmap says so.
 - [Limits](https://github.com/Unknown-333/Lightpath#limits) and [real apps it was tested on](https://github.com/Unknown-333/Lightpath#tested-on-real-apps).
 - [Issues](https://github.com/Unknown-333/Lightpath/issues) and the [changelog](https://github.com/Unknown-333/Lightpath/blob/main/CHANGELOG.md).
 

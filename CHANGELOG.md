@@ -2,6 +2,37 @@
 
 All notable changes to Lightpath are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, any minor version can break things. Decision numbers (D-xxx) point into [decisions.md](decisions.md).
 
+## [0.1.8] - TBD (not published yet)
+
+Needs Node.js 22.12 or newer, as before.
+
+### Packages
+
+Only packages whose published files changed get 0.1.8 (D-107, D-181): `node-agent`, `mcp`, `browser` and `cli`, plus the new `@lightpath-dev/api-test` at 0.1.8 (D-180). Publish in this order: `node-agent`, `mcp`, `api-test`, `browser`, then `cli`. `protocol`, `daemon` and `playwright` stay at 0.1.6 and `core` at 0.1.2: no file under them changed since `v0.1.6`. There is no 0.1.7: this release follows 0.1.6.
+
+### Added
+
+- `lightpath try` runs a small invoices app that ships inside the CLI, with one bug planted on purpose, clicks **Mark as paid** the way an agent would, and prints the trace an agent would read (`getSummary 14-28 ×1 not run: 16-27`). Then it opens the same trace as a `lightpath open` page. Nothing to install or set up besides Node.js and Chrome or Edge; everything stays on 127.0.0.1, and the temporary copy is deleted afterwards ([docs/try.md](docs/try.md), D-171).
+- New package `@lightpath-dev/api-test`: in `node --test` or Vitest API tests, each test gets the trace of the requests it sent (route, status, server files, lines that ran and lines that did not). Requests are sent one at a time so each trace is that request's own, which makes a suite slower; `LIGHTPATH_API_TEST=0` turns it off. `vitest` 3.2 or newer is an optional peer dependency ([docs/api-test.md](docs/api-test.md), D-180).
+- Bundled Node backends: when a webpack bundle runs from a parent folder (a monorepo), traces now name your real files instead of paths that don't exist, and webpack's `eval` devtools (such as `eval-cheap-module-source-map`) show lines instead of "no workspace code ran". esbuild and webpack bundles are now tested in CI. Limits, such as one line per mapping with cheap maps: [docs/bundled-backends.md](docs/bundled-backends.md) (D-172).
+
+### Changed
+
+- `run_action`: a plain-text `fill` target, such as `password`, now finds the field by its label or placeholder, among fields you can type in. Before, it could also match the label text and a "Forgot your password?" link and answer `ambiguous`. Click targets and `css=` or `<role> "<name>"` targets are unchanged (D-169).
+- On a sign-in page, an `ambiguous` answer now ends with the same sign-in hint a `not_found` answer has. A plain-text target that looks like CSS, such as `input[type=email]`, gets `Did you mean css=input[type=email]?` when that selector matches one element (D-169).
+
+### Fixed
+
+- The sign-in hint's ready-made call for a form with no submit button now presses Enter. It used to click the last field instead (D-169).
+
+### Benchmark
+
+- `bench/agent-suite/run.mjs --suite v2 --signed-in`: an opt-in start where the Lightpath arm's browser begins signed in to tududi, with the same database state for every arm. The default path is unchanged. This release has no new benchmark results (D-170).
+
+### Docs
+
+- README and the npm page: a `lightpath try` line near the top, an "API tests" section and a line on bundled backends. [docs/ROADMAP.md](docs/ROADMAP.md) lists what shipped, what is being built now and what comes later.
+
 ## [0.1.6] - 2026-12-24
 
 Needs Node.js 22.12 or newer, as before.

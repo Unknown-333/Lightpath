@@ -1,6 +1,14 @@
 # Lightpath roadmap
 
-**Status (December 24, 2026):** 0.1.6 is the latest release, on [npm](https://www.npmjs.com/package/@lightpath-dev/cli) and [GitHub](https://github.com/Unknown-333/Lightpath/releases/tag/v0.1.6). Full list of changes: [CHANGELOG.md](../CHANGELOG.md).
+**Status (December 25, 2026):** 0.1.6 is the latest release, on [npm](https://www.npmjs.com/package/@lightpath-dev/cli) and [GitHub](https://github.com/Unknown-333/Lightpath/releases/tag/v0.1.6). 0.1.8 is prepared and not published yet. Full list of changes: [CHANGELOG.md](../CHANGELOG.md).
+
+## Shipped in 0.1.8
+
+- `lightpath try`: one command runs a small demo app with a planted bug and shows the trace an agent would read ([try](try.md)).
+- `@lightpath-dev/api-test`: in `node --test` or Vitest API tests, each test shows the server code its requests ran, one request at a time ([API tests](api-test.md)).
+- Bundled Node backends: webpack bundles run from a parent folder, and webpack's `eval` modules, show your files; esbuild and webpack bundles are tested in CI ([bundled backends](bundled-backends.md)).
+- Sign-in targets: a plain-text `fill` target such as `password` finds the field by its label or placeholder, and an `ambiguous` answer on a sign-in page gets the sign-in hint.
+- Benchmark trials that can start signed in (`run.mjs --suite v2 --signed-in`), with the same database state for runs with and without Lightpath.
 
 ## Shipped in 0.1.5 and 0.1.6
 
@@ -16,21 +24,17 @@
 
 ## Being built now
 
-Not released yet. Each lands as its own pull request.
+Not released yet. It lands as its own pull request.
 
-- Sign-in targets: a `fill` target such as `password` matches only fields you can type in, and a missed "Sign in" button on a sign-in page names the form's submit button.
-- Benchmark trials that start signed in, the same way for runs with and without Lightpath.
-- `lightpath try`: one command that runs the bundled invoices example, with its planted bug, and shows its trace.
-- Tests for bundled Node backends (esbuild and webpack) in `pnpm e2e:api`.
-- A research note on overlapping requests: what AsyncLocalStorage can and cannot do for per-request lines.
+- Next.js support: `lightpath dev` with `next dev`, with traces that name your own files and say which Next.js code isn't traced ([pull request #102](https://github.com/Unknown-333/Lightpath/pull/102)).
 
 ## Does it help an agent?
 
-Not shown so far. Our agent benchmark measured no gain from Lightpath: in [Step 4](../bench/agent-suite-v2/results/2026-11-05-step4.md) (72 runs, 10 bugs) wins minus losses was 0 (1 win, 1 loss, 8 no difference), and [Step 5](../bench/agent-suite-v2/results/2026-12-24-step5.md) (18 runs, 3 bugs) showed no gain either. In Step 5, no `run_action` call traced a step past the test app's sign-in page. That is why sign-in targets and signed-in trials come first.
+Not shown so far. Our agent benchmark measured no gain from Lightpath: in [Step 4](../bench/agent-suite-v2/results/2026-11-05-step4.md) (72 runs, 10 bugs) wins minus losses was 0 (1 win, 1 loss, 8 no difference), and [Step 5](../bench/agent-suite-v2/results/2026-12-24-step5.md) (18 runs, 3 bugs) showed no gain either. In Step 5, no `run_action` call traced a step past the test app's sign-in page. Sign-in targets and signed-in trials shipped in 0.1.8 for that reason; results of a retest with them are not published yet.
 
 ## Later
 
-Next.js, Python backends in the same trace as the frontend (the Python agent is a preview today), WebSocket messages, Web Workers and worker threads, SQL capture (from `diagnostics_channel` database events where drivers publish them), and a VS Code extension update for 0.1.6 traces.
+Not started. Python backends in the same trace as the frontend (the Python agent is a preview today) and WebSocket messages stay locked until the benchmark phases pass. Also later: Web Workers and worker threads, SQL capture (from `diagnostics_channel` database events where drivers publish them), a research note on what AsyncLocalStorage can and cannot do for overlapping requests, and a VS Code extension update for current traces.
 
 ## Milestones M1 to M5 (October 2026)
 

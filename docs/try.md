@@ -7,7 +7,7 @@ npx @lightpath-dev/cli try            # prints the trace, then opens it as a pag
 npx @lightpath-dev/cli try --no-open  # prints the trace and the page's path only (CI)
 ```
 
-`try` is new after 0.1.6: it is in this repo's `main`, not yet on npm.
+`try` is new in 0.1.8.
 
 ## What it does
 
