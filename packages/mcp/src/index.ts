@@ -10,7 +10,7 @@ export {
   lineRanges,
 } from './format.js';
 export { MIN_SECRET_LENGTH, redact, redactFillValues, redactSource } from './redact.js';
-export { isLoopbackAddress, resolveTarget as resolveRequestTarget } from './request.js';
+export { isLoopbackAddress, newRequestTraceId, resolveTarget as resolveRequestTarget } from './request.js';
 export {
   createMcpServer,
   liveDaemon,
