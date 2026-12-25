@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { readDiscovery } from '@lightpath-dev/daemon';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AutoStarter } from '../src/autostart.js';
@@ -72,9 +73,15 @@ describe('auto-start (D-122)', () => {
   it('stop() lets lightpath dev close cleanly, so its discovery file is gone (QA M2)', async () => {
     const starter = new AutoStarter(root, { bin, command: 'npm run dev', autoStart: true });
     starter.start();
+    // The daemon is up once its discovery file reads whole, as every client checks (D-186).
     const deadline = Date.now() + 15_000;
-    while (!existsSync(discovery()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
-    const pid = daemonPid();
+    let info = await readDiscovery(root);
+    while (!info && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+      info = await readDiscovery(root);
+    }
+    expect(info).toBeDefined();
+    const pid = info?.pid as number;
     pids.push(pid);
     starter.stop();
     expect(await gone(pid)).toBe(true);
