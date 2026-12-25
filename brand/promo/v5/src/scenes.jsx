@@ -3,7 +3,22 @@
 // Every screen, code line and tool line comes from story.json (prepare.mjs). The LIFE shots
 // (2, 4, 6, 11, 13) are stand-ins with no people; Film.jsx swaps in a phone clip when there is one.
 import { AbsoluteFill } from 'remotion';
-import { DUSK, INDIGO, INDIGO_TINT, LAND, MAUVE, MONO, MONO_W, measure, PAPER, PINK, PINK_TINT, ramp, SANS, useClock } from '../../src/kit.jsx';
+import {
+  DUSK,
+  INDIGO,
+  INDIGO_TINT,
+  LAND,
+  MAUVE,
+  MONO,
+  MONO_W,
+  measure,
+  PAPER,
+  PINK,
+  PINK_TINT,
+  ramp,
+  SANS,
+  useClock,
+} from '../../src/kit.jsx';
 import { Shot, Svg } from '../../src/layers.jsx';
 import { codePanel, Lockup, Pointer, pointerAt, Ripple } from '../../src/scenes.jsx';
 import { CLICKS, FIXED, HOOK, INIT, RAN } from './timeline.js';
@@ -42,7 +57,10 @@ function AppCrop({ W, H, u, src, crop, x, y, w, frame = true }) {
 }
 
 /** Where page point (px, py) of a crop drawn at (x, y, w) lands in the frame. */
-const at = (crop, x, y, w, px, py) => [x + ((px - crop[0]) * w) / crop[2], y + ((py - crop[1]) * w) / crop[2]];
+const at = (crop, x, y, w, px, py) => [
+  x + ((px - crop[0]) * w) / crop[2],
+  y + ((py - crop[1]) * w) / crop[2],
+];
 
 /** The app as each shape shows it: one wide crop, or the card above the row's right half. */
 function appLayout(shape, W, u, top) {
@@ -104,7 +122,16 @@ function Term({ x, y, w, size, title, rows, maxRows = 99, cursor = null, u }) {
   return (
     <g>
       <rect x={x + 12 * u} y={y + 14 * u} width={w} height={h} rx={size * 0.55} fill={PINK_TINT} />
-      <rect x={x} y={y} width={w} height={h} rx={size * 0.55} fill={PAPER} stroke={INDIGO} strokeWidth={3 * u} />
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={size * 0.55}
+        fill={PAPER}
+        stroke={INDIGO}
+        strokeWidth={3 * u}
+      />
       <path
         d={`M${x + size * 0.55} ${y}H${x + w - size * 0.55}A${size * 0.55} ${size * 0.55} 0 0 1 ${x + w} ${y + size * 0.55}V${y + head}H${x}V${y + size * 0.55}A${size * 0.55} ${size * 0.55} 0 0 1 ${x + size * 0.55} ${y}Z`}
         fill={INDIGO}
@@ -120,7 +147,16 @@ function Term({ x, y, w, size, title, rows, maxRows = 99, cursor = null, u }) {
         let cx = x + size * 0.9;
         return (
           <g key={`${top}`}>
-            {r.hl ? <rect x={x + size * 0.3} y={top} width={w - size * 0.6} height={lh} rx={size * 0.2} fill={PINK_TINT} /> : null}
+            {r.hl ? (
+              <rect
+                x={x + size * 0.3}
+                y={top}
+                width={w - size * 0.6}
+                height={lh}
+                rx={size * 0.2}
+                fill={PINK_TINT}
+              />
+            ) : null}
             {r.check ? (
               <path
                 d={`M${cx} ${top + lh * 0.5}l${size * 0.3} ${size * 0.3}l${size * 0.55} ${-size * 0.6}`}
@@ -136,7 +172,7 @@ function Term({ x, y, w, size, title, rows, maxRows = 99, cursor = null, u }) {
               cx = x0 + text.length * size * MONO_W;
               return (
                 <text
-                  key={`${k}-${text}`}
+                  key={`${x0}-${text}`}
                   x={x0}
                   y={top + lh * 0.72}
                   fontFamily={MONO}
@@ -150,7 +186,13 @@ function Term({ x, y, w, size, title, rows, maxRows = 99, cursor = null, u }) {
               );
             })}
             {cursor && i === shown.length - 1 && cursor.on ? (
-              <rect x={cx + size * 0.1} y={top + lh * 0.16} width={size * 0.58} height={lh * 0.7} fill={INDIGO} />
+              <rect
+                x={cx + size * 0.1}
+                y={top + lh * 0.16}
+                width={size * 0.58}
+                height={lh * 0.7}
+                fill={INDIGO}
+              />
             ) : null}
           </g>
         );
@@ -209,7 +251,15 @@ export function Caption({ text }) {
   const boxW = Math.max(...lines.map((l) => measure(l, size, { weight: 600 }))) + size * 1.2;
   return (
     <Svg W={W} H={H} u={u}>
-      <rect x={W / 2 - boxW / 2} y={top} width={boxW} height={bottom - top} rx={size * 0.35} fill={INDIGO} opacity={0.92} />
+      <rect
+        x={W / 2 - boxW / 2}
+        y={top}
+        width={boxW}
+        height={bottom - top}
+        rx={size * 0.35}
+        fill={INDIGO}
+        opacity={0.92}
+      />
       {lines.map((l, i) => (
         <text
           key={l}
@@ -241,7 +291,11 @@ export function Hook({ story }) {
   const { t, W, H, u, shape } = useClock();
   const L = appLayout(shape, W, u, pick(shape, 250, 140, 380) * u);
   const btn = buttonAt(L, story.app.kestrelButton);
-  const ptr = pointerAt(t, [btn[0] + 300 * u, btn[1] + 260 * u], btn, { start: 0, arrive: HOOK.press - 0.06, press: HOOK.press });
+  const ptr = pointerAt(t, [btn[0] + 300 * u, btn[1] + 260 * u], btn, {
+    start: 0,
+    arrive: HOOK.press - 0.06,
+    press: HOOK.press,
+  });
   const src = t < HOOK.press ? story.app.shots['0-start'] : story.app.shots['1-bug'];
   return (
     <AbsoluteFill>
@@ -281,8 +335,24 @@ function readRows(story, upTo, cols) {
   story.reads.slice(0, upTo).forEach((r) => {
     if (r.tool) {
       const s = `${r.tool}  ${r.arg}`;
-      if (s.length + 2 <= cols) rows.push({ parts: [['● ', PINK, 600], [`${r.tool}  `, MAUVE], [r.arg, INDIGO, 600]] });
-      else rows.push({ parts: [['● ', PINK, 600], [r.tool, MAUVE]] }, { parts: [[`  ${r.arg}`, INDIGO, 600]] });
+      if (s.length + 2 <= cols)
+        rows.push({
+          parts: [
+            ['● ', PINK, 600],
+            [`${r.tool}  `, MAUVE],
+            [r.arg, INDIGO, 600],
+          ],
+        });
+      else
+        rows.push(
+          {
+            parts: [
+              ['● ', PINK, 600],
+              [r.tool, MAUVE],
+            ],
+          },
+          { parts: [[`  ${r.arg}`, INDIGO, 600]] },
+        );
     } else rows.push({ parts: [[r.text, MAUVE]] });
   });
   return rows;
@@ -312,7 +382,11 @@ export function Mug({ story }) {
   const p = agentPane(shape, W, u);
   const cols = maxCols(p.w, p.size);
   const dots = '.'.repeat(1 + (Math.floor(t * 3) % 3));
-  const rows = [...promptRows(story, cols), ...readRows(story, story.reads.length, cols), { parts: [[`  working${dots}`, MAUVE]] }];
+  const rows = [
+    ...promptRows(story, cols),
+    ...readRows(story, story.reads.length, cols),
+    { parts: [[`  working${dots}`, MAUVE]] },
+  ];
   return (
     <AbsoluteFill>
       <Paper W={W} H={H} u={u} />
@@ -348,7 +422,16 @@ export function Ask({ story }) {
           your agent
         </text>
         {lines.map((l, i) => (
-          <text key={l} x={left} y={top + (i + 0.8) * lh} fontFamily={SANS} fontSize={size} fontWeight={600} fill={INDIGO} letterSpacing={-0.015 * size}>
+          <text
+            key={l}
+            x={left}
+            y={top + (i + 0.8) * lh}
+            fontFamily={SANS}
+            fontSize={size}
+            fontWeight={600}
+            fill={INDIGO}
+            letterSpacing={-0.015 * size}
+          >
             {l}
           </text>
         ))}
@@ -393,9 +476,9 @@ export function Init({ story }) {
     const last = i === story.init.out.length - 1;
     const when = last ? INIT.done : INIT.out[i];
     if (t < when) return;
-    wrapText(l, cols - (last ? 3 : 0)).forEach((piece, k) =>
-      rows.push({ parts: [[piece, last ? INDIGO : MAUVE, last ? 600 : 400]], check: last && k === 0 }),
-    );
+    wrapText(l, cols - (last ? 3 : 0)).forEach((piece, k) => {
+      rows.push({ parts: [[piece, last ? INDIGO : MAUVE, last ? 600 : 400]], check: last && k === 0 });
+    });
   });
   const lines = rows.length;
   const h = size * 1.8 + lines * size * 1.5 + size * 0.9;
@@ -404,7 +487,16 @@ export function Init({ story }) {
     <AbsoluteFill>
       <Paper W={W} H={H} u={u} />
       <Svg W={W} H={H} u={u}>
-        <Term x={(W - w) / 2} y={y} w={w} size={size} u={u} title="terminal" rows={rows} cursor={{ on: t < INIT.enter || blink(t) }} />
+        <Term
+          x={(W - w) / 2}
+          y={y}
+          w={w}
+          size={size}
+          u={u}
+          title="terminal"
+          rows={rows}
+          cursor={{ on: t < INIT.enter || blink(t) }}
+        />
       </Svg>
     </AbsoluteFill>
   );
@@ -423,7 +515,11 @@ export function Clicks({ story }) {
   const th = size * 1.8 + rows.length * size * 1.5 + size * 0.9;
   const L = appLayout(shape, W, u, ty + th + pick(shape, 70, 50, 90) * u);
   const btn = buttonAt(L, story.app.kestrelButton);
-  const ptr = pointerAt(t, [W * 0.92, H * pick(shape, 0.95, 0.95, 0.75)], btn, { start: 0.35, arrive: CLICKS.press - 0.08, press: CLICKS.press });
+  const ptr = pointerAt(t, [W * 0.92, H * pick(shape, 0.95, 0.95, 0.75)], btn, {
+    start: 0.35,
+    arrive: CLICKS.press - 0.08,
+    press: CLICKS.press,
+  });
   const src = t < CLICKS.press ? story.app.shots['0-start'] : story.app.shots['1-bug'];
   return (
     <AbsoluteFill>
@@ -443,7 +539,7 @@ export function Clicks({ story }) {
 // ---------------------------------------------------------------------------------------------
 // 9-10. The code: the lines that ran, then tight on the ones that didn't.
 
-function fitCode(shape, W, H, u, nRows, maxSize, top, bottom) {
+function fitCode(shape, W, u, nRows, maxSize, top, bottom) {
   const w = pick(shape, 1640, 1000, 1000) * u;
   const size = Math.min(maxSize * u, (bottom - top) / (nRows * 1.52 + 2.6));
   return { x: (W - w) / 2, y: top, w, size };
@@ -452,7 +548,16 @@ function fitCode(shape, W, H, u, nRows, maxSize, top, bottom) {
 export function Ran({ story }) {
   const { t, W, H, u, shape } = useClock();
   const rows = story.code;
-  const box = fitCode(shape, W, H, u, rows.length, pick(shape, 40, 32, 36), pick(shape, 40, 50, 300) * u, pick(shape, 930, 930, 1430) * u);
+  const box = fitCode(
+    shape,
+    W,
+    H,
+    u,
+    rows.length,
+    pick(shape, 40, 32, 36),
+    pick(shape, 40, 50, 300) * u,
+    pick(shape, 930, 930, 1430) * u,
+  );
   const litAt = { 14: RAN.l14, 15: RAN.l15, 28: RAN.l28 };
   const e = codePanel({
     ...box,
@@ -463,7 +568,9 @@ export function Ran({ story }) {
   return (
     <AbsoluteFill>
       <Paper W={W} H={H} u={u} />
-      <Svg W={W} H={H} u={u}>{e.svg}</Svg>
+      <Svg W={W} H={H} u={u}>
+        {e.svg}
+      </Svg>
     </AbsoluteFill>
   );
 }
@@ -495,11 +602,25 @@ export function Missed({ story }) {
       <Paper W={W} H={H} u={u} />
       <Svg W={W} H={H} u={u}>
         {e.svg}
-        <rect x={(W - w) / 2 + size * 0.04} y={e.rowY(1) - e.lh / 2} width={size * 0.28} height={e.lh * 12} fill={INDIGO_TINT} />
+        <rect
+          x={(W - w) / 2 + size * 0.04}
+          y={e.rowY(1) - e.lh / 2}
+          width={size * 0.28}
+          height={e.lh * 12}
+          fill={INDIGO_TINT}
+        />
         {tagOn ? (
           <g>
             <rect x={tx} y={ty - ts * 0.95} width={tagW} height={ts * 1.9} rx={ts * 0.4} fill={INDIGO} />
-            <text x={tx + tagW / 2} y={ty + ts * 0.35} fontFamily={MONO} fontSize={ts} fontWeight={600} fill={PAPER} textAnchor="middle">
+            <text
+              x={tx + tagW / 2}
+              y={ty + ts * 0.35}
+              fontFamily={MONO}
+              fontSize={ts}
+              fontWeight={600}
+              fill={PAPER}
+              textAnchor="middle"
+            >
               {story.notRun}
             </text>
           </g>
@@ -529,7 +650,15 @@ export function Aside({ story }) {
         <text x={x + size * 0.8} y={y} fontFamily={MONO} fontSize={size} fill={MAUVE} xmlSpace="preserve">
           15
         </text>
-        <text x={x + size * 0.8 + size * MONO_W * 3.5} y={y} fontFamily={MONO} fontSize={size} fontWeight={600} fill={INDIGO} xmlSpace="preserve">
+        <text
+          x={x + size * 0.8 + size * MONO_W * 3.5}
+          y={y}
+          fontFamily={MONO}
+          fontSize={size}
+          fontWeight={600}
+          fill={INDIGO}
+          xmlSpace="preserve"
+        >
           {text}
         </text>
       </Svg>
@@ -573,16 +702,31 @@ export function Fixed({ story }) {
   return (
     <AbsoluteFill>
       <Paper W={W} H={H} u={u} />
-      <Svg W={W} H={H} u={u}>{e.svg}</Svg>
+      <Svg W={W} H={H} u={u}>
+        {e.svg}
+      </Svg>
       <AppCrop W={W} H={H} u={u} src={src} crop={CARD} x={cardX} y={cardY} w={cardW} frame={false} />
       <Svg W={W} H={H} u={u}>
         {t >= FIXED.diff ? (
           <g>
             <rect x={dx} y={dy} width={dw} height={ds * 3.4} rx={ds * 0.4} fill={INDIGO} />
-            <text x={dx + ds * 0.8} y={dy + ds * 1.35} fontFamily={MONO} fontSize={ds * 0.8} fill={INDIGO_TINT}>
+            <text
+              x={dx + ds * 0.8}
+              y={dy + ds * 1.35}
+              fontFamily={MONO}
+              fontSize={ds * 0.8}
+              fill={INDIGO_TINT}
+            >
               {path}
             </text>
-            <text x={dx + ds * 0.8} y={dy + ds * 2.65} fontFamily={MONO} fontSize={ds} fontWeight={600} fill={PINK}>
+            <text
+              x={dx + ds * 0.8}
+              y={dy + ds * 2.65}
+              fontFamily={MONO}
+              fontSize={ds}
+              fontWeight={600}
+              fill={PINK}
+            >
               {what}
             </text>
           </g>
@@ -609,7 +753,16 @@ export function LeanBack({ story }) {
     <AbsoluteFill>
       <Paper W={W} H={H} u={u} />
       <Svg W={W} H={H} u={u}>
-        <Term x={(W - w) / 2} y={y} w={w} size={size} u={u} title="terminal" rows={rows} cursor={{ on: blink(t) }} />
+        <Term
+          x={(W - w) / 2}
+          y={y}
+          w={w}
+          size={size}
+          u={u}
+          title="terminal"
+          rows={rows}
+          cursor={{ on: blink(t) }}
+        />
       </Svg>
     </AbsoluteFill>
   );
@@ -627,7 +780,12 @@ export function End({ story }) {
   const lw = pick(shape, 640, 560, 640) * u;
   const lh = lw * (story.lockup.h / story.lockup.w);
   const top = pick(shape, 150, 170, 430) * u;
-  const cmd = pick(shape, [story.init.cmd], ['npx @lightpath-dev/cli init', '--agent claude-code'], ['npx @lightpath-dev/cli init', '--agent claude-code']);
+  const cmd = pick(
+    shape,
+    [story.init.cmd],
+    ['npx @lightpath-dev/cli init', '--agent claude-code'],
+    ['npx @lightpath-dev/cli init', '--agent claude-code'],
+  );
   const cs = pick(shape, 44, 42, 46) * u;
   const cw = Math.max(...cmd.map((l) => l.length)) * MONO_W * cs + cs * 2;
   const ch = cmd.length * cs * 1.45 + cs * 1.0;
@@ -639,17 +797,47 @@ export function End({ story }) {
       <Paper W={W} H={H} u={u} />
       <Svg W={W} H={H} u={u}>
         <StillLockup story={story} x={W / 2 - lw / 2} y={top} w={lw} />
-        <rect x={W / 2 - cw / 2 + 10 * u} y={cy + 12 * u} width={cw} height={ch} rx={cs * 0.6} fill={PINK_TINT} />
+        <rect
+          x={W / 2 - cw / 2 + 10 * u}
+          y={cy + 12 * u}
+          width={cw}
+          height={ch}
+          rx={cs * 0.6}
+          fill={PINK_TINT}
+        />
         <rect x={W / 2 - cw / 2} y={cy} width={cw} height={ch} rx={cs * 0.6} fill={INDIGO} />
         {cmd.map((l, i) => (
-          <text key={l} x={W / 2} y={cy + cs * 1.22 + i * cs * 1.45} fontFamily={MONO} fontSize={cs} fill={PAPER} textAnchor="middle">
+          <text
+            key={l}
+            x={W / 2}
+            y={cy + cs * 1.22 + i * cs * 1.45}
+            fontFamily={MONO}
+            fontSize={cs}
+            fill={PAPER}
+            textAnchor="middle"
+          >
             {l}
           </text>
         ))}
-        <text x={W / 2} y={after} fontFamily={SANS} fontSize={us} fontWeight={600} fill={INDIGO} textAnchor="middle">
+        <text
+          x={W / 2}
+          y={after}
+          fontFamily={SANS}
+          fontSize={us}
+          fontWeight={600}
+          fill={INDIGO}
+          textAnchor="middle"
+        >
           github.com/Unknown-333/Lightpath
         </text>
-        <text x={W / 2} y={after + us * 1.55} fontFamily={SANS} fontSize={us * 0.8} fill={MAUVE} textAnchor="middle">
+        <text
+          x={W / 2}
+          y={after + us * 1.55}
+          fontFamily={SANS}
+          fontSize={us * 0.8}
+          fill={MAUVE}
+          textAnchor="middle"
+        >
           Claude Code · Cursor · VS Code · Kiro
         </text>
       </Svg>

@@ -391,7 +391,18 @@ const wrapStory = (shape) => (row) => shape !== 'wide' && [14, 15].includes(row.
  * when it is too long; any other long line runs to the panel's edge and is cut there, as in an
  * editor. rowY(i) is the middle of row i's first line.
  */
-export function codePanel({ x, y, w, size, title, rows, state, glow = () => 0, addP = 1, wrap = () => false }) {
+export function codePanel({
+  x,
+  y,
+  w,
+  size,
+  title,
+  rows,
+  state,
+  glow = () => 0,
+  addP = 1,
+  wrap = () => false,
+}) {
   const lh = size * 1.52;
   const head = size * 1.85;
   const pad = size * 0.9;

@@ -10,7 +10,9 @@ import { prepare } from './prepare.mjs';
 import { FPS } from './src/timeline.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { values } = parseArgs({ options: { shape: { type: 'string', default: 'wide' }, at: { type: 'string' } } });
+const { values } = parseArgs({
+  options: { shape: { type: 'string', default: 'wide' }, at: { type: 'string' } },
+});
 prepare();
 const out = join(here, '.cache', 'peek');
 mkdirSync(out, { recursive: true });
@@ -18,6 +20,12 @@ const serveUrl = await bundle({ entryPoint: join(here, 'src/index.jsx'), publicD
 const composition = await selectComposition({ serveUrl, id: values.shape, inputProps: { life: {} } });
 for (const s of values.at.split(',').map(Number)) {
   const file = join(out, `${values.shape}-${s.toFixed(2)}.png`);
-  await renderStill({ serveUrl, composition, frame: Math.round(s * FPS), output: file, inputProps: { life: {} } });
+  await renderStill({
+    serveUrl,
+    composition,
+    frame: Math.round(s * FPS),
+    output: file,
+    inputProps: { life: {} },
+  });
   console.log(file);
 }

@@ -1,8 +1,16 @@
 // The v5 edit: one Sequence per shot, hard cuts only, the narration as captions on top. A LIFE
 // shot shows the owner's phone clip when the build found one (props.life), graded and with a
 // little grain; otherwise its stand-in. The sound is mixed after the render (mix.mjs).
-import { AbsoluteFill, continueRender, delayRender, OffthreadVideo, Sequence, staticFile, useVideoConfig } from 'remotion';
-import { Grain, GRAIN } from '../../src/kit.jsx';
+import {
+  AbsoluteFill,
+  continueRender,
+  delayRender,
+  OffthreadVideo,
+  Sequence,
+  staticFile,
+  useVideoConfig,
+} from 'remotion';
+import { GRAIN, Grain } from '../../src/kit.jsx';
 import * as S from './scenes.jsx';
 import story from './story.json';
 import { SHOTS } from './timeline.js';
@@ -18,7 +26,8 @@ if (typeof document !== 'undefined' && !document.getElementById('lp-fonts')) {
   const style = document.createElement('style');
   style.id = 'lp-fonts';
   style.textContent = FONTS.map(
-    ([fam, w, file]) => `@font-face{font-family:'${fam}';font-weight:${w};src:url(${staticFile(`fonts/${file}`)}) format('woff2')}`,
+    ([fam, w, file]) =>
+      `@font-face{font-family:'${fam}';font-weight:${w};src:url(${staticFile(`fonts/${file}`)}) format('woff2')}`,
   ).join('\n');
   document.head.appendChild(style);
   Promise.all(FONTS.map(([fam, w]) => document.fonts.load(`${w} 40px '${fam}'`)))

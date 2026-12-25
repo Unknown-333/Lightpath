@@ -6,7 +6,16 @@
 // <out>/life/shot02.mp4, shot04, shot06, shot11, shot13 replace the stand-ins; <out>/life/vo.wav
 // adds the voice. Nothing else changes, so the same command re-renders the film with them.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { cpus } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,11 +83,26 @@ function run(cmd, args) {
 
 function probe(file) {
   const j = JSON.parse(
-    run(FFPROBE, ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,r_frame_rate:format=duration', '-of', 'json', file]),
+    run(FFPROBE, [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=codec_type,codec_name,width,height,r_frame_rate:format=duration',
+      '-of',
+      'json',
+      file,
+    ]),
   );
   const v = j.streams.find((s) => s.codec_type === 'video');
   const a = j.streams.find((s) => s.codec_type === 'audio');
-  return { codec: v.codec_name, width: v.width, height: v.height, fps: v.r_frame_rate, audio: a?.codec_name ?? null, seconds: Number(Number(j.format.duration).toFixed(2)) };
+  return {
+    codec: v.codec_name,
+    width: v.width,
+    height: v.height,
+    fps: v.r_frame_rate,
+    audio: a?.codec_name ?? null,
+    seconds: Number(Number(j.format.duration).toFixed(2)),
+  };
 }
 
 // 1. the real runs; the owner's clips and voice
@@ -98,7 +122,9 @@ for (const s of SHOTS.filter((x) => x.life)) {
   lifePaths[s.life] = f;
 }
 const vo = existsSync(join(lifeDir, 'vo.wav')) ? join(lifeDir, 'vo.wav') : null;
-console.log(`life clips: ${Object.keys(life).join(', ') || 'none (stand-ins)'}; voice: ${vo ? 'vo.wav' : 'none'}`);
+console.log(
+  `life clips: ${Object.keys(life).join(', ') || 'none (stand-ins)'}; voice: ${vo ? 'vo.wav' : 'none'}`,
+);
 
 // 2. the sound
 const sound = await mix({ ffmpeg: FFMPEG, work, life: lifePaths, vo });
@@ -106,7 +132,10 @@ console.log(`mix: ${sound.lufs} LUFS (stems ${JSON.stringify(sound.stems)})`);
 
 // 3. the picture, then picture + sound
 const serveUrl = await bundle({ entryPoint: join(here, 'src/index.jsx'), publicDir: join(here, 'public') });
-const opts = { concurrency: Math.max(2, Math.min(8, Math.floor(cpus().length / 2))), chromiumOptions: { gl: 'angle' } };
+const opts = {
+  concurrency: Math.max(2, Math.min(8, Math.floor(cpus().length / 2))),
+  chromiumOptions: { gl: 'angle' },
+};
 const props = { life };
 const shapes = values.only ? [values.only] : Object.keys(SHAPES);
 const files = {};
@@ -125,21 +154,58 @@ for (const shape of shapes) {
     pixelFormat: 'yuv420p',
     muted: true,
     onProgress: ({ progress }) => {
-      if (Math.round(progress * 100) % 10 === 0) process.stdout.write(`\r${shape}: ${Math.round(progress * 100)}%   `);
+      if (Math.round(progress * 100) % 10 === 0)
+        process.stdout.write(`\r${shape}: ${Math.round(progress * 100)}%   `);
     },
     ...opts,
   });
   console.log(`\n${shape}: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   const file = join(out, `lightpath-promo-v5-${SHAPES[shape]}.mp4`);
-  run(FFMPEG, ['-y', '-v', 'error', '-i', silent, '-i', sound.file, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', file]);
+  run(FFMPEG, [
+    '-y',
+    '-v',
+    'error',
+    '-i',
+    silent,
+    '-i',
+    sound.file,
+    '-map',
+    '0:v',
+    '-map',
+    '1:a',
+    '-c:v',
+    'copy',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-movflags',
+    '+faststart',
+    '-shortest',
+    file,
+  ]);
   files[shape] = file;
   if (shape === 'wide') {
     const still = await selectComposition({ serveUrl, id: 'wide', inputProps: props });
     const frameAt = (s) => Math.round(s * FPS);
-    await renderStill({ serveUrl, composition: still, frame: frameAt(POSTER_AT), output: join(out, 'lightpath-promo-v5-poster.png'), inputProps: props, ...opts });
+    await renderStill({
+      serveUrl,
+      composition: still,
+      frame: frameAt(POSTER_AT),
+      output: join(out, 'lightpath-promo-v5-poster.png'),
+      inputProps: props,
+      ...opts,
+    });
     mkdirSync(join(out, 'stills'), { recursive: true });
     for (const [name, at] of STILLS)
-      await renderStill({ serveUrl, composition: still, frame: frameAt(at), output: join(out, 'stills', `${name}.png`), inputProps: props, ...opts });
+      await renderStill({
+        serveUrl,
+        composition: still,
+        frame: frameAt(at),
+        output: join(out, 'stills', `${name}.png`),
+        inputProps: props,
+        ...opts,
+      });
   }
 }
 

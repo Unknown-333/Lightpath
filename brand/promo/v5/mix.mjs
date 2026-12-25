@@ -64,7 +64,12 @@ function onset(buf, k = 0.05) {
 const empty = () => [new Float32Array(N), new Float32Array(N)];
 
 /** Adds src (from sample `start`, `len` samples, faded out over `fade` s) into dst at `at` s. */
-function add(dst, src, at, { gain = 1, start = 0, len = src[0].length - start, fade = 0.02, fadeIn = 0.002, pan = 0 } = {}) {
+function add(
+  dst,
+  src,
+  at,
+  { gain = 1, start = 0, len = src[0].length - start, fade = 0.02, fadeIn = 0.002, pan = 0 } = {},
+) {
   const o = Math.round(at * RATE);
   const fo = Math.max(1, Math.round(fade * RATE));
   const fi = Math.max(1, Math.round(fadeIn * RATE));
@@ -138,14 +143,23 @@ function score(ffmpeg, files) {
     if (!notes[n]) {
       const buf = decode(ffmpeg, files[`piano-${n.replace('#', 's')}`]);
       const p = peakOf(buf);
-      notes[n] = { buf: [buf[0].map((v) => v / p), buf[1].map((v) => v / p)], start: Math.max(0, onset(buf) - 240) };
+      notes[n] = {
+        buf: [buf[0].map((v) => v / p), buf[1].map((v) => v / p)],
+        start: Math.max(0, onset(buf) - 240),
+      };
     }
     return notes[n];
   };
   const play = (n, at, vel, hold = 3.2) => {
     const { buf, start } = note(n);
     const pan = (['B1', 'D2', 'E2', 'F#2', 'G2', 'A2'].includes(n) ? -0.15 : 0.12) + jitter(0.05);
-    add(out, buf, at + jitter(0.008), { gain: vel * (1 + jitter(0.08)), start, len: Math.round(hold * RATE), fade: 0.9, pan });
+    add(out, buf, at + jitter(0.008), {
+      gain: vel * (1 + jitter(0.08)),
+      start,
+      len: Math.round(hold * RATE),
+      fade: 0.9,
+      pan,
+    });
   };
   BARS.forEach(([bass, low, mid, tune, extra], i) => {
     const t0 = MUSIC_IN + i * 3 * BEAT;
@@ -156,7 +170,9 @@ function score(ffmpeg, files) {
     if (extra) play(extra, t0 + 2.5 * BEAT, 0.22);
   });
   const end = MUSIC_IN + BARS.length * 3 * BEAT; // 26 s
-  LAST.forEach((n, k) => play(n, end + k * 0.035, k === 0 ? 0.42 : 0.26, LENGTH - end - k * 0.035 - 0.05));
+  LAST.forEach((n, k) => {
+    play(n, end + k * 0.035, k === 0 ? 0.42 : 0.26, LENGTH - end - k * 0.035 - 0.05);
+  });
   // the last 1.5 s fade to room tone alone
   const f0 = Math.round(28.4 * RATE);
   for (let i = f0; i < N; i++) {
@@ -175,15 +191,35 @@ function foley(ffmpeg, files) {
   const typing = decode(ffmpeg, files.typing);
   const tp = peakOf(typing);
   for (const cue of CUES) {
-    if (cue.kind === 'click') add(out, click, cue.at - 0.004, { gain: 0.5 / cp, start: c0, len: Math.round(0.22 * RATE), fade: 0.05 });
+    if (cue.kind === 'click')
+      add(out, click, cue.at - 0.004, {
+        gain: 0.5 / cp,
+        start: c0,
+        len: Math.round(0.22 * RATE),
+        fade: 0.05,
+      });
     if (cue.kind === 'typing') {
       // a busy stretch of the recording, as long as the typing on screen
       const from = Math.round(2.0 * RATE);
-      add(out, typing, cue.at, { gain: 0.32 / tp, start: from, len: Math.round((cue.to - cue.at + 0.05) * RATE), fade: 0.04, fadeIn: 0.02 });
+      add(out, typing, cue.at, {
+        gain: 0.32 / tp,
+        start: from,
+        len: Math.round((cue.to - cue.at + 0.05) * RATE),
+        fade: 0.04,
+        fadeIn: 0.02,
+      });
     }
     if (cue.kind === 'enter') {
-      const k = onset([typing[0].subarray(Math.round(4 * RATE)), typing[1].subarray(Math.round(4 * RATE))], 0.6);
-      add(out, typing, cue.at - 0.004, { gain: 0.42 / tp, start: Math.round(4 * RATE) + k - 48, len: Math.round(0.12 * RATE), fade: 0.04 });
+      const k = onset(
+        [typing[0].subarray(Math.round(4 * RATE)), typing[1].subarray(Math.round(4 * RATE))],
+        0.6,
+      );
+      add(out, typing, cue.at - 0.004, {
+        gain: 0.42 / tp,
+        start: Math.round(4 * RATE) + k - 48,
+        len: Math.round(0.12 * RATE),
+        fade: 0.04,
+      });
     }
   }
   return out;
@@ -210,7 +246,11 @@ export async function mix({ ffmpeg, work, life = {}, vo = null }) {
   for (const s of SHOTS) {
     const f = s.life && life[s.life];
     if (!f) continue;
-    const probe = spawnSync(ffmpeg, ['-v', 'error', '-i', f, '-map', '0:a:0', '-t', '0.1', '-f', 'null', '-'], { encoding: 'utf8' });
+    const probe = spawnSync(
+      ffmpeg,
+      ['-v', 'error', '-i', f, '-map', '0:a:0', '-t', '0.1', '-f', 'null', '-'],
+      { encoding: 'utf8' },
+    );
     if (probe.status !== 0) continue; // a clip with no sound
     const a = decode(ffmpeg, f, { dur: s.dur });
     add(clips, a, s.from, { fade: 0.06, fadeIn: 0.03 });
@@ -231,7 +271,8 @@ export async function mix({ ffmpeg, work, life = {}, vo = null }) {
   }
   gains.fx = vo ? 0.8 : 1;
   const out = empty();
-  for (const [k, buf] of Object.entries(stems)) add(out, buf, 0, { gain: gains[k], fade: 0.001, fadeIn: 0.001 });
+  for (const [k, buf] of Object.entries(stems))
+    add(out, buf, 0, { gain: gains[k], fade: 0.001, fadeIn: 0.001 });
   // a safety trim, never a squash: the whole mix comes down if a peak passes -1 dBFS
   const peak = peakOf(out);
   const trim = peak > 0.89 ? 0.89 / peak : 1;

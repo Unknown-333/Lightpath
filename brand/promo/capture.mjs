@@ -156,7 +156,13 @@ try {
     } else await page.screenshot({ path: join(out, `app-${name}.png`) });
     const at = { outstanding: await box(outstanding) };
     for (const [k, loc] of Object.entries(boxes)) at[k] = await box(loc);
-    meta.screenshots[name] = { file: `app-${name}.png`, ...VIEW, scale: SCALE, text: await outstanding.textContent(), at };
+    meta.screenshots[name] = {
+      file: `app-${name}.png`,
+      ...VIEW,
+      scale: SCALE,
+      text: await outstanding.textContent(),
+      at,
+    };
   };
   meta.screenshots = {};
   const pay = (client) =>

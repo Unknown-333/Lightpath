@@ -34,12 +34,19 @@ export function prepare() {
   const b1 = m1.slice(m1.findIndex((l) => /^POST \/api\/invoices\/INV-2041\/pay /.test(l)));
   const getSummary = line(b1, /^ {4}getSummary 14-28 ×1 not run: 16-27$/, '1-run_action.txt').trim();
   const m2 = read('2-compare.txt');
-  const nowRuns = line(m2, /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/, '2-compare.txt').trim();
+  const nowRuns = line(
+    m2,
+    /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/,
+    '2-compare.txt',
+  ).trim();
   line(m2, /^ {4}getSummary 14-28 ×1$/, '2-compare.txt'); // after the fix every line of it ran
 
   // getSummary as the first trace ran it: examples/invoices with the demo bug planted
   const FIX_LINE = '  summaryCache = null; // the totals changed\n';
-  const ledger = readFileSync(join(repo, 'examples/invoices/server/services/ledger.ts'), 'utf8').replace(/\r/g, '');
+  const ledger = readFileSync(join(repo, 'examples/invoices/server/services/ledger.ts'), 'utf8').replace(
+    /\r/g,
+    '',
+  );
   if (!ledger.includes(FIX_LINE)) throw new Error('ledger.ts: the fix line moved');
   const code = ledger.replace(FIX_LINE, '').split('\n');
   if (!code[13].startsWith('export function getSummary') || code[27] !== '}')
@@ -48,7 +55,8 @@ export function prepare() {
     throw new Error('ledger.ts: line 15 is no longer the early return');
 
   const shots = meta.screenshots;
-  if (shots['0-start'].text !== shots['1-bug'].text) throw new Error('capture: Outstanding moved with the bug');
+  if (shots['0-start'].text !== shots['1-bug'].text)
+    throw new Error('capture: Outstanding moved with the bug');
   if (shots['2-fixed'].text === shots['2-reloaded'].text)
     throw new Error('capture: Outstanding did not move after the fix');
   const KEYS = ['0-start', '1-bug', '2-reloaded', '2-fixed'];
@@ -59,14 +67,19 @@ export function prepare() {
     const m = /^(List Directory|Grep Search|Read File) {2}(.+)$/.exec(l);
     return m ? { tool: m[1], arg: m[2] } : { text: l };
   });
-  if (reads.filter((r) => r.tool === 'Read File').length < 2) throw new Error('agent-reads.txt: fewer than 2 reads');
+  if (reads.filter((r) => r.tool === 'Read File').length < 2)
+    throw new Error('agent-reads.txt: fewer than 2 reads');
   // init: the README's install line and the real output
   const init = body('init.txt');
   const readme = readFileSync(join(repo, 'README.md'), 'utf8');
   const cmd = init[0].replace(/^\$ /, '');
   if (!readme.includes(cmd)) throw new Error(`README.md no longer has the install line ${cmd}`);
   const dev = read('dev.txt').map((l) => l.trim());
-  const watching = line(dev, /^lightpath watching http:\/\/localhost:\d+\. Click anything in the browser window\.$/, 'dev.txt');
+  const watching = line(
+    dev,
+    /^lightpath watching http:\/\/localhost:\d+\. Click anything in the browser window\.$/,
+    'dev.txt',
+  );
   const apiLine = line(dev, /^invoices api listening on port \d+$/, 'dev.txt');
 
   const story = {
@@ -81,7 +94,12 @@ export function prepare() {
       after: shots['2-fixed'].text,
     },
     call1: ['run_action', '  target: button "Mark as paid"', '  within: "Kestrel Labs"'],
-    call2: ['run_action', '  target: button "Mark as paid"', '  within: "Oakline Coffee"', '  compareTo: "last"'],
+    call2: [
+      'run_action',
+      '  target: button "Mark as paid"',
+      '  within: "Oakline Coffee"',
+      '  compareTo: "last"',
+    ],
     getSummary,
     notRun: getSummary.replace(/^getSummary 14-28 ×1 /, ''),
     nowRuns,
@@ -99,5 +117,7 @@ export function prepare() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const s = prepare();
-  console.log(`story.json: ${s.reads.length} agent lines, ${s.code.length} ledger lines, init ${s.init.out.length} lines`);
+  console.log(
+    `story.json: ${s.reads.length} agent lines, ${s.code.length} ledger lines, init ${s.init.out.length} lines`,
+  );
 }
