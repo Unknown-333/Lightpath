@@ -342,3 +342,33 @@ table.invoices {
 .toast.error {
   background: var(--red);
 }
+
+/* The toast never takes a click meant for the button under it. */
+.toast {
+  pointer-events: none;
+}
+
+.tab-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.activity {
+  margin-top: 22px;
+}
+
+.activity h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.activity ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
