@@ -8,6 +8,7 @@
     { "path": "packages/browser" },
     { "path": "packages/mcp" },
     { "path": "packages/cli" },
-    { "path": "packages/playwright" }
+    { "path": "packages/playwright" },
+    { "path": "packages/api-test" }
   ]
 }
