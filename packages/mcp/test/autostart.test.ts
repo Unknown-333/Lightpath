@@ -70,6 +70,31 @@ describe('auto-start (D-122)', () => {
     }
   }, 30_000);
 
+  it('right after its start, run_action tries a target that was not actionable again (D-186)', async () => {
+    const server = createMcpServer({
+      workspaceRoot: root,
+      autoStart: { bin, command: 'npm run dev', autoStart: true },
+    });
+    const client = new Client({ name: 'test', version: '0.0.0' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+    try {
+      // The call starts the fake, which inherits the variable: its first two presses answer not_actionable.
+      process.env.FAKE_NOT_ACTIONABLE = '2';
+      const res = (await client.callTool({
+        name: 'run_action',
+        arguments: { target: 'button "Mark as paid"' },
+      })) as { content: { text: string }[]; isError?: boolean };
+      pids.push(daemonPid());
+      expect(res.content[0]?.text).toContain('started lightpath dev ("npm run dev") in the background');
+      expect(res.content[0]?.text).toMatch(/Trace t_fake00000001: button: Mark as paid/);
+      expect(res.isError ?? false).toBe(false);
+    } finally {
+      delete process.env.FAKE_NOT_ACTIONABLE;
+      await client.close();
+    }
+  }, 30_000);
+
   it('stop() lets lightpath dev close cleanly, so its discovery file is gone (QA M2)', async () => {
     const starter = new AutoStarter(root, { bin, command: 'npm run dev', autoStart: true });
     starter.start();
