@@ -473,7 +473,7 @@ export function signInHint(form: SignInForm, pageUrl?: string): string {
       : undefined;
   // D-163: the way past it without the values. Origin and path only: a query can hold a token.
   const page = pageUrl ? pagePath(pageUrl) : undefined;
-  const login = `\nOr ask the user to sign in once with a test account: lightpath login${page ? ` ${page}` : ''} (it needs "profile": true; lightpath init --profile sets it), then do your step again.`;
+  const login = `\nOr ask the user to sign in once with a test account: npx @lightpath-dev/cli login${page ? ` ${page}` : ''} (it needs "profile": true; npx @lightpath-dev/cli init --profile sets it), then do your step again.`;
   if (!call) return `${head} Sign in first, then do your step again.${login}`;
   return (
     `${head} Sign in first with its own fields, putting the real values in place of the <...> ones, then do your step again:\n` +

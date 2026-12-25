@@ -425,7 +425,7 @@ describe.skipIf(!enabled)('run_action on a real browser', () => {
       expect(result.missed.error.message).not.toContain(SECRET);
       // D-163: and the command that signs in once, on this page's address.
       expect(result.missed.error.message).toMatch(
-        /\nOr ask the user to sign in once with a test account: lightpath login http:\/\/127\.0\.0\.1:\d+\/login \(it needs "profile": true/,
+        /\nOr ask the user to sign in once with a test account: npx @lightpath-dev\/cli login http:\/\/127\.0\.0\.1:\d+\/login \(it needs "profile": true/,
       );
       expect(result.missed.error.candidates?.[0]).toBe('button "Login"');
     }
