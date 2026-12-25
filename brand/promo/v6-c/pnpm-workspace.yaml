@@ -1,0 +1,7 @@
+# Concept C of promo v6 is its own small project, outside the main workspace and outside
+# brand/promo's own project, so its tools never reach the published packages or other lockfiles.
+packages: []
+
+# esbuild verifies its platform binary (Remotion's bundler uses it).
+allowBuilds:
+  esbuild: true

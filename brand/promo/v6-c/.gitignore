@@ -1,0 +1,4 @@
+# made by prepare.mjs and render.mjs on each build
+public/
+src/story.json
+out/
