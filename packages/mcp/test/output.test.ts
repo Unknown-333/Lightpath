@@ -190,6 +190,21 @@ describe('summarizeTrace (design section 6.1)', () => {
         { ...r, path: '/api/stock', framework: 'next' },
       ],
     }).split('\n');
+    // Two Next requests, neither marked overlapped: the Turbopack overlap limit is stated too.
+    expect(lines.filter((l) => l.startsWith('limit (overlap):'))).toEqual([
+      'limit (overlap): under Turbopack, requests that ran at the same time may not be marked "overlapped"; a request\'s lines may then include the other\'s',
+    ]);
+    const marked = summarizeTrace({
+      ...checkout,
+      requests: [
+        { ...r, framework: 'next', overlapped: true },
+        { ...r, path: '/api/stock', framework: 'next', overlapped: true },
+      ],
+    });
+    expect(marked).not.toContain('limit (overlap):');
+    expect(summarizeTrace({ ...checkout, requests: [{ ...r, framework: 'next' }] })).not.toContain(
+      'limit (overlap):',
+    );
     expect(lines.filter((l) => l.startsWith('limit (edge):'))).toEqual([
       "limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace",
     ]);

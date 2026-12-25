@@ -39,6 +39,14 @@ limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handl
 
 Middleware and `runtime = 'edge'` routes run in Next's Edge sandbox, where the Node agent can't see them. `doctor` lists those files.
 
+A trace with two or more server requests, none of them marked overlapped, also says:
+
+```text
+limit (overlap): under Turbopack, requests that ran at the same time may not be marked "overlapped"; a request's lines may then include the other's
+```
+
+Under `--webpack`, requests that run at the same time are marked `overlapped with another request`. Under Turbopack (next 16.5.3) they were not, and why is not known yet.
+
 Also:
 
 - Only `next dev`. `next build && next start` is not covered.
