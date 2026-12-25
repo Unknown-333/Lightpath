@@ -31,7 +31,7 @@
 
 <p align="center">
   <a href="docs/media/promo/lightpath-promo-16x9.mp4"><img alt="Frame from the Lightpath promo film: ledger.ts lines 14-28 after one click on Mark as paid, where lines 16-27 did not run" src="docs/media/promo/poster.png" width="640"></a><br>
-  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 29-second film</a> (drawn in code around real runs, <a href="brand/promo/README.md">how it is made</a>)
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 29-second film</a> (<a href="brand/promo/README.md"></a>)
 </p>
 
 ---
