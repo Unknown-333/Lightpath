@@ -1,50 +1,51 @@
 {
-  "seconds": 24.5,
+  "film": "brand/promo/v6-b (\"Follow the light\")",
+  "seconds": 29.5,
   "fps": 60,
   "score": {
-    "lufs": -14,
-    "truePeakDb": -2.7
+    "lufs": -13.9,
+    "truePeakDb": -1.2
   },
   "files": {
     "lightpath-promo-16x9.mp4": {
-      "bytes": 7237348,
-      "mb": 6.9,
+      "bytes": 11362627,
+      "mb": 10.84,
       "codec": "h264",
       "width": 1920,
       "height": 1080,
       "fps": "60/1",
       "audio": "aac",
-      "seconds": 24.51
-    },
-    "lightpath-promo-1x1.mp4": {
-      "bytes": 5762184,
-      "mb": 5.5,
-      "codec": "h264",
-      "width": 1080,
-      "height": 1080,
-      "fps": "60/1",
-      "audio": "aac",
-      "seconds": 24.51
+      "seconds": 29.5
     },
     "lightpath-promo-9x16.mp4": {
-      "bytes": 7286031,
-      "mb": 6.95,
+      "bytes": 11550350,
+      "mb": 11.02,
       "codec": "h264",
       "width": 1080,
       "height": 1920,
       "fps": "60/1",
       "audio": "aac",
-      "seconds": 24.51
+      "seconds": 29.5
+    },
+    "lightpath-promo-1x1.mp4": {
+      "bytes": 11655940,
+      "mb": 11.12,
+      "codec": "h264",
+      "width": 1080,
+      "height": 1080,
+      "fps": "60/1",
+      "audio": "aac",
+      "seconds": 29.5
     },
     "lightpath-promo.gif": {
-      "bytes": 6127704,
-      "mb": 5.84,
+      "bytes": 5842594,
+      "mb": 5.57,
       "codec": "gif",
       "width": 640,
       "height": 360,
       "fps": "12/1",
       "audio": null,
-      "seconds": 24.5
+      "seconds": 29.5
     }
   },
   "ok": true
