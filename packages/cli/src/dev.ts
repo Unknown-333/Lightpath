@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { resolve } from 'node:path';
+import { readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { BrowserCollector } from '@lightpath-dev/browser';
 import { type RunningDaemon, startDaemon } from '@lightpath-dev/daemon';
 import { registerUrl } from '@lightpath-dev/node-agent';
-import type { IngestMessage } from '@lightpath-dev/protocol';
+import { DISCOVERY_FILE, type IngestMessage } from '@lightpath-dev/protocol';
 import pc from 'picocolors';
 import { UrlWatcher } from './detect.js';
 import { agentEnv, nodeVersionProblem, toShellCommand } from './env.js';
@@ -12,6 +13,10 @@ import { waitForUrl } from './ready.js';
 
 /** How long `--url` waits for the dev server to answer before giving up (D-126). */
 const URL_WAIT_MS = 60_000;
+/** How long a stop waits for the browser to close before the daemon closes anyway (D-182). */
+const BROWSER_STOP_MS = 5_000;
+/** What an auto-starting MCP server sends to stop this process cleanly (D-182; mcp/src/autostart.ts). */
+const STOP_MESSAGE = 'lightpath:stop';
 
 export interface DevOptions {
   /**
@@ -61,6 +66,14 @@ export async function dev(options: DevOptions): Promise<number> {
     );
     return 1;
   }
+  if (options.url !== undefined && !isHttpUrl(options.url)) {
+    say(
+      pc.red(
+        `--url "${options.url}" is not an app address. Give the full URL, like --url http://localhost:5173`,
+      ),
+    );
+    return 1;
+  }
 
   const cwd = resolve(options.cwd ?? process.cwd());
   const roots = (options.roots?.length ? options.roots : [cwd]).map((r) => resolve(cwd, r));
@@ -69,6 +82,18 @@ export async function dev(options: DevOptions): Promise<number> {
     ...(options.ignore?.length ? { ignore: options.ignore } : {}),
     ...(options.debug ? { log: say } : {}),
   });
+  // D-182: the discovery file goes on every exit this process sees, also a process.exit() from a
+  // signal handler (Playwright's own SIGINT, SIGTERM and SIGHUP handlers exit at once) or a crash.
+  const discovery = join(roots[0] as string, DISCOVERY_FILE);
+  const dropDiscovery = () => {
+    try {
+      if ((JSON.parse(readFileSync(discovery, 'utf8')) as { pid?: unknown }).pid === process.pid)
+        rmSync(discovery, { force: true });
+    } catch {
+      // Already gone, or another daemon's file.
+    }
+  };
+  process.once('exit', dropDiscovery);
   say(`daemon on ${pc.dim(daemon.url)}`);
   const unsubscribe = daemon.store.subscribe((trace) => {
     // A trace with an open follow window (D-164) prints once, when the window closes.
@@ -126,7 +151,9 @@ export async function dev(options: DevOptions): Promise<number> {
   const pipe = (stream: NodeJS.ReadableStream | null, out: NodeJS.WriteStream) => {
     stream?.on('data', (chunk: Buffer) => {
       out.write(chunk);
-      const url = options.url ? undefined : watcher.push(chunk.toString());
+      // The daemon's own URL is never the app's: with --debug the Node agent prints
+      // "agent started, reporting to <daemon URL>" before the dev server prints its URL.
+      const url = options.url ? undefined : watcher.push(chunk.toString().split(daemon.url).join(''));
       if (url) void openBrowser(url);
     });
   };
@@ -146,13 +173,89 @@ export async function dev(options: DevOptions): Promise<number> {
   };
   if (options.url) void openWhenUp(options.url);
 
-  const code = await waitForExit(child);
-  childExited.abort();
-  unsubscribe();
-  daemon.setActionRunner(undefined);
-  await collector?.stop();
-  await daemon.close();
+  // An MCP server that started this process asks it to stop over IPC (D-182), so the browser and
+  // the discovery file are closed here, not left to a forced kill. Removed again below, so the IPC
+  // channel never holds this process open.
+  let stopping = false;
+  const onMessage = (message: unknown) => {
+    if (message !== STOP_MESSAGE || stopping) return;
+    stopping = true;
+    stopTree(child);
+  };
+  process.on('message', onMessage);
+
+  let code: number;
+  try {
+    code = await waitForExit(child, () => {
+      stopping = true;
+    });
+    // A command that couldn't be spawned at all (no pid) already got its line from waitForExit.
+    if (code !== 0 && !stopping && child.pid !== undefined)
+      say(pc.red(failedLine(shellLine ?? toShellCommand([cmd as string, ...args]), code, cwd)));
+  } finally {
+    process.off('message', onMessage);
+    childExited.abort();
+    unsubscribe();
+    daemon.setActionRunner(undefined);
+    try {
+      await stopBrowser(collector);
+    } finally {
+      await daemon.close();
+      process.off('exit', dropDiscovery);
+    }
+  }
   return code;
+}
+
+/** True for an http(s) URL with a host, which is what `--url` must be. */
+function isHttpUrl(text: string): boolean {
+  try {
+    const url = new URL(text);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+/** The one line for a dev command that ended with an error before Lightpath stopped it (m6). */
+function failedLine(command: string, code: number, cwd: string): string {
+  // 127: sh's "command not found". cmd exits 1 for "is not recognized", so it gets the second line.
+  const missing = code === 127;
+  return missing
+    ? `your dev command "${command}" was not found (exit code ${code}). Check the command name, and that it is installed in ${cwd}.`
+    : `your dev command "${command}" exited with code ${code}. Run it alone in ${cwd} to see why, then try again.`;
+}
+
+/** Closes the browser, but never longer than BROWSER_STOP_MS: a browser that is already gone can hang the close. */
+async function stopBrowser(collector: BrowserCollector | undefined): Promise<void> {
+  if (!collector) return;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      collector.stop(),
+      new Promise<void>((done) => {
+        timer = setTimeout(done, BROWSER_STOP_MS);
+      }),
+    ]);
+  } catch (err) {
+    say(pc.yellow(`the browser did not close cleanly: ${(err as Error).message.split('\n')[0]}`));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Stops the dev command and everything it started. On Windows `child.kill` ends only the shell,
+ * so the dev server under it would keep running: taskkill ends the whole tree.
+ */
+function stopTree(child: ChildProcess): void {
+  if (child.exitCode !== null || child.pid === undefined) return;
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on(
+      'error',
+      () => child.kill(),
+    );
+  } else child.kill('SIGTERM');
 }
 
 /** The collector runs in this process, so its messages skip HTTP and go straight to the correlator. */
@@ -160,16 +263,24 @@ function ingestLocal(daemon: RunningDaemon, message: IngestMessage): void {
   daemon.correlator.ingest('browser', message);
 }
 
-function waitForExit(child: ChildProcess): Promise<number> {
+/** Waits for the dev command to end, passing on Ctrl+C, SIGTERM and a closed terminal (SIGHUP). */
+function waitForExit(child: ChildProcess, onSignal: () => void): Promise<number> {
   return new Promise((resolveExit) => {
-    const forward = (signal: NodeJS.Signals) => () => child.kill(signal);
+    const forward = (signal: NodeJS.Signals) => () => {
+      onSignal();
+      child.kill(signal);
+    };
     const onInt = forward('SIGINT');
     const onTerm = forward('SIGTERM');
+    // Windows can't send SIGHUP to a child, so a closed terminal stops the command with SIGTERM.
+    const onHup = forward('SIGTERM');
     process.on('SIGINT', onInt);
     process.on('SIGTERM', onTerm);
+    process.on('SIGHUP', onHup);
     child.on('exit', (code, signal) => {
       process.off('SIGINT', onInt);
       process.off('SIGTERM', onTerm);
+      process.off('SIGHUP', onHup);
       resolveExit(code ?? (signal ? 130 : 0));
     });
     child.on('error', (err) => {

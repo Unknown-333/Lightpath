@@ -31,7 +31,7 @@
 
 <p align="center">
   <a href="docs/media/promo/lightpath-promo-16x9.mp4"><img alt="The Lightpath promo film: a click on Mark as paid leaves Outstanding unchanged. A pink thread follows the click into server/services/ledger.ts, where getSummary lines 16-27 did not run. After a one-line fix, the click runs them and Outstanding drops." src="docs/media/promo/lightpath-promo.gif" width="640"></a><br>
-  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 29-second film with sound</a> (drawn in code around real runs, <a href="brand/promo/v6-b/README.md">how it is made</a>)
+  <a href="docs/media/promo/lightpath-promo-16x9.mp4">Watch the 29-second film</a>
 </p>
 
 ---
