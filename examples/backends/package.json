@@ -2,14 +2,16 @@
   "name": "backends",
   "private": true,
   "type": "module",
-  "description": "Example APIs for Lightpath's backend tests: the same checkout on Fastify and on NestJS",
+  "description": "Example APIs for Lightpath's backend tests: the same checkout on Express, Fastify and NestJS",
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "api-test": "node api-test/run.mjs"
   },
   "dependencies": {
     "@nestjs/common": "12.3.2",
     "@nestjs/core": "12.3.2",
     "@nestjs/platform-express": "12.3.2",
+    "express": "5.3.0",
     "fastify": "5.12.7",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2"
@@ -17,6 +19,7 @@
   "devDependencies": {
     "@babel/core": "8.1.0",
     "@babel/preset-typescript": "8.1.5",
+    "@lightpath-dev/api-test": "workspace:*",
     "babel-loader": "10.1.1",
     "esbuild": "0.28.2",
     "webpack": "5.112.2"
