@@ -1,15 +1,44 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+﻿import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { DaemonDiscovery, DISCOVERY_FILE } from '@lightpath-dev/protocol';
 
-/** Writes `.lightpath/daemon.json` with user-only permissions, plus a .gitignore for the folder. */
+/**
+ * Writes `.lightpath/daemon.json` with user-only permissions, plus a .gitignore for the folder.
+ * The file is written whole to a temporary name in the same folder, then renamed over the real
+ * one (D-186): a plain write creates the file empty first, and a reader in that gap read `""`.
+ */
 export async function writeDiscovery(workspaceRoot: string, info: DaemonDiscovery): Promise<string> {
   const file = join(workspaceRoot, DISCOVERY_FILE);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(join(dirname(file), '.gitignore'), '*\n');
-  // mode applies on POSIX; on Windows the file inherits the user's ACL from the workspace.
-  await writeFile(file, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
+  const temp = `${file}.${process.pid}.tmp`;
+  try {
+    // mode applies on POSIX; on Windows the file inherits the user's ACL from the workspace.
+    await writeFile(temp, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
+    await renameOver(temp, file);
+  } catch (err) {
+    await rm(temp, { force: true });
+    throw err;
+  }
   return file;
+}
+
+/**
+ * `rename`, tried again for up to 2 s on Windows, where replacing a file that a reader has open
+ * fails with EPERM, EACCES or EBUSY until the reader closes it.
+ */
+async function renameOver(from: string, to: string): Promise<void> {
+  const deadline = Date.now() + 2000;
+  for (;;) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (Date.now() >= deadline || !['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw err;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
 }
 
 /** Reads and validates the discovery file, or returns undefined if it's missing or invalid. */

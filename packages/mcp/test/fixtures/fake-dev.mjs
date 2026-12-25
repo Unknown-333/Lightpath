@@ -20,9 +20,23 @@ process.on('message', (m) => {
   if (m === 'lightpath:stop') void stop();
 });
 const daemon = await starting;
+// FAKE_NOT_ACTIONABLE=<k>: the first k presses answer not_actionable, as a slow browser's checks did
+// right after a cold start (D-186).
+let notActionable = Number(process.env.FAKE_NOT_ACTIONABLE ?? 0);
 let n = 0;
 setTimeout(() => {
   daemon.setActionRunner(async () => {
+    if (notActionable > 0) {
+      notActionable -= 1;
+      return {
+        ok: false,
+        error: {
+          code: 'not_actionable',
+          message:
+            'button "Mark as paid" is not actionable (locator.isEnabled: Timeout 1000ms exceeded.); nothing was pressed.',
+        },
+      };
+    }
     n += 1;
     const id = `t_fake${String(n).padStart(8, '0')}`;
     const now = Date.now();
