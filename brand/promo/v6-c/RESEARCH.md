@@ -36,4 +36,14 @@ Each was read with `skill_fetch` from the skills.sh registry. None was installed
 
 ## The see-through page
 
-The code layer is plum ink at 90% over the page, so the page shows through at about 10%. That is a little darker than the 15% in the brief. At 15% the ghost of the table and headings made the code look muddy in the first stills. The stuck figure, `$42,485.50`, is drawn again at 16% on top of the ink, so it still reads over the dark block.
+The code layer is plum ink at 96.5% over the page, so the page shows through at about 3.5%. The brief asked for about 15%. At 15%, and again at 10%, the ghost table and headings sat on top of the code lines, and the fresh grader called it "a botched double exposure". The stuck figure, `$42,485.50`, is drawn again at 20% on top of the ink, so it still reads over the dark block.
+
+## The grade and the one round of fixes
+
+A fresh subagent graded the first 12 stills **C+**. It said the first frame does not show the bug, the ghost page muddies the hero, the trace lines read like comments, and the phone frames clip. These were fixed once:
+
+- The click moved from 1.55 s to 1.0 s. After it, the Outstanding card gets a pink outline, and the lens opens from that card at 2.9 s (it was 3.6 s). The hero now runs 5-14 s.
+- The page shows through at about 3.5% (above). Lines 16-27 drop to 24% ink, and the jump arc from 15 to 28 is twice as thick.
+- Both trace lines sit on their own flat paper chip with a pink edge, above the lens, so they read as tool output, not code.
+- On 9:16 the code starts at the frame edge, the hero block sits in the upper part of the frame, and the card text is larger.
+- The toast was cut, because it covered table rows. The end card is about 1.25 times larger, with darker words.

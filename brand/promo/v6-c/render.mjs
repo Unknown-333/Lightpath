@@ -48,11 +48,11 @@ for (const f of ['src/Film.jsx', 'src/timeline.js', 'README.md', 'RESEARCH.md'])
 
 // The six review stills: the click, the stuck number, the lens, the hero, the fix, the new look; and the end.
 export const STILLS = [
-  ['1-stuck', 2.6],
-  ['2-lens', 5.4],
-  ['3-not-run', 10.0],
-  ['4-fix', 17.8],
-  ['5-all-ran', 21.0],
+  ['1-stuck', 2.0],
+  ['2-lens', 4.4],
+  ['3-not-run', 9.0],
+  ['4-fix', 16.8],
+  ['5-all-ran', 20.3],
   ['6-end', 25.0],
 ];
 

@@ -200,7 +200,6 @@ export function prepare() {
     invoices: list,
     summary: sum,
     paidToday: 'Paid Dec 24', // the capture date of 1-run_action.txt (capture.json: 2026-12-24)
-    toast: `${list[0].id} marked as paid`, // App.tsx's toast text
     code: code(),
     trace: traces(),
     after: afterFix(sum.afterKestrel),

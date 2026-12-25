@@ -89,26 +89,28 @@ function camera(L, t) {
   const ks = tall
     ? [
         [0, [540, 960, 1.0]],
-        [3.4, [540, 945, 1.03]],
-        [5.8, [500, 900, 1.06]],
-        [8.0, [500, 730, 1.05]],
-        [15.0, [480, 800, 1.12], (p) => p * p * (3 - 2 * p)],
-        [16.6, [520, 2290, 1.1]],
-        [17.9, [520, 2290, 1.1]],
-        [19.0, [540, 960, 0.98]],
-        [21.6, [530, 940, 1.01]],
+        [0.9, [540, 955, 1.01]],
+        [2.9, [520, 930, 1.06]],
+        [4.8, [440, 900, 1.06]],
+        [7.0, [540, 900, 1.0]],
+        [14.0, [540, 960, 1.03], (p) => p * p * (3 - 2 * p)],
+        [15.6, [540, 2230, 1.0]],
+        [16.9, [540, 2230, 1.0]],
+        [18.0, [470, 960, 0.98]],
+        [20.6, [470, 950, 1.0]],
         [23.0, [520, 930, 1.04]],
       ]
     : [
         [0, [960, 540, 1.0]],
-        [3.4, [945, 532, 1.05]],
-        [5.8, [900, 520, 1.1]],
-        [8.0, [1100, 480, 1.2]],
-        [15.0, [1080, 600, 1.32], (p) => p * p * (3 - 2 * p)],
-        [16.6, [1092, 1660, 1.25]],
-        [17.9, [1092, 1660, 1.25]],
-        [19.0, [920, 560, 0.98]],
-        [21.6, [905, 548, 1.02]],
+        [0.9, [955, 540, 1.02]],
+        [2.9, [930, 560, 1.1]],
+        [4.8, [900, 540, 1.12]],
+        [7.0, [1100, 480, 1.2]],
+        [14.0, [1080, 600, 1.32], (p) => p * p * (3 - 2 * p)],
+        [15.6, [1092, 1660, 1.25]],
+        [16.9, [1092, 1660, 1.25]],
+        [18.0, [920, 560, 0.98]],
+        [20.6, [905, 548, 1.02]],
         [23.0, [880, 530, 1.06]],
       ];
   const [x, y, z] = keys(t, ks);
@@ -117,9 +119,9 @@ function camera(L, t) {
 
 function lensR(L, t) {
   const tall = L.shape === 'tall';
-  const small = tall ? 250 : 270;
+  const small = tall ? 230 : 270;
   const full = tall ? 3200 : 2800;
-  const look = tall ? 640 : 520;
+  const look = tall ? 520 : 520;
   return keys(t, [
     [T.lensOpen[0], 0],
     [T.lensOpen[1], small, LAND],
@@ -228,15 +230,6 @@ function Page({ L, t }) {
   const pr = Math.max(press(T.click1), press(T.click2));
   const fig = story.after.text;
   const rollP = ramp(t, T.roll[0], T.roll[1], (q) => q);
-  const toastP = Math.min(
-    ramp(t, T.toastIn, T.toastIn + 0.4),
-    1 - ramp(t, T.toastOut, T.toastOut + 0.4, GLIDE),
-  );
-  const toast2 = Math.min(
-    ramp(t, T.flip2 + 0.2, T.flip2 + 0.6),
-    1 - ramp(t, T.outro[0] - 0.4, T.outro[0], GLIDE),
-  );
-  const toastAll = Math.max(toastP, toast2);
   const labelFs = card.label;
   return (
     <g>
@@ -360,6 +353,11 @@ function Page({ L, t }) {
         ].map(([name, value, next, color, hint, nextHint], i) => {
           const x = L.cardX(i);
           const p = clamp(rollP * 1.15 - i * 0.08);
+          // after the first click, the card that did not change gets the light: the lens opens from it
+          const stuck =
+            i === 0
+              ? ramp(t, T.flip1 + 0.35, T.flip1 + 0.95) * (1 - ramp(t, T.lensWide[0], T.lensWide[0] + 0.6))
+              : 0;
           return (
             <g key={name}>
               <rect
@@ -372,6 +370,19 @@ function Page({ L, t }) {
                 stroke={LINE}
                 strokeWidth={1.5}
               />
+              {stuck > 0 ? (
+                <rect
+                  x={x - 1}
+                  y={card.y - 1}
+                  width={card.w + 2}
+                  height={card.h + 2}
+                  rx={17}
+                  fill="none"
+                  stroke={PINK}
+                  strokeWidth={3}
+                  opacity={stuck}
+                />
+              ) : null}
               <Txt
                 x={x + card.padX}
                 y={card.y + card.h * 0.27}
@@ -629,42 +640,6 @@ function Page({ L, t }) {
           );
         })}
       </g>
-      {/* toast (App.tsx), bottom right of what the camera sees */}
-      {toastAll > 0 ? (
-        <g opacity={toastAll} transform={`translate(0 ${(1 - toastAll) * 14})`}>
-          {(() => {
-            const fs = tall ? 22 : 16;
-            const w = story.toast.length * fs * 0.56 + fs * 2.4;
-            const h = fs * 2.6;
-            const x = L.cx1 - w;
-            const y = tall ? 1560 : 982;
-            return (
-              <g>
-                <rect
-                  x={x}
-                  y={y + 8}
-                  width={w}
-                  height={h}
-                  rx={10}
-                  fill={INDIGO}
-                  opacity={0.18}
-                  filter="url(#shadowTight)"
-                />
-                <rect x={x} y={y} width={w} height={h} rx={10} fill={INDIGO} />
-                <Txt
-                  x={x + w / 2}
-                  y={y + h / 2 + fs * 0.36}
-                  fs={fs}
-                  fill={PAPER}
-                  weight={600}
-                  anchor="middle"
-                  text={story.toast}
-                />
-              </g>
-            );
-          })()}
-        </g>
-      ) : null}
     </g>
   );
 }
@@ -701,7 +676,7 @@ function Code({ L, t }) {
   const fix = story.code.fix;
   const nChars = Math.round(fix.length * typed);
   const rows = [];
-  const bandX = code.numRight - (L.shape === 'tall' ? 100 : 80);
+  const bandX = code.numRight - (L.shape === 'tall' ? 72 : 80);
   const bandW = 6000;
   for (const { n, l } of story.code.lines) {
     const moved = n >= story.code.fixAt;
@@ -709,7 +684,7 @@ function Code({ L, t }) {
     const shown = moved && shift > 0.5 ? n + 1 : n;
     const { lit, dark } = lineState(n, t);
     const ink = mix(mix(PAPER, INDIGO_TINT, 0.18), PAPER, lit);
-    const op = lerp(lerp(0.78, 0.36, dark), 1, lit);
+    const op = lerp(lerp(0.78, 0.24, dark), 1, lit);
     rows.push(
       <g key={n}>
         {lit > 0 ? (
@@ -786,26 +761,16 @@ function Code({ L, t }) {
   }
   // the skip: the light leaves 15 and lands on 28
   const skipP = ramp(t, T.skip[0], T.skip[1], GLIDE) * (1 - ramp(t, T.traceOff[0], T.traceOff[1]));
-  const gx = bandX - (L.shape === 'tall' ? -8 : 22);
+  const gx = bandX - (L.shape === 'tall' ? -12 : 22);
   const y15 = L.lineY(15) - code.fs * 0.35;
   const y28 = L.lineY(28) - code.fs * 0.35;
-  const bulge = L.shape === 'tall' ? 34 : 48;
+  const bulge = L.shape === 'tall' ? 10 : 48;
   const d = `M ${gx + 6} ${y15} C ${gx - bulge} ${y15 + 40}, ${gx - bulge} ${y28 - 40}, ${gx + 6} ${y28}`;
   const len = (y28 - y15) * 1.15;
-  // the trace's own words for the block, set straight beside it
-  const l1 = ramp(t, T.label1, T.label1 + 0.8) * (1 - ramp(t, T.traceOff[0], T.traceOff[1]));
-  const l2 = ramp(t, T.label2, T.label2 + 0.8) * (1 - ramp(t, T.outro[0] - 0.6, T.outro[0]));
-  const tall = L.shape === 'tall';
-  const lab1 = tall
-    ? { x: code.x, y: L.lineY(29) + 6, fs: code.fs * 0.8 }
-    : { x: L.charX(33), y: L.lineY(26), fs: code.fs };
-  const nr = story.trace.two.nowRuns.replace(/^server\/services\/ledger\.ts /, '');
-  const lab2 = tall
-    ? { x: L.charX(4), y: L.lineY(25), fs: 32 }
-    : { x: L.charX(6), y: L.lineY(25), fs: code.fs };
   return (
     <g>
-      <rect x={-4000} y={-4000} width={9000} height={9000} fill={PLUM} opacity={0.9} />
+      {/* the page shows through at about 5%: enough to feel it, never over the code */}
+      <rect x={-4000} y={-4000} width={9000} height={9000} fill={PLUM} opacity={0.965} />
       {/* the stuck number, a little clearer than the rest of the faded page */}
       <Txt
         x={L.cardX(0) + L.card.padX}
@@ -813,7 +778,7 @@ function Code({ L, t }) {
         fs={L.card.fig}
         fill={PAPER}
         weight={600}
-        opacity={0.16 * (1 - ramp(t, T.traceOff[0], T.traceOff[1]))}
+        opacity={0.2 * (1 - ramp(t, T.traceOff[0], T.traceOff[1]))}
         text={story.summary.outstanding}
       />
       {rows}
@@ -822,30 +787,48 @@ function Code({ L, t }) {
           d={d}
           fill="none"
           stroke={PINK}
-          strokeWidth={3.5}
+          strokeWidth={7}
           strokeLinecap="round"
           strokeDasharray={`${len * skipP} ${len}`}
           opacity={0.95}
         />
       ) : null}
-      {l1 > 0 ? (
-        <g opacity={l1} transform={`translate(${(1 - l1) * -10} 0)`}>
-          <Txt
-            x={lab1.x}
-            y={lab1.y}
-            fs={lab1.fs}
-            fill={PINK_TINT}
-            font={MONO}
-            weight={600}
-            text={story.trace.one.getSummary}
-          />
-        </g>
-      ) : null}
-      {l2 > 0 ? (
-        <g opacity={l2} transform={`translate(${(1 - l2) * -10} 0)`}>
-          <Txt x={lab2.x} y={lab2.y} fs={lab2.fs} fill={PAPER} font={MONO} weight={600} text={nr} />
-        </g>
-      ) : null}
+    </g>
+  );
+}
+
+/** One line of the agent's tool output, on its own flat paper band, set straight. */
+function Chip({ x, y, fs, text, q }) {
+  if (q <= 0) return null;
+  const w = text.length * fs * 0.6 + fs * 1.3;
+  const h = fs * 1.75;
+  return (
+    <g opacity={q} transform={`translate(${(1 - q) * -10} 0)`}>
+      <rect x={x} y={y - h * 0.68} width={w} height={h} rx={10} fill={PAPER} />
+      <rect x={x} y={y - h * 0.68} width={6} height={h} rx={3} fill={PINK} />
+      <Txt x={x + fs * 0.75} y={y} fs={fs} fill={INDIGO} font={MONO} weight={600} text={text} />
+    </g>
+  );
+}
+
+/** The trace's own lines for the block, beside it, above the lens so they never clip. */
+function Labels({ L, t }) {
+  const { code } = L;
+  const tall = L.shape === 'tall';
+  const l1 = ramp(t, T.label1, T.label1 + 0.8) * (1 - ramp(t, T.traceOff[0], T.traceOff[1]));
+  // it leaves with the lens: it belongs to the code layer, not the page
+  const l2 = ramp(t, T.label2, T.label2 + 0.8) * (1 - ramp(t, T.lensClose[0] - 0.1, T.lensClose[0] + 0.4));
+  const nr = story.trace.two.nowRuns.replace(/^server\/services\/ledger\.ts /, '');
+  const lab1 = tall
+    ? { x: code.x, y: L.lineY(29) + 10, fs: 34 }
+    : { x: L.charX(33), y: L.lineY(26), fs: code.fs };
+  const lab2 = tall
+    ? { x: L.charX(4), y: L.lineY(25), fs: 34 }
+    : { x: L.charX(6), y: L.lineY(25), fs: code.fs };
+  return (
+    <g>
+      <Chip {...lab1} q={l1} text={story.trace.one.getSummary} />
+      <Chip {...lab2} q={l2} text={nr} />
     </g>
   );
 }
@@ -863,12 +846,12 @@ function pointerAt(L, t) {
   if (t < T.rowReset)
     return {
       xy: keys(t, [
-        [0.2, start1],
+        [0.05, start1],
         [T.click1 - 0.08, target],
-        [T.click1 + 0.5, target],
-        [T.click1 + 1.6, rest1],
+        [T.click1 + 0.4, target],
+        [T.click1 + 1.4, rest1],
       ]),
-      o: Math.min(ramp(t, 0.15, 0.5), 1 - ramp(t, 3.2, 3.6)),
+      o: Math.min(ramp(t, 0, 0.25), 1 - ramp(t, 2.4, 2.8)),
       press: t - T.click1,
     };
   return {
@@ -955,12 +938,13 @@ function End({ L, t }) {
   const { W, H } = L;
   const tall = L.shape === 'tall';
   const p = (d) => ramp(t, T.end + d, T.end + d + 0.9);
-  const lw = tall ? 640 : 600;
+  const lw = tall ? 820 : 760;
   const lh = (lw * story.lockup.h) / story.lockup.w;
-  const cy = H / 2 - (tall ? 120 : 70);
-  const fsCmd = tall ? 30 : 32;
-  const cmdW = story.install.length * fsCmd * 0.6 + fsCmd * 2;
-  const cmdH = fsCmd * 2.3;
+  const cy = H / 2 - (tall ? 130 : 90);
+  const fsCmd = tall ? 33 : 38;
+  const cmdW = story.install.length * fsCmd * 0.6 + fsCmd * 1.6;
+  const cmdH = fsCmd * 2.2;
+  const cmdY = cy + (tall ? 210 : 176);
   const rise = (d) => {
     const q = p(d);
     return { opacity: q, transform: `translate(0 ${(1 - q) * 16})` };
@@ -977,25 +961,18 @@ function End({ L, t }) {
       <g {...rise(0.25)}>
         <Txt
           x={W / 2}
-          y={cy + (tall ? 110 : 92)}
-          fs={tall ? 36 : 32}
-          fill={MUTED}
+          y={cy + (tall ? 134 : 112)}
+          fs={tall ? 46 : 40}
+          fill={INDIGO}
           anchor="middle"
           text="No changes to your app."
         />
       </g>
       <g {...rise(0.5)}>
-        <rect
-          x={W / 2 - cmdW / 2}
-          y={cy + (tall ? 170 : 140)}
-          width={cmdW}
-          height={cmdH}
-          rx={14}
-          fill={INDIGO}
-        />
+        <rect x={W / 2 - cmdW / 2} y={cmdY} width={cmdW} height={cmdH} rx={14} fill={INDIGO} />
         <Txt
           x={W / 2}
-          y={cy + (tall ? 170 : 140) + cmdH / 2 + fsCmd * 0.36}
+          y={cmdY + cmdH / 2 + fsCmd * 0.36}
           fs={fsCmd}
           fill={PAPER}
           font={MONO}
@@ -1006,8 +983,8 @@ function End({ L, t }) {
       <g {...rise(0.7)}>
         <Txt
           x={W / 2}
-          y={cy + (tall ? 170 : 140) + cmdH + (tall ? 70 : 62)}
-          fs={tall ? 28 : 26}
+          y={cmdY + cmdH + (tall ? 84 : 76)}
+          fs={tall ? 36 : 32}
           fill={INDIGO}
           font={MONO}
           anchor="middle"
@@ -1078,8 +1055,8 @@ export function Film({ shape }) {
                   r={r}
                   fill="none"
                   stroke={PINK}
-                  strokeWidth={14 / cam.z}
-                  opacity={0.32}
+                  strokeWidth={10 / cam.z}
+                  opacity={0.12}
                   filter="url(#rimGlow)"
                 />
                 <circle
@@ -1089,10 +1066,11 @@ export function Film({ shape }) {
                   fill="none"
                   stroke={PINK}
                   strokeWidth={2.5 / cam.z}
-                  opacity={0.9}
+                  opacity={0.95}
                 />
               </g>
             ) : null}
+            <Labels L={L} t={t} />
             <Pointer L={L} t={t} z={cam.z} />
           </g>
           <Words L={L} t={t} />

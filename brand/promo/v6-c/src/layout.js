@@ -8,9 +8,9 @@ export function layout(shape) {
     const side = 0;
     const cx0 = 76;
     const cx1 = 1004;
-    const card = { y: 640, h: 180, w: 296, gap: 20, fig: 38, label: 19, hint: 18, padX: 26 };
-    const panel = { y: 852, rowsY: 852 + 146, rowH: 96 };
-    const code = { fs: 40, lh: 70, numRight: 118, x: 150 };
+    const card = { y: 640, h: 190, w: 296, gap: 20, fig: 42, label: 22, hint: 20, padX: 24 };
+    const panel = { y: 862, rowsY: 862 + 146, rowH: 96 };
+    const code = { fs: 40, lh: 70, numRight: 76, x: 96 };
     return finish({
       shape,
       W: 1080,
