@@ -5,7 +5,21 @@
 import { startDaemon } from '@lightpath-dev/daemon';
 
 const BROWSER_AFTER_MS = 1500;
-const daemon = await startDaemon({ workspaceRoots: [process.cwd()] });
+// The stop handlers go in before the daemon writes its discovery file: a test may stop this
+// process the moment that file appears.
+const starting = startDaemon({ workspaceRoots: [process.cwd()] });
+let stopping = false;
+const stop = async () => {
+  if (stopping) return;
+  stopping = true;
+  await (await starting).close();
+  process.exit(0);
+};
+process.on('SIGTERM', stop);
+process.on('message', (m) => {
+  if (m === 'lightpath:stop') void stop();
+});
+const daemon = await starting;
 let n = 0;
 setTimeout(() => {
   daemon.setActionRunner(async () => {
@@ -34,16 +48,5 @@ setTimeout(() => {
   });
 }, BROWSER_AFTER_MS);
 
-let stopping = false;
-const stop = async () => {
-  if (stopping) return;
-  stopping = true;
-  await daemon.close();
-  process.exit(0);
-};
-process.on('SIGTERM', stop);
-process.on('message', (m) => {
-  if (m === 'lightpath:stop') void stop();
-});
 // Stays up, like a dev server.
 setInterval(() => {}, 1000);
