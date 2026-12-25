@@ -117,7 +117,8 @@ export function problemLines(trace: Trace): string[] {
  */
 export function nextLine(trace: Trace): string | undefined {
   if (!trace.requests.some((r) => r.framework === 'next')) return undefined;
-  return "next.js: middleware and runtime = 'edge' routes aren't traced; code that runs after the response is sent (after(), streamed Suspense) may be missing";
+  // The `limit (<code>):` form is the one scripts/accuracy checks (its README, section 4).
+  return "limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace";
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;

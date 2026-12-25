@@ -1,0 +1,62 @@
+name: Next.js
+
+# Next.js support (D-173 to D-179), kept out of ci.yml so the two can change apart.
+# Every step runs `next dev` (16.5.3, pinned in scripts/accuracy and examples/nextjs) under Turbopack and
+# --webpack; the e2e test also drives Chrome, which GitHub's images ship.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  nextjs:
+    name: Next.js (${{ matrix.os }}, Node 22)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: mkdir -p nextjs-logs
+      # Hand-written expected lines vs Lightpath's traces of scripts/accuracy/fixtures/nextjs.
+      - name: accuracy (Turbopack)
+        run: set -o pipefail; node scripts/accuracy/run-next.mjs turbopack --json nextjs-logs/accuracy-turbopack.json 2>&1 | tee nextjs-logs/accuracy-turbopack.log
+      - name: accuracy (webpack)
+        if: ${{ !cancelled() }}
+        run: set -o pipefail; node scripts/accuracy/run-next.mjs webpack --json nextjs-logs/accuracy-webpack.json 2>&1 | tee nextjs-logs/accuracy-webpack.log
+      # examples/nextjs: run_action on "Mark as paid" with the planted early-return bug, both bundlers.
+      - name: e2e (examples/nextjs)
+        if: ${{ !cancelled() }}
+        run: set -o pipefail; node scripts/e2e-nextjs.mjs 2>&1 | tee nextjs-logs/e2e.log
+      # Ground truth without Lightpath: NODE_V8_COVERAGE of the same server scenarios vs the marks.
+      - name: NODE_V8_COVERAGE cross-check
+        if: ${{ !cancelled() }}
+        run: set -o pipefail; node scripts/accuracy/next-v8.mjs --json nextjs-logs/v8.json 2>&1 | tee nextjs-logs/v8.log
+      - name: collect logs
+        if: failure()
+        run: |
+          for d in scripts/accuracy/fixtures/nextjs/.lightpath examples/nextjs/.lightpath; do
+            [ -d "$d" ] && cp -r "$d" "nextjs-logs/$(echo "$d" | tr '/' '_')" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: nextjs-logs-${{ matrix.os }}
+          path: nextjs-logs/
+          if-no-files-found: ignore

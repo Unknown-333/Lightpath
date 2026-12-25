@@ -31,10 +31,13 @@ The reason is one of `no-source-map`, `map-over-cap` (a map over 3 MiB on the se
 
 ## Limits
 
-Every trace with a request `next dev` served says these in one line ([D-179](../decisions.md)):
+Every trace with a request `next dev` served says this in one line ([D-179](../decisions.md)):
 
-- Middleware and `runtime = 'edge'` routes run in Next's Edge sandbox and aren't traced. `doctor` lists those files.
-- Code that runs after the response is sent (`after()`, Suspense chunks streamed later) may be missing.
+```text
+limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace
+```
+
+Middleware and `runtime = 'edge'` routes run in Next's Edge sandbox, where the Node agent can't see them. `doctor` lists those files.
 
 Also:
 

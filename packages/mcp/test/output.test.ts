@@ -182,7 +182,7 @@ describe('summarizeTrace (design section 6.1)', () => {
   it('states the Next.js limits once when next dev served a request (D-179)', () => {
     const [r] = checkout.requests;
     if (!r) throw new Error('bad fixture');
-    expect(summarizeTrace(checkout)).not.toContain('next.js:');
+    expect(summarizeTrace(checkout)).not.toContain('limit (edge):');
     const lines = summarizeTrace({
       ...checkout,
       requests: [
@@ -190,8 +190,8 @@ describe('summarizeTrace (design section 6.1)', () => {
         { ...r, path: '/api/stock', framework: 'next' },
       ],
     }).split('\n');
-    expect(lines.filter((l) => l.startsWith('next.js:'))).toEqual([
-      "next.js: middleware and runtime = 'edge' routes aren't traced; code that runs after the response is sent (after(), streamed Suspense) may be missing",
+    expect(lines.filter((l) => l.startsWith('limit (edge):'))).toEqual([
+      "limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace",
     ]);
   });
 

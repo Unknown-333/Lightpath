@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching ANSI escape sequences is the point.
 const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
@@ -94,13 +93,21 @@ export function detectNext(dir: string, pkg: PackageJson): NextApp | undefined {
   };
 }
 
+/**
+ * The `next` the app's own folders hold: `node_modules/next` from `dir` up. Node's resolver also
+ * reads NODE_PATH, which pnpm's bin shims set to the workspace's hoisted packages, so a Next.js
+ * installed anywhere in a monorepo would count as this app's (found in CI after examples/nextjs).
+ */
 function installedNext(dir: string): string | undefined {
-  try {
-    const path = createRequire(join(dir, 'package.json')).resolve('next/package.json');
-    const { version } = JSON.parse(readFileSync(path, 'utf8')) as { version?: unknown };
-    return typeof version === 'string' ? version : undefined;
-  } catch {
-    return undefined;
+  for (let d = dir; ; d = dirname(d)) {
+    try {
+      const raw = readFileSync(join(d, 'node_modules', 'next', 'package.json'), 'utf8');
+      const { version } = JSON.parse(raw) as { version?: unknown };
+      return typeof version === 'string' ? version : undefined;
+    } catch {
+      // Not in this folder; try the parent.
+    }
+    if (dirname(d) === d) return undefined;
   }
 }
 
