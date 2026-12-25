@@ -8,6 +8,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // A stand-in for the real browser: start() fetches the URL the way page.goto would load it, and
 // fails the same way when nothing listens yet (D-126). No Chrome is needed.
 const opened = vi.hoisted(() => [] as string[]);
+const openedUrls = vi.hoisted(() => [] as string[]);
 vi.mock('@lightpath-dev/browser', () => ({
   BrowserCollector: class {
     readonly #url: string;
@@ -15,6 +16,7 @@ vi.mock('@lightpath-dev/browser', () => ({
       this.#url = opts.url;
     }
     async start(): Promise<void> {
+      openedUrls.push(this.#url);
       try {
         await fetch(this.#url);
         opened.push('ok');
@@ -33,6 +35,7 @@ const dir = mkdtempSync(join(tmpdir(), 'lightpath-url-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => {
   opened.length = 0;
+  openedUrls.length = 0;
 });
 
 function freePort(): Promise<number> {
@@ -127,4 +130,59 @@ describe('waitForUrl', () => {
     setTimeout(() => stop.abort(), 200);
     expect(await waitForUrl(`http://127.0.0.1:${port}`, { signal: stop.signal })).toBe(false);
   });
+});
+
+/** Everything `dev` prints to stderr while `fn` runs, without ANSI colors. */
+async function stderrOf<T>(fn: () => Promise<T>): Promise<{ value: T; err: string }> {
+  const chunks: string[] = [];
+  const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    chunks.push(String(chunk));
+    return true;
+  });
+  try {
+    const value = await fn();
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: removing ANSI colors.
+    return { value, err: chunks.join('').replace(/\u001b\[[0-9;]*m/g, '') };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+describe('lightpath dev input and failures (QA m1, m2, m6)', () => {
+  it('--url that is not a URL gets one line and exit code 1, not a stack trace (m1)', async () => {
+    for (const url of ['notaurl', 'localhost:5173']) {
+      const { value, err } = await stderrOf(() =>
+        dev({ command: [process.execPath, '-e', '1'], url, cwd: dir }),
+      );
+      expect(value).toBe(1);
+      expect(err).toBe(
+        `lightpath --url "${url}" is not an app address. Give the full URL, like --url http://localhost:5173\n`,
+      );
+    }
+    expect(opened).toEqual([]);
+  });
+
+  it('--debug opens the app URL, not the daemon URL the Node agent prints first (m2)', async () => {
+    const port = await freePort();
+    const { value, err } = await stderrOf(() =>
+      dev({ command: devScript('debug', port, 300, 3000), cwd: dir, debug: true }),
+    );
+    expect(value).toBe(0);
+    expect(err).toMatch(/agent started, reporting to http:\/\/127\.0\.0\.1:\d+/);
+    expect(openedUrls).toEqual([`http://127.0.0.1:${port}`]);
+  }, 20_000);
+
+  it('says in one line when the dev command fails, and what to check (m6)', async () => {
+    const { value, err } = await stderrOf(() =>
+      dev({ command: 'nosuchcmd-lightpath-xyz', browser: false, cwd: dir }),
+    );
+    expect(value).not.toBe(0);
+    const ours = err.split('\n').filter((l) => l.startsWith('lightpath your dev command'));
+    expect(ours).toHaveLength(1);
+    expect(ours[0]).toMatch(
+      process.platform === 'win32'
+        ? /^lightpath your dev command "nosuchcmd-lightpath-xyz" exited with code 1\. Run it alone in .+ to see why, then try again\.$/
+        : /^lightpath your dev command "nosuchcmd-lightpath-xyz" was not found \(exit code 127\)\. Check the command name, and that it is installed in .+\.$/,
+    );
+  }, 20_000);
 });
