@@ -19,11 +19,14 @@ import {
   type IngestMessage,
   type LinesIngest,
   MAX_TRACE_PROBLEMS,
+  MAX_UNMAPPED,
   type ProblemMessage,
   type ScriptInfo,
   type Trace,
   type TraceId,
   type TracePhase,
+  type UnmappedReason,
+  type UnmappedSource,
 } from '@lightpath-dev/protocol';
 import type { Store } from './store.js';
 
@@ -36,7 +39,12 @@ interface AgentState {
   scripts: Map<string, ScriptInfo>;
   /** Functions this agent keeps running while idle (ARCHITECTURE 4.6, rule 2). */
   periodic: PeriodicFunctions;
+  /** D-179: the process is `next dev`'s server, so answers state Next.js limits. */
+  framework?: 'next';
 }
+
+/** `next dev` forks this file and runs every route in it (D-173, measured on 16.5.3). */
+const NEXT_SERVER = /[\\/]next[\\/]dist[\\/]server[\\/]lib[\\/]start-server\.js(\s|$)/;
 
 /** A phase while the trace is open; ordered and numbered when it is published (D-116). */
 interface OpenPhase {
@@ -109,6 +117,7 @@ export class Correlator {
           pid: message.pid,
           scripts: new Map(),
           periodic: new PeriodicFunctions(),
+          ...(NEXT_SERVER.test(message.processTitle) ? { framework: 'next' as const } : {}),
         });
         return;
       case 'scripts': {
@@ -255,6 +264,11 @@ export class Correlator {
     for (const coverage of delta.coverage) {
       const info = agent.scripts.get(coverage.scriptId);
       const source = info ? this.#sources.get(info.hash) : undefined;
+      if (info?.unmapped) {
+        // D-174: the agent named this script instead of sending code that can't be mapped.
+        this.#unmapped(pending, coverage.url, info.unmapped);
+        continue;
+      }
       if (source === undefined) {
         // Without the exact source V8 ran, offsets can't be turned into lines.
         const r = resolveFile(coverage.url, this.#ctx);
@@ -266,27 +280,40 @@ export class Correlator {
         sourceMap = info?.sourceMapURL ? decodeDataUrlSourceMap(info.sourceMapURL) : undefined;
       } catch {
         this.#drop(pending, 'no-source-map');
+        this.#unmapped(pending, coverage.url, 'no-source-map');
         continue;
       }
       const map = (c: typeof coverage) =>
         mapScript({ coverage: c, source, ...(sourceMap ? { sourceMap } : {}) }, this.#ctx);
-      const result = map(coverage);
+      let result: ReturnType<typeof map>;
+      let fgFiles: Map<string, LineCounts>;
+      let fns: ReturnType<typeof mapFunctions>;
+      try {
+        result = map(coverage);
+        // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
+        // happened to fire during the action) is marked background so clients can tone it down.
+        const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
+        fgFiles = fg === coverage ? result.files : fg ? map(fg).files : new Map<string, LineCounts>();
+        fns = mapFunctions(
+          { coverage, source, ...(sourceMap ? { sourceMap } : {}) },
+          result.files,
+          this.#ctx,
+          result.unknown,
+        );
+      } catch {
+        // D-174: a map the mapper can't read costs this script, never the rest of the trace.
+        this.#drop(pending, 'no-source-map');
+        this.#unmapped(pending, coverage.url, 'no-source-map');
+        continue;
+      }
       for (const [reason, n] of result.dropped) this.#drop(pending, reason, n);
-      // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
-      // happened to fire during the action) is marked background so clients can tone it down.
-      const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
-      const fgFiles = fg === coverage ? result.files : fg ? map(fg).files : new Map<string, LineCounts>();
+      // D-174, D-177: core names the workspace scripts and sources it couldn't map.
+      for (const u of result.unmapped) this.#addUnmapped(pending, u);
       for (const [path, lines] of result.files) {
         const fgLines = fgFiles.get(path);
         const foreground = fgLines !== undefined && [...fgLines.values()].some((c) => c > 0);
         this.#addFile(pending, path, agent.kind, lines, delta.startedAt, foreground);
       }
-      const fns = mapFunctions(
-        { coverage, source, ...(sourceMap ? { sourceMap } : {}) },
-        result.files,
-        this.#ctx,
-        result.unknown,
-      );
       for (const fn of fns) this.#addFunction(pending, phase, agent.kind, fn);
     }
 
@@ -301,6 +328,7 @@ export class Correlator {
         overlapped: (delta.overlapped?.length ?? 0) > 0,
         ...(followUp ? { follow: true } : {}),
         ...(delta.shared ? { shared: delta.shared } : {}),
+        ...(agent.framework ? { framework: agent.framework } : {}),
       });
     }
     // A browser trace ends only with traceEnd, after the frontend's own delta. Backend deltas
@@ -551,6 +579,20 @@ export class Correlator {
 
   #drop(p: PendingTrace, reason: DropReason, n = 1): void {
     p.dropped.set(reason, (p.dropped.get(reason) ?? 0) + n);
+  }
+
+  /** D-174: names a script that ran but can't be mapped, when it is a workspace file. */
+  #unmapped(p: PendingTrace, url: string, reason: UnmappedReason): void {
+    const r = resolveFile(url, this.#ctx);
+    // Build output (`.next/`) resolves as dropped but keeps its path inside the roots (D-177).
+    const path = r.path;
+    if (path !== undefined) this.#addUnmapped(p, { path, reason });
+  }
+
+  #addUnmapped(p: PendingTrace, u: UnmappedSource): void {
+    p.trace.unmapped ??= [];
+    const list = p.trace.unmapped;
+    if (list.length < MAX_UNMAPPED && !list.some((x) => x.path === u.path)) list.push({ ...u });
   }
 
   #publish(p: PendingTrace): void {

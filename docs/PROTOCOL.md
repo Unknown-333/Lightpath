@@ -50,7 +50,8 @@ interface ScriptInfo {
   url: string;
   hash: string; // from Debugger.scriptParsed
   length: number;
-  sourceMapURL?: string; // must be a data: URL; the Node agent inlines external .map files from the workspace (the daemon never reads files)
+  sourceMapURL?: string; // must be a data: URL; the Node agent inlines external .map files from the workspace, the browser collector fetches same-origin ones (D-176); the daemon never reads files
+  unmapped?: 'no-source-map' | 'map-over-cap' | 'map-sources-outside-roots' | 'generated'; // D-174: no `source` follows; the trace names the script instead
 }
 ```
 
@@ -182,11 +183,13 @@ interface Trace {
     overlapped: boolean;
     follow?: boolean; // D-164: joined in run_action's follow window, after the click settled
     shared?: { timers: number }; // D-167: other timer callbacks ran inside this request's window; its lines may include theirs
+    framework?: 'next'; // D-179: served by `next dev`'s server process; answers state what Next.js code isn't traced
   }[];
   dropped: {
     reason: 'node_modules' | 'outside-workspace' | 'no-source' | 'no-source-map' | 'internal' | 'ignored';
     count: number;
   }[];
+  unmapped?: { path: string; reason: ScriptInfo['unmapped'] }[]; // D-174: workspace scripts that ran but can't be mapped, once each, at most 200; answers print `[unmapped source] <path> (<reason>)`, 10 at most
   phases?: TracePhase[]; // D-116; absent from daemons before build 2
   functions?: FunctionHit[]; // outermost and nested; a function that runs in two phases appears twice
   problems?: TraceProblem[]; // D-121; at most 50

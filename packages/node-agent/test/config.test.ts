@@ -39,6 +39,9 @@ describe('readConfig', () => {
     ['/repo/node_modules/webpack-cli/bin/cli.js serve'],
     ['/repo/node_modules/nodemon/bin/nodemon.js app.js'],
     ['C:\\repo\\node_modules\\concurrently\\dist\\bin\\concurrently.js -k npm:dev:*'],
+    // D-173: `next dev`'s CLI only forks the server process (measured, Next 16.5.3).
+    ['C:\\repo\\node_modules\\next\\dist\\bin\\next dev -p 7820 --webpack'],
+    ['/repo/node_modules/next/dist/bin/next'],
   ])('skips tool process %s', (cmd) => {
     expect(readConfig(base, ['node', cmd])).toMatchObject({ ok: false });
   });
@@ -49,6 +52,8 @@ describe('readConfig', () => {
     ['/repo/npm-scripts/serve.js'],
     // ts-node runs the app inside its own process (D-088).
     ['/repo/node_modules/ts-node/dist/bin.js -r dotenv/config server.ts'],
+    // The process `next dev` forks runs every route handler, server action and API route.
+    ['C:\\repo\\node_modules\\next\\dist\\server\\lib\\start-server.js'],
   ])('instruments app process %s', (cmd) => {
     expect(readConfig(base, ['node', cmd])).toMatchObject({ ok: true });
   });

@@ -1,10 +1,17 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { IngestMessage, RequestInfo, ScriptCoverage, SharedWork } from '@lightpath-dev/protocol';
+import type {
+  IngestMessage,
+  RequestInfo,
+  ScriptCoverage,
+  ScriptInfo,
+  SharedWork,
+  UnmappedReason,
+} from '@lightpath-dev/protocol';
 import type { AgentConfig } from './config.js';
 import { normalizeRoot } from './config.js';
 import type { InspectorSession } from './inspector.js';
-import { readExternalSourceMap, webpackModule, withWebpackFiles } from './sourcemap-file.js';
+import { mapSources, readExternalSourceMap, webpackModule, withWebpackFiles } from './sourcemap-file.js';
 
 const TRACE_HEADER = 'x-lightpath-trace';
 const TRACE_ID = /^t_[a-z0-9]{12}$/;
@@ -39,7 +46,10 @@ export interface ServerResponseLike {
  */
 export class Agent {
   readonly #inFlight = new Map<ServerRequestLike, InFlight>();
-  readonly #sentHashes = new Set<string>();
+  /** Script ids already handled, sent or not. */
+  readonly #sentIds = new Set<string>();
+  /** By hash: the script info sent for that code, or undefined when it was not sent. */
+  readonly #sentInfo = new Map<string, Omit<ScriptInfo, 'scriptId'> | undefined>();
   readonly #session: InspectorSession;
   readonly #config: AgentConfig;
   readonly #send: (m: IngestMessage) => void;
@@ -181,55 +191,115 @@ export class Agent {
   /** Sends script info and source the first time a workspace script shows up (ADR 0006). */
   #pushSources(coverage: ScriptCoverage[]): void {
     for (const { scriptId } of coverage) {
+      if (this.#sentIds.has(scriptId)) continue;
       const script = this.#session.scripts.get(scriptId);
-      if (!script || this.#sentHashes.has(script.hash)) continue;
+      if (!script) continue;
+      this.#sentIds.add(scriptId);
+      // D-173: the same code run again as a new script (Next re-runs a route's webpack modules
+      // on later requests) needs only its script info; the daemon keeps sources by hash.
+      if (this.#sentInfo.has(script.hash)) {
+        const known = this.#sentInfo.get(script.hash);
+        if (known) this.#send({ type: 'scripts', scripts: [{ ...known, scriptId }] });
+        continue;
+      }
       // A module webpack's `eval` devtools ran is the bundle's own code (D-172); #keep already
       // dropped `node_modules` ones.
       const evalModule = webpackModule(script.url) !== undefined;
       if (!evalModule && !this.#inWorkspace(script.url)) continue;
-      this.#sentHashes.add(script.hash);
-      let source: string;
-      try {
-        source = this.#session.source(scriptId);
-      } catch {
-        continue;
-      }
+      this.#sentInfo.set(script.hash, undefined);
       const inWorkspace = (u: string) => this.#inWorkspace(u);
-      const sourceMapURL = script.sourceMapURL.startsWith('data:')
+      const map = script.sourceMapURL.startsWith('data:')
         ? withWebpackFiles(
             script.sourceMapURL,
             evalModule ? this.#entryDir : folderOf(script.url),
             inWorkspace,
           )
         : readExternalSourceMap(script.url, script.sourceMapURL, inWorkspace);
-      this.#send({
-        type: 'scripts',
-        scripts: [
-          {
-            scriptId,
-            url: script.url,
-            hash: script.hash,
-            length: script.length,
-            // Inline maps as V8 reported them (webpack sources found on disk, D-172); external
-            // .map files read once, as data: URLs.
-            ...(sourceMapURL ? { sourceMapURL } : {}),
-          },
-        ],
-      });
+      const sourceMapURL = typeof map === 'string' ? map : undefined;
+      // D-174: a script whose lines can't be mapped is named; its generated code is never sent.
+      let unmapped: UnmappedReason | undefined = typeof map === 'object' ? map.unmapped : undefined;
+      if (!unmapped && this.#generated(script.url)) {
+        // D-173: build output (Next's `.next/`) counts only through a map back to the user's
+        // files. The framework's own runtime and bundled packages are left out, like node_modules.
+        const kind = this.#mapKind(script.url, sourceMapURL);
+        if (kind === 'none') continue;
+        if (kind === 'outside') unmapped = 'map-sources-outside-roots';
+      }
+      const base = { url: script.url, hash: script.hash, length: script.length };
+      if (unmapped) {
+        this.#sentInfo.set(script.hash, { ...base, unmapped });
+        this.#send({ type: 'scripts', scripts: [{ ...base, scriptId, unmapped }] });
+        continue;
+      }
+      let source: string;
+      try {
+        source = this.#session.source(scriptId);
+      } catch {
+        continue;
+      }
+      // Inline maps as V8 reported them (webpack sources found on disk, D-172); external .map
+      // files read once, as data: URLs.
+      const info = { ...base, ...(sourceMapURL ? { sourceMapURL } : {}) };
+      this.#sentInfo.set(script.hash, info);
+      this.#send({ type: 'scripts', scripts: [{ ...info, scriptId }] });
       this.#send({ type: 'source', scriptId, hash: script.hash, url: script.url, source });
     }
   }
 
   #inWorkspace(url: string): boolean {
-    if (!url.startsWith('file://')) return false;
-    let path = decodeURIComponent(url.slice('file://'.length));
-    if (/^\/[a-zA-Z]:/.test(path)) path = path.slice(1);
-    const p = normalizeRoot(path);
-    return this.#config.roots.some((root) => p === root || p.startsWith(`${root}/`));
+    const p = normalizedPath(url);
+    return p !== undefined && this.#config.roots.some((root) => p === root || p.startsWith(`${root}/`));
+  }
+
+  /** D-173: a file in a root's `.next/` folder, Next's build output. */
+  #generated(url: string): boolean {
+    const p = normalizedPath(url);
+    return p !== undefined && this.#config.roots.some((root) => p.startsWith(`${root}/.next/`));
+  }
+
+  /**
+   * What a build-output script's map points at (D-173): `user` when a source is a workspace file
+   * outside build output and `node_modules`; else `outside` when a source is some other file; else
+   * `none` (no map, or only the framework's runtime and packages).
+   */
+  #mapKind(scriptUrl: string, sourceMapURL: string | undefined): 'user' | 'outside' | 'none' {
+    const sources = sourceMapURL ? mapSources(sourceMapURL) : undefined;
+    let outside = false;
+    for (const s of sources ?? []) {
+      // Only files count: webpack:// and turbopack:// runtime entries are the bundler's own code.
+      const url = sourceUrl(s, scriptUrl);
+      if (!url || /[\\/]node_modules[\\/]/.test(url)) continue;
+      if (!this.#inWorkspace(url)) outside = true;
+      else if (!this.#generated(url)) return 'user';
+    }
+    return outside ? 'outside' : 'none';
   }
 }
 
 /** The folder of a `file:` script, or undefined when the URL isn't a local path. */
+function normalizedPath(url: string): string | undefined {
+  if (!url.startsWith('file://')) return undefined;
+  let path = decodeURIComponent(url.slice('file://'.length));
+  if (/^\/[a-zA-Z]:/.test(path)) path = path.slice(1);
+  return normalizeRoot(path);
+}
+
+/**
+ * A map source as a `file:` URL: Windows (`C:\a.ts`, webpack writes these) and POSIX absolute
+ * paths, `file:` URLs, and paths relative to the script. Anything else (`webpack://`,
+ * `turbopack://`) gives undefined.
+ */
+function sourceUrl(source: string, scriptUrl: string): string | undefined {
+  if (/^[a-zA-Z]:[\\/]/.test(source)) return `file:///${source.replace(/\\/g, '/')}`;
+  if (source.startsWith('/')) return `file://${source}`;
+  try {
+    const url = new URL(source, scriptUrl);
+    return url.protocol === 'file:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function folderOf(fileUrl: string): string | undefined {
   try {
     return dirname(fileURLToPath(fileUrl));

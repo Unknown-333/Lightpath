@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   MAX_MAP_BYTES,
+  mapSources,
   readExternalSourceMap,
   webpackModule,
   webpackSourcesToFiles,
@@ -24,14 +25,15 @@ const inWorkspace = (u: string) => u.toLowerCase().startsWith(`${workspaceUrl.to
 const script = url(workspace, 'dist', 'a.js');
 const map = (sources: string[], extra: object = {}) =>
   JSON.stringify({ version: 3, sources, names: [], mappings: 'AAAA', ...extra });
-const decode = (dataUrl: string | undefined) =>
-  dataUrl && JSON.parse(Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64').toString('utf8'));
+const decode = (dataUrl: unknown) =>
+  typeof dataUrl === 'string' &&
+  JSON.parse(Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64').toString('utf8'));
 
 describe('readExternalSourceMap', () => {
   it('reads a map next to the script and makes its sources absolute', () => {
     writeFileSync(join(workspace, 'dist', 'a.js.map'), map(['../src/a.ts']));
     const result = readExternalSourceMap(script, 'a.js.map', inWorkspace);
-    expect(result?.startsWith('data:application/json;base64,')).toBe(true);
+    expect(typeof result === 'string' && result.startsWith('data:application/json;base64,')).toBe(true);
     expect(decode(result)).toMatchObject({ version: 3, sources: [url(workspace, 'src', 'a.ts')] });
   });
 
@@ -55,22 +57,49 @@ describe('readExternalSourceMap', () => {
     ['a network map', 'https://example.com/a.js.map'],
     ['a map outside the workspace', url(outside, 'secret.js.map')],
     ['a relative path that climbs out of the workspace', '../../elsewhere/secret.js.map'],
-    ['a missing file', 'missing.js.map'],
   ])('refuses %s', (_label, sourceMapURL) => {
     writeFileSync(join(outside, 'secret.js.map'), map(['secret.ts']));
     expect(readExternalSourceMap(script, sourceMapURL, inWorkspace)).toBeUndefined();
   });
 
-  it('refuses files that are not version 3 source maps', () => {
+  // D-174: the script's own lines are generated code, so it is named instead of shown.
+  it('says no-source-map for a missing workspace map and for files that are not version 3 maps', () => {
     writeFileSync(join(workspace, 'dist', 'bad.js.map'), '{"not": "a map"}');
     writeFileSync(join(workspace, 'dist', 'broken.js.map'), '{');
-    expect(readExternalSourceMap(script, 'bad.js.map', inWorkspace)).toBeUndefined();
-    expect(readExternalSourceMap(script, 'broken.js.map', inWorkspace)).toBeUndefined();
+    for (const name of ['missing.js.map', 'bad.js.map', 'broken.js.map'])
+      expect(readExternalSourceMap(script, name, inWorkspace)).toEqual({ unmapped: 'no-source-map' });
   });
 
-  it(`refuses maps larger than ${MAX_MAP_BYTES} bytes`, () => {
+  it(`says map-over-cap for maps larger than ${MAX_MAP_BYTES} bytes`, () => {
     writeFileSync(join(workspace, 'dist', 'huge.js.map'), map(['a.ts'], { pad: 'x'.repeat(MAX_MAP_BYTES) }));
-    expect(readExternalSourceMap(script, 'huge.js.map', inWorkspace)).toBeUndefined();
+    expect(readExternalSourceMap(script, 'huge.js.map', inWorkspace)).toEqual({ unmapped: 'map-over-cap' });
+  });
+
+  // D-173: Turbopack writes index maps, `sources: []` with one map per section.
+  it('makes the sources of every section absolute, and lists them', () => {
+    const sectioned = {
+      version: 3,
+      sources: [],
+      sections: [
+        { offset: { line: 3, column: 0 }, map: JSON.parse(map(['../src/a.ts'])) },
+        { offset: { line: 9, column: 0 }, map: JSON.parse(map(['b.ts'], { sourceRoot: '../src' })) },
+      ],
+    };
+    writeFileSync(join(workspace, 'dist', 'sections.js.map'), JSON.stringify(sectioned));
+    const result = readExternalSourceMap(script, 'sections.js.map', inWorkspace);
+    expect(typeof result).toBe('string');
+    const decoded = decode(result as string);
+    expect(decoded.sections.map((s: { map: { sources: string[] } }) => s.map.sources)).toEqual([
+      [url(workspace, 'src', 'a.ts')],
+      [url(workspace, 'src', 'b.ts')],
+    ]);
+    expect(decoded.sections[1].map.sourceRoot).toBeUndefined();
+    expect(mapSources(result as string)).toEqual([
+      url(workspace, 'src', 'a.ts'),
+      url(workspace, 'src', 'b.ts'),
+    ]);
+    expect(mapSources('data:application/json;base64,e30')).toEqual([]);
+    expect(mapSources('not a data url')).toBeUndefined();
   });
 
   it('ignores scripts that are not files', () => {

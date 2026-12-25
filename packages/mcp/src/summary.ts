@@ -106,7 +106,19 @@ export function problemLines(trace: Trace): string[] {
   if (follow) out.push(follow);
   const shared = sharedLine(trace);
   if (shared) out.push(shared);
+  const next = nextLine(trace);
+  if (next) out.push(next);
   return out;
+}
+
+/**
+ * D-179: once per trace with a request `next dev` served. These parts of a Next.js app run where
+ * the Node agent can't see them, so their lines are never in the trace, ran or not.
+ */
+export function nextLine(trace: Trace): string | undefined {
+  if (!trace.requests.some((r) => r.framework === 'next')) return undefined;
+  // The `limit (<code>):` form is the one scripts/accuracy checks (its README, section 4).
+  return "limit (edge): code on the Edge runtime (middleware, runtime = 'edge' route handlers) is not in the trace";
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -173,6 +185,22 @@ export function timeoutLine(trace: Trace): string | undefined {
     ? `with ${n} request${n === 1 ? '' : 's'} still in flight: ${names.join(', ')}`
     : 'while the page was still loading';
   return `timeout: the trace closed at ${t.afterMs} ms ${what}. Lines marked "not run" may only be not run yet.`;
+}
+
+/** Unmapped scripts named in an answer; the rest are counted (D-174). */
+export const MAX_UNMAPPED_LINES = 10;
+
+/**
+ * D-174: one line per workspace script that ran but can't be mapped to the user's files, so its
+ * lines are not shown: `[unmapped source] dist/server.js (no-source-map)`. At most
+ * MAX_UNMAPPED_LINES, then `[unmapped source] and N more`.
+ */
+export function unmappedLines(trace: Trace): string[] {
+  const list = trace.unmapped ?? [];
+  const lines = list.slice(0, MAX_UNMAPPED_LINES).map((u) => `[unmapped source] ${u.path} (${u.reason})`);
+  if (list.length > MAX_UNMAPPED_LINES)
+    lines.push(`[unmapped source] and ${list.length - MAX_UNMAPPED_LINES} more`);
+  return lines;
 }
 
 /** `checkout 21-33 ×1 not run: 29`. */
@@ -264,7 +292,8 @@ export function summarizeTrace(
   if (trace.requests.length > MAX_REQUEST_LINES)
     header.push(`+${trace.requests.length - MAX_REQUEST_LINES} more requests`);
   header.push(...problemLines(trace));
-  if (trace.files.length === 0) header.push('no workspace code ran');
+  if (trace.files.length === 0)
+    header.push(trace.unmapped?.length ? 'no mapped workspace code ran' : 'no workspace code ran');
   header.push('');
 
   const fileOf = new Map(trace.files.map((f) => [f.path, f]));
@@ -357,7 +386,10 @@ export function summarizeTrace(
   };
 
   const hidden = trace.dropped.filter((d) => d.count > 0);
-  const footer = hidden.length ? [`hidden: ${hidden.map((d) => `${d.count} ${d.reason}`).join(', ')}`] : [];
+  const footer = [
+    ...(hidden.length ? [`hidden: ${hidden.map((d) => `${d.count} ${d.reason}`).join(', ')}`] : []),
+    ...unmappedLines(trace),
+  ];
   const rank = (path: string) => {
     const f = fileOf.get(path);
     return { background: Boolean(f?.background), hits: f ? f.lines.reduce((n, l) => n + l.count, 0) : 0 };
