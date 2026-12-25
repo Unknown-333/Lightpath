@@ -125,9 +125,13 @@ try {
   );
 
   const draft = await call('run_action', { target: 'button "Mark as paid"', within: 'Fernway Apparel' });
-  // The draft row has no button of its own, so nothing is clicked (the match falls back to the table).
+  // The draft row has no button of its own, so nothing is clicked, and the other rows' buttons are
+  // not counted as in it (D-185).
   check(
-    draft.isError && !draft.out.startsWith('Trace') && draft.out.includes('nothing was clicked'),
+    draft.isError &&
+      !draft.out.startsWith('Trace') &&
+      draft.out.includes('nothing was clicked') &&
+      draft.out.includes('the row that holds "Fernway Apparel" has none'),
     'run_action clicks nothing for the draft row, which has no "Mark as paid" button',
   );
 } catch (err) {

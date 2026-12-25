@@ -232,7 +232,7 @@ export async function resolveTarget(
       ? ''
       : outside.noText
         ? `: no element on the page has the text "${within}"`
-        : `: the ${outside.row ? 'row' : 'section'} that holds "${within}" has none (${outside.others} elsewhere on the page ${outside.others === 1 ? 'is' : 'are'} outside it)`;
+        : `: the ${outside.row ? 'row' : 'section'} that holds "${within}" has none (${outside.others} elsewhere on the page ${outside.others === 1 ? 'is' : 'are'} outside it); nothing was clicked`;
     // Inside that row only: the page's list would name the very matches that are outside it.
     const inRow = outside && !outside.noText;
     const candidates = !inRow

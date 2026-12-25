@@ -64,7 +64,7 @@ describe.runIf(enabled)('within (D-185)', () => {
     expect(found).toMatchObject({ ok: false, error: { code: 'not_found', count: 0 } });
     if (found.ok) return;
     expect(found.error.message).toBe(
-      'No element matches button "Mark as paid" within "Kestrel Labs": the row that holds "Kestrel Labs" has none (2 elsewhere on the page are outside it). The targets listed are in that row.',
+      'No element matches button "Mark as paid" within "Kestrel Labs": the row that holds "Kestrel Labs" has none (2 elsewhere on the page are outside it); nothing was clicked. The targets listed are in that row.',
     );
     // The closest targets inside that row, not the other rows' buttons.
     expect(found.error.candidates).toContain('cell "Paid Dec 25"');
