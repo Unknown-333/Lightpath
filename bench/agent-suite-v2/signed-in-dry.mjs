@@ -178,7 +178,10 @@ for (const condition of ['with', 'without']) {
       say(`with: list_traces ->\n${listed}`);
       // The page's own load traces its data requests; the probe itself records nothing.
       check(!/probe/.test(listed), 'with: the probe recorded no trace');
-      check(/GET \/api\/inbox/.test(listed), "with: the page lightpath dev opened loaded the signed-in user's inbox");
+      check(
+        /GET \/api\/inbox/.test(listed),
+        "with: the page lightpath dev opened loaded the signed-in user's inbox",
+      );
     } finally {
       await agent?.close().catch(() => {});
       dev.stop();
