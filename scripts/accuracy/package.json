@@ -4,9 +4,11 @@
   "type": "module",
   "description": "Lightpath's trace accuracy audit: fixtures with hand-written expected results (README.md)",
   "scripts": {
-    "accuracy": "node run.mjs"
+    "accuracy": "node run.mjs",
+    "accuracy:nextjs": "node run-next.mjs"
   },
   "dependencies": {
+    "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "ws": "8.22.0"
@@ -14,6 +16,9 @@
   "devDependencies": {
     "@babel/core": "8.1.0",
     "@babel/preset-react": "8.0.1",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",
     "babel-loader": "10.1.1",
     "tsx": "4.23.15",

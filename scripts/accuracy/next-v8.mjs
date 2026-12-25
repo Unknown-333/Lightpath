@@ -1,0 +1,222 @@
+// Ground truth for the Next.js server scenarios (README section 5): fixtures/nextjs under `next dev`
+// with NODE_V8_COVERAGE and no Lightpath, in both bundlers. Each scenario's request is sent alone,
+// between two v8.takeCoverage() calls in every Node process (lib/v8-take.cjs), so each coverage file
+// holds that request only. Every script V8 reports (files under .next/, webpack-internal:// modules,
+// eval'd code) is mapped at the generated-range level: each source-map mapping point gets the count of
+// the V8 block at its generated offset (lineLengths from Node's source-map-cache), and an original
+// line gets the highest count of its points, the same line rule as the marks. No Lightpath code maps
+// anything here. The result is compared with the hand-written marks.
+//
+// Usage: node scripts/accuracy/next-v8.mjs [turbopack|webpack] [--json <file>]
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  NEXT_CASES,
+  NEXT_VARIANTS,
+  nextRoot,
+  readNextScenarios,
+  requireOption,
+  startNext,
+  warm,
+} from './lib/next.mjs';
+import { core, here, repo, sleep } from './lib/util.mjs';
+
+const { TraceMap, eachMapping } = createRequire(join(repo, 'packages', 'core', 'package.json'))(
+  '@jridgewell/trace-mapping',
+);
+
+const args = process.argv.slice(2);
+const jsonAt = args.indexOf('--json');
+const jsonFile = jsonAt >= 0 ? args[jsonAt + 1] : undefined;
+const parts = args.filter((a, i) => !a.startsWith('--') && (jsonAt < 0 || i !== jsonAt + 1));
+const variants = Object.keys(NEXT_VARIANTS).filter((v) => parts.length === 0 || parts.includes(v));
+const scenarios = readNextScenarios();
+const MARKER = 'scripts/accuracy/fixtures/nextjs/';
+const rootSlash = `${nextRoot.replace(/\\/g, '/').toLowerCase()}/`;
+
+/** A source-map `sources` entry as a fixture-relative path, or undefined when it's not a fixture file. */
+function fixturePath(source) {
+  let s = decodeURIComponent(source).replace(/\\/g, '/');
+  s = s.replace(/^file:\/\/\/?/, '').replace(/\?.*$/, '');
+  const at = s.toLowerCase().indexOf(MARKER);
+  if (at >= 0) return s.slice(at + MARKER.length);
+  if (s.toLowerCase().startsWith(rootSlash)) return s.slice(rootSlash.length);
+  // webpack://_N_E/./lib/x.ts, webpack-internal:///(rsc)/./lib/x.ts: paths relative to the app.
+  const rel = /^(?:webpack(?:-internal)?:\/\/\/?(?:\([^)]*\)\/|_N_E\/)?)?\.\/(.+)$/.exec(s);
+  if (rel && !rel[1].startsWith('node_modules/') && !rel[1].startsWith('.next/')) return rel[1];
+  return undefined;
+}
+
+/** Original line counts per fixture file, from one coverage file. Also lists each script seen. */
+function mapCoverageFile(file) {
+  const json = JSON.parse(readFileSync(file, 'utf8'));
+  const cache = json['source-map-cache'] ?? {};
+  const counts = new Map();
+  const scripts = [];
+  for (const script of json.result) {
+    const ran = script.functions.some((f) => f.ranges[0]?.count > 0);
+    if (!ran) continue;
+    const kind = script.url.startsWith('webpack-internal:')
+      ? 'webpack-internal'
+      : script.url.includes('/.next/') || script.url.includes('\\.next\\')
+        ? '.next'
+        : script.url.startsWith('file:')
+          ? 'file'
+          : script.url === ''
+            ? 'eval (no url)'
+            : 'other';
+    // Files on disk count only inside the fixture app (its .next/ included); webpack-internal:// and
+    // eval'd scripts have no disk path, so they're always mapped.
+    const onDisk =
+      script.url.startsWith('file:') || /^[a-z]:[\\/]/i.test(script.url) || script.url.startsWith('/');
+    if (onDisk && !script.url.replace(/\\/g, '/').toLowerCase().includes(MARKER)) continue;
+    if (script.url.startsWith('node:')) continue;
+    const entry = cache[script.url];
+    if (!entry?.data || !entry.lineLengths) {
+      scripts.push({ url: script.url, kind, mapped: 'no map in Node source-map-cache' });
+      // A fixture file run as is (no map): its own lines. Offsets need the file's own text.
+      if (kind === 'file' && script.url.startsWith('file:')) {
+        const abs = fileURLToPath(script.url);
+        const path = fixturePath(abs);
+        if (path) {
+          const index = new core.LineIndex(readFileSync(abs, 'utf8'));
+          const segs = core.flattenRanges(script.functions);
+          const lines = core.rangesToLines(segs, index);
+          counts.set(path, mergeMax(counts.get(path), lines));
+        }
+      }
+      continue;
+    }
+    const starts = [0];
+    for (const len of entry.lineLengths) starts.push(starts[starts.length - 1] + len + 1);
+    const segs = core.flattenRanges(script.functions);
+    const map = new TraceMap(entry.data, entry.url);
+    const sources = map.sources ?? [];
+    const toFixture = sources.map((s) => (s == null ? undefined : fixturePath(s)));
+    let hits = 0;
+    eachMapping(map, (m) => {
+      if (m.source == null || m.originalLine == null) return;
+      const idx = sources.indexOf(m.source);
+      const path = toFixture[idx] ?? fixturePath(m.source);
+      if (!path) return;
+      const offset = starts[m.generatedLine - 1] + m.generatedColumn;
+      const count = core.countAt(segs, offset);
+      if (count === undefined) return;
+      hits++;
+      if (!counts.has(path)) counts.set(path, new Map());
+      const lines = counts.get(path);
+      lines.set(m.originalLine, Math.max(lines.get(m.originalLine) ?? 0, count));
+    });
+    scripts.push({
+      url: script.url,
+      kind,
+      mapped: hits ? `${hits} mapping points in fixture files` : 'no fixture lines',
+    });
+  }
+  return { counts, scripts };
+}
+
+/** Line -> highest count of two maps (a `LineCounts` array from core is turned into a map). */
+function mergeMax(a, b) {
+  const out = new Map(a ?? []);
+  const add = b instanceof Map ? b : new Map(b.map((x) => [x.line, x.count]));
+  for (const [k, v] of add) out.set(k, Math.max(out.get(k) ?? 0, v));
+  return out;
+}
+
+/** Compares V8's line counts for one scenario with its marks and with the other scenarios' blocks. */
+function compareMarks(id, counts) {
+  const s = scenarios.get(id);
+  const out = [];
+  for (const [path, file] of s.files) {
+    const lines = counts.get(path);
+    for (const m of file.marks) {
+      if (m.expect === '?') continue;
+      const got = lines?.get(m.line) ?? 0;
+      const ok = m.expect === '+' ? got >= 1 : got === m.expect;
+      if (!ok) out.push({ path, line: m.line, expected: m.expect, got, text: m.text });
+    }
+  }
+  for (const other of scenarios.values()) {
+    if (other.id === id) continue;
+    for (const [path, file] of other.files) {
+      const lines = counts.get(path);
+      for (const m of file.marks) {
+        if (m.expect === '?' || s.files.get(path)?.marks.some((x) => x.line === m.line)) continue;
+        const got = lines?.get(m.line) ?? 0;
+        if (got > 0) out.push({ path, line: m.line, expected: `0 (line of ${other.id})`, got, text: m.text });
+      }
+    }
+  }
+  return out;
+}
+
+async function takeAll(trigger, n) {
+  writeFileSync(trigger, String(n));
+  await sleep(400);
+}
+
+const report = {};
+let disagreements = 0;
+for (const variant of variants) {
+  const dir = mkdtempSync(join(tmpdir(), 'lp-next-v8-'));
+  const trigger = join(dir, 'take');
+  writeFileSync(trigger, '0');
+  const t0 = Date.now();
+  const next = await startNext(variant, {
+    NODE_OPTIONS: requireOption(join(here, 'v8-take.cjs')),
+    NODE_V8_COVERAGE: join(dir, 'cov'),
+    LP_V8_TRIGGER: trigger,
+  });
+  const results = [];
+  try {
+    await warm(next.base);
+    let n = 1;
+    await takeAll(trigger, n++);
+    for (const c of NEXT_CASES.filter((x) => x.request)) {
+      const before = new Set(readdirSync(join(dir, 'cov')));
+      await fetch(`${next.base}${c.request}`).then((r) => r.text());
+      await takeAll(trigger, n++);
+      const fresh = readdirSync(join(dir, 'cov')).filter((f) => !before.has(f));
+      const counts = new Map();
+      const scripts = [];
+      for (const f of fresh) {
+        const one = mapCoverageFile(join(dir, 'cov', f));
+        for (const [path, lines] of one.counts) counts.set(path, mergeMax(counts.get(path), lines));
+        scripts.push(...one.scripts.map((s) => ({ ...s, file: f })));
+      }
+      const diffs = compareMarks(c.id, counts);
+      disagreements += diffs.length;
+      results.push({
+        scenario: c.id,
+        files: fresh.length,
+        scripts,
+        lines: Object.fromEntries(
+          [...counts].map(([p, l]) => [p, Object.fromEntries([...l].filter(([, v]) => v > 0))]),
+        ),
+        diffs,
+      });
+      console.log(
+        `${diffs.length ? 'DIFF' : 'AGREE'} v8 ${variant} ${c.id} (${fresh.length} coverage files, ${scripts.length} fixture scripts)`,
+      );
+      for (const s of scripts) console.log(`    script ${s.kind} ${s.url.slice(0, 140)}: ${s.mapped}`);
+      for (const d of diffs)
+        console.log(`    V8 ${d.path}:${d.line} mark ${d.expected}, V8 ${d.got}   ${d.text}`);
+    }
+  } finally {
+    await next.app.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+  report[variant] = { ms: Date.now() - t0, results };
+  console.log(`v8 ${variant}: ${Math.round((Date.now() - t0) / 1000)} s`);
+}
+if (jsonFile) writeFileSync(jsonFile, JSON.stringify(report, null, 2));
+console.log(
+  disagreements === 0
+    ? '\nV8 AGREES WITH EVERY MARK'
+    : `\nV8 DISAGREES WITH ${disagreements} MARKS (each is a wrong mark, a V8 limit, or a script V8 saw that has no map)`,
+);
+process.exit(disagreements === 0 ? 0 : 1);
