@@ -32,6 +32,8 @@ export const AGENT_SETUP: Record<Agent, AgentSetup> = {
 
 export const SERVER_NAME = 'lightpath';
 export const PACKAGE = '@lightpath-dev/cli';
+/** How fix lines name this CLI: the README's npx form works without a global install (QA 0.1.8 m4). */
+export const CLI = `npx ${PACKAGE}`;
 
 export interface McpEntry {
   type?: string;
@@ -206,8 +208,7 @@ export interface InitOptions {
 }
 
 /** What `--profile` prints after writing the key (D-163). */
-export const PROFILE_NOTE =
-  'note      "profile": true keeps cookies and sign-ins between runs, in a folder outside the project. Use a test account. Sign in once with: lightpath login. Delete it with: lightpath profile clear';
+export const PROFILE_NOTE = `note      "profile": true keeps cookies and sign-ins between runs, in a folder outside the project. Use a test account. Sign in once with: ${CLI} login. Delete it with: ${CLI} profile clear`;
 
 /**
  * `lightpath init --profile` with no `--agent` (D-163): sets `"profile": true` in
@@ -230,6 +231,9 @@ export async function enableProfile(cwd: string, out: (line: string) => void = c
 }
 
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped';
+
+/** How long npx may take before init says it is installing: a spec npx already has starts in less. */
+export const INSTALL_NOTICE_MS = 1000;
 
 /** `lightpath init --agent <agent>`. Returns the exit code. Running it twice changes nothing. */
 export async function init(options: InitOptions): Promise<number> {
@@ -362,11 +366,17 @@ export async function init(options: InitOptions): Promise<number> {
   if (options.warm) {
     const { command, args } = mcpCommand(version, platform);
     const spec = `${PACKAGE}@${version}`;
-    out(`npx       installing ${spec} for the server's first start...`);
-    const w = await options.warm(command, npxVersionArgs(command, args) as string[], {
-      cwd,
-      env: { ...process.env, npm_config_prefer_offline: 'true' },
-    });
+    // QA 0.1.8 p2: the install line only while npx is still busy, not when it already has the spec.
+    const notice = setTimeout(
+      () => out(`npx       installing ${spec} for the server's first start...`),
+      INSTALL_NOTICE_MS,
+    );
+    const w = await options
+      .warm(command, npxVersionArgs(command, args) as string[], {
+        cwd,
+        env: { ...process.env, npm_config_prefer_offline: 'true' },
+      })
+      .finally(() => clearTimeout(notice));
     broken = brokenNpxDir(w.stderr);
     const s = (w.ms / 1000).toFixed(1);
     if (w.ok) out(`ready     npx has ${spec} (${s} s)`);
@@ -374,7 +384,7 @@ export async function init(options: InitOptions): Promise<number> {
       out(`note      npx is still installing ${spec} after ${s} s and keeps going in the background.`);
     else if (broken) {
       out(`failed    npx's folder ${broken} has no package.json (an install that was stopped part way).`);
-      out(`Remove it, then run lightpath init again: ${removeDirCommand(broken)}`);
+      out(`Remove it, then run ${CLI} init --agent ${agent} again: ${removeDirCommand(broken)}`);
     } else {
       const tail = w.stderr.trim().split(/\r?\n/).slice(-2).join(' | ');
       out(
@@ -387,7 +397,7 @@ export async function init(options: InitOptions): Promise<number> {
       ? 'Some files need a hand edit (above).'
       : broken
         ? 'Remove the npx folder (above) before you restart your agent.'
-        : `Done. Restart ${setup?.name ?? 'your MCP client'} so it loads the server, then run lightpath doctor.`,
+        : `Done. Restart ${setup?.name ?? 'your MCP client'} so it loads the server, then run: ${CLI} doctor`,
   );
   return failed || broken ? 1 : 0;
 }

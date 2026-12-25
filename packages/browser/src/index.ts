@@ -1,6 +1,7 @@
 export { BrowserCollector, type CollectorOptions } from './collector.js';
 export {
   heldLock,
+  INSTALL_CHROMIUM,
   type LaunchOptions,
   launchBrowser,
   launchPersistent,

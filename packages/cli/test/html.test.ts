@@ -295,6 +295,21 @@ describe('openTrace against a daemon', () => {
     expect(rows(page, 'src/config.ts').get(8)?.status).toBe('not run');
   });
 
+  // QA 0.1.8 p5: a background poll after the click is newer, but "last" is the click (D-184).
+  it('"last" opens the newest click, not a newer background request', async () => {
+    const poll: Trace = {
+      ...trace,
+      id: 't_pollpollpoll',
+      origin: 'backend',
+      label: 'GET /api/exports/exp-3/progress',
+      startedAt: Date.now() + 1000,
+    };
+    daemon.store.put(poll);
+    const out: string[] = [];
+    expect(await openTrace({ cwd: root, version: '9.9.9', open: false, out: (l) => out.push(l) })).toBe(0);
+    expect(out).toEqual([join(root, '.lightpath', 'html', `${trace.id}.html`)]);
+  });
+
   it('does not open the file with open: false, and refuses a bad or missing id', async () => {
     const opened: string[] = [];
     const err: string[] = [];
@@ -319,7 +334,7 @@ describe('openTrace against a daemon', () => {
       expect(await openTrace({ cwd: empty, version: '9.9.9', err: (l) => err.push(l), out: () => {} })).toBe(
         1,
       );
-      expect(err.join('\n')).toContain('lightpath dev -- <your dev command>');
+      expect(err.join('\n')).toContain('npx @lightpath-dev/cli dev -- <your dev command>');
       expect(existsSync(join(empty, '.lightpath'))).toBe(false);
     } finally {
       await rm(empty, { recursive: true, force: true });

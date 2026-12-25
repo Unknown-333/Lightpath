@@ -180,7 +180,14 @@ export async function main(argv: string[]): Promise<number> {
       result = tryDemo({ open: !argv.includes('--no-open'), version: VERSION });
     });
 
-  cli.help();
+  // cac prints "(default: true)" after each --no-<x> flag, which reads as if the flag were on by
+  // default (QA 0.1.8 p1). Those flags are off unless given; the actions read them from argv.
+  cli.help((sections) =>
+    sections.map((s) => ({
+      ...s,
+      body: s.body.replace(/^(\s*--no-\S+.*?) \(default: true\)$/gm, '$1'),
+    })),
+  );
   cli.version(VERSION);
   cli.parse(argv, { run: false });
   if (!cli.matchedCommand && !cli.options.help && !cli.options.version) {

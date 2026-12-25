@@ -6,6 +6,7 @@ import { dirname, posix, resolve, win32 } from 'node:path';
 import { heldLock, lockMessage } from '@lightpath-dev/browser';
 import pc from 'picocolors';
 import { ConfigError, loadConfig } from './config.js';
+import { CLI } from './init.js';
 
 /**
  * The saved browser profile's folder for one project (D-158): in the user's cache folder, outside
@@ -62,7 +63,7 @@ export async function profileCommand(
   locate: (projectDir: string) => string = profileDir,
 ): Promise<number> {
   if (action !== 'clear') {
-    say(pc.red(`unknown profile action${action ? ` "${action}"` : ''}. Usage: lightpath profile clear`));
+    say(pc.red(`unknown profile action${action ? ` "${action}"` : ''}. Usage: ${CLI} profile clear`));
     return 1;
   }
   let configPath: string | undefined;

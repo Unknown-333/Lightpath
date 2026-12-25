@@ -1,10 +1,24 @@
 import { chmod, lstat, mkdir, readFile, readlink, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, type BrowserContext, chromium } from 'playwright-core';
 
 /** Installed browsers first, so users don't download one; Playwright's own Chromium last. */
 const CHANNELS: readonly (string | undefined)[] = ['chrome', 'msedge', undefined];
+
+/**
+ * The command that installs the Chromium this playwright-core looks for. Each Playwright version
+ * wants its own Chromium build, so a bare `npx playwright install chromium` (today's Playwright)
+ * downloads one this version doesn't find.
+ */
+export const INSTALL_CHROMIUM = `npx playwright@${
+  (createRequire(import.meta.url)('playwright-core/package.json') as { version: string }).version
+} install chromium`;
+/** The fix line when no Chromium-based browser starts. */
+const NO_BROWSER_FIX = `Install Google Chrome or Microsoft Edge, or run: ${INSTALL_CHROMIUM}`;
+/** The fix for a saved profile that can't be used (D-158). */
+const CLEAR_PROFILE = 'npx @lightpath-dev/cli profile clear';
 
 export interface LaunchOptions {
   headless?: boolean;
@@ -24,8 +38,7 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
     }
   }
   throw new Error(
-    `Lightpath couldn't start a Chromium-based browser. Tried:\n  ${tried.join('\n  ')}\n` +
-      'Install Google Chrome or Microsoft Edge, or run: npx playwright install chromium',
+    `Lightpath couldn't start a Chromium-based browser. Tried:\n  ${tried.join('\n  ')}\n${NO_BROWSER_FIX}`,
   );
 }
 
@@ -59,7 +72,7 @@ export async function launchPersistent(
   if (pinned && options.channel && channelName(options.channel) !== pinned) {
     throw new Error(
       `The saved browser profile in ${userDataDir} was made with ${pinned}, not ${options.channel}. ` +
-        'Start over with a new profile: lightpath profile clear',
+        `Start over with a new profile: ${CLEAR_PROFILE}`,
     );
   }
   const channels = pinned
@@ -93,12 +106,11 @@ export async function launchPersistent(
   if (pinned) {
     throw new Error(
       `The saved browser profile in ${userDataDir} was made with ${pinned}, and it didn't start:\n  ${tried.join('\n  ')}\n` +
-        `Lightpath doesn't switch to another browser, because it can't read this one's cookies. Install ${pinned} again, or start over with a new profile: lightpath profile clear`,
+        `Lightpath doesn't switch to another browser, because it can't read this one's cookies. Install ${pinned === PLAYWRIGHT_CHROMIUM ? `it again (${INSTALL_CHROMIUM})` : `${pinned} again`}, or start over with a new profile: ${CLEAR_PROFILE}`,
     );
   }
   throw new Error(
-    `Lightpath couldn't start a Chromium-based browser. Tried:\n  ${tried.join('\n  ')}\n` +
-      'Install Google Chrome or Microsoft Edge, or run: npx playwright install chromium',
+    `Lightpath couldn't start a Chromium-based browser. Tried:\n  ${tried.join('\n  ')}\n${NO_BROWSER_FIX}`,
   );
 }
 

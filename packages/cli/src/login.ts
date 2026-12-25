@@ -3,8 +3,9 @@ import { createInterface } from 'node:readline';
 import { heldLock, launchPersistent, lockMessage, type PersistentLauncher } from '@lightpath-dev/browser';
 import { findDiscovery } from '@lightpath-dev/daemon';
 import pc from 'picocolors';
-import { ConfigError, loadConfig } from './config.js';
+import { CONFIG_FILE, ConfigError, loadConfig } from './config.js';
 import { toShellCommand } from './env.js';
+import { CLI } from './init.js';
 import { profileDir, projectDirOf } from './profile.js';
 import { waitForUrl } from './ready.js';
 
@@ -49,7 +50,7 @@ export async function login(options: LoginOptions): Promise<number> {
   if (!raw) {
     out(
       pc.red(
-        'no URL to open. Give the sign-in page: lightpath login http://localhost:5173/login (or set "url" in lightpath.config.json)',
+        `no URL to open. Give the sign-in page: ${CLI} login http://localhost:5173/login (or set "url" in ${CONFIG_FILE})`,
       ),
     );
     return 1;
@@ -131,13 +132,11 @@ async function signInOnce(
     // Closing the context is what writes the cookies to the profile.
     await context.close().catch(() => {});
   }
-  out(
-    `saved. lightpath dev opens this sign-in when "profile" is true. Delete it with: lightpath profile clear`,
-  );
+  out(`saved. lightpath dev opens this sign-in when "profile" is true. Delete it with: ${CLI} profile clear`);
   if (!profileOn) {
     out(
       pc.yellow(
-        '"profile" is not on in lightpath.config.json, so lightpath dev starts signed out. Turn it on: lightpath init --profile',
+        `"profile" is not on in ${CONFIG_FILE}, so lightpath dev starts signed out. Turn it on: ${CLI} init --profile`,
       ),
     );
   }
