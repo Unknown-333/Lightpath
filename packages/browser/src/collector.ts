@@ -933,11 +933,17 @@ export class BrowserCollector {
       // a navigation: a read inside a held navigation deadlocks (ADR 0003); beforeunload covers it.
       // Only the action's first tagged request is read (D-128): later ones never wait for a read.
       // A follow-up is never read: its window is after the click's code (D-164).
+      let send: (() => void) | undefined;
       if (type !== 'navigation' && !followUp && !this.#readBefore.has(traceId)) {
         this.#readBefore.add(traceId);
-        await this.#readBeforeRequest(traceId, leaving);
+        send = await this.#readBeforeRequest(traceId, leaving);
       }
-      await route.continue({ headers: { ...request.headers(), [TRACE_HEADER]: traceId } });
+      try {
+        await route.continue({ headers: { ...request.headers(), [TRACE_HEADER]: traceId } });
+      } finally {
+        // D-179: the read goes to the daemon only after the request went on.
+        send?.();
+      }
       return;
     }
     await route.continue();
@@ -1037,7 +1043,10 @@ export class BrowserCollector {
    * Sending inside the hold kept the request back 165 to 246 ms on a Next.js Turbopack page
    * (measured, take 6 to 8 ms), long enough that two requests of one click no longer overlapped.
    */
-  async #readBeforeRequest(traceId: TraceId, leaving: { method: string; path: string }): Promise<void> {
+  async #readBeforeRequest(
+    traceId: TraceId,
+    leaving: { method: string; path: string },
+  ): Promise<(() => void) | undefined> {
     const startedAt = performance.now();
     let coverage: ScriptCoverage[];
     try {
@@ -1052,12 +1061,14 @@ export class BrowserCollector {
     const at = Date.now();
     // D-179: a long hold can keep this request from running alongside the action's others.
     const before = readMs >= HELD_NOTE_MS ? { ...leaving, heldMs: Math.round(readMs) } : leaving;
-    // setImmediate: #emit's first part runs at once when called (it reads sources and maps before
-    // its first await), which kept route.continue waiting 450 ms (measured). After a turn of the
-    // event loop the request has gone on.
-    const sent = new Promise<void>((resolve) => setImmediate(resolve)).then(() =>
-      this.#emit('action', coverage, at, traceId, before),
-    );
+    // The send starts only once the request went on (`go`, called by #onRoute after
+    // route.continue): #emit's first part runs at once when called (it reads sources and maps
+    // before its first await), and inside the hold it kept the request back 450 ms (measured).
+    let go: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const sent = released.then(() => this.#emit('action', coverage, at, traceId, before));
     const logged = sent.then(
       () =>
         this.#log(
@@ -1069,6 +1080,7 @@ export class BrowserCollector {
         ),
     );
     this.#beforeSends.set(traceId, logged);
+    return go;
   }
 
   /**

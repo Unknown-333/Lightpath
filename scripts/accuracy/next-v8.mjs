@@ -282,9 +282,41 @@ function compareMarks(id, counts) {
   return out;
 }
 
+/**
+ * Asks every process to write its coverage, then waits until each one that has answered before says
+ * it wrote this round (lib/v8-take.cjs writes `<trigger>.<pid>` right after v8.takeCoverage). A fixed
+ * sleep let a slow process's file of the round before land in the next scenario on Linux and macOS
+ * (CI), which then showed other scenarios' lines.
+ */
+let processes = 0;
 async function takeAll(trigger, n) {
   writeFileSync(trigger, String(n));
-  await sleep(400);
+  const dir = dirname(trigger);
+  const name = `${trigger.slice(dir.length + 1)}.`;
+  const deadline = Date.now() + 5000;
+  let stableSince = Date.now();
+  let last = -1;
+  await sleep(100);
+  while (Date.now() < deadline) {
+    const markers = readdirSync(dir).filter((f) => f.startsWith(name));
+    const done = markers.every((f) => {
+      try {
+        return readFileSync(join(dir, f), 'utf8') === String(n);
+      } catch {
+        return false;
+      }
+    });
+    if (markers.length !== last) {
+      last = markers.length;
+      stableSince = Date.now();
+    }
+    // Every process seen so far has written this round, and no new one turned up for 500 ms.
+    if (done && markers.length >= Math.max(1, processes) && Date.now() - stableSince >= 500) {
+      processes = markers.length;
+      return;
+    }
+    await sleep(50);
+  }
 }
 
 const report = {};
@@ -292,6 +324,7 @@ let disagreements = 0;
 for (const variant of variants) {
   const dir = mkdtempSync(join(tmpdir(), 'lp-next-v8-'));
   const trigger = join(dir, 'take');
+  processes = 0;
   writeFileSync(trigger, '0');
   const t0 = Date.now();
   const next = await startNext(variant, {
