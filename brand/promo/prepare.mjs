@@ -12,7 +12,7 @@ const repo = join(here, '..', '..');
 const pub = join(here, 'public');
 
 /** The one line of `arr` that matches `re`; stops the build if there is none. */
-function line(arr, re, where) {
+export function line(arr, re, where) {
   const hit = arr.find((l) => re.test(l));
   if (hit === undefined) throw new Error(`${where} has no line matching ${re}`);
   return hit;
@@ -125,7 +125,7 @@ function invoices() {
   };
 }
 
-function lockup() {
+export function lockup() {
   const svg = (f) => readFileSync(join(repo, 'brand/logo/svg', f), 'utf8');
   const inner = (s) =>
     s

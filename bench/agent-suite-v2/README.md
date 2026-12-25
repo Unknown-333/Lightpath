@@ -22,4 +22,8 @@ Spec: `SPEC.md` (with the owner's amendment 1). Pick rule and amendments: `SELEC
 node bench/agent-suite-v2/prove.mjs --runs 3
 # Difficulty check (only after the owner approves): one capped without-run per bug
 node bench/agent-suite/run.mjs --suite v2 --bug v01 --condition without --run 1 --max-steps 6
+# Signed-in start (D-170, tududi bugs only, opt-in): the harness signs in before the agent; no agent in the dry run
+node bench/agent-suite-v2/signed-in-dry.mjs --bug v01
 ```
+
+`--signed-in` (D-170) is off by default, so Steps 4 and 5 still reproduce as they ran. A run with it needs an approved rule; `STEP6-RULE.md` is a draft the owner has not approved.

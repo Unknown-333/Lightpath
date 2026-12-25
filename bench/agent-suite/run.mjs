@@ -16,6 +16,14 @@ import {
 import { appendFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import * as v2apps from '../agent-suite-v2/lib/apps.mjs';
+// D-170 begin
+import {
+  clearProfile,
+  lightpathParts,
+  pinSessionSecret,
+  startSignedIn,
+} from '../agent-suite-v2/lib/signin.mjs';
+// D-170 end
 import {
   AGENT_TIMEOUT_MS,
   agentConfig,
@@ -129,8 +137,21 @@ if (suite === 'v2') {
       actual: { pageUrl: app.WEB_URL, readyButton: 'Try the demo' },
     }[app.APP.name],
   };
+  // D-170 begin
+  if (args['signed-in'] && app.APP.name === 'tududi') {
+    // Opt-in signed-in start (D-170): `with` opens the trial's saved profile.
+    SUITES.v2.lightpathConfig.profile = true;
+    SUITES.v2.signedInApp = app;
+  }
+  // D-170 end
 }
 const S = SUITES[suite];
+// D-170 begin
+if (args['signed-in'] && !S.signedInApp) {
+  console.error('--signed-in works for suite v2 tududi bugs only (D-170)');
+  process.exit(2);
+}
+// D-170 end
 const { assertPortsFree, cleanupTrial, createTrial, prepareTemplate, typecheck, runCheck } = S;
 const bugsDir = resolve(args['bugs-dir'] ?? S.bugsDir);
 const bugDir = join(bugsDir, bug);
@@ -223,6 +244,23 @@ async function main() {
       ...(typeof folded === 'string' ? { initialCommit: folded } : {}),
     };
   }
+  // D-170 begin
+  let parts = null;
+  if (S.signedInApp) {
+    pinSessionSecret();
+    parts = await lightpathParts(lightpath ?? prepareLightpath(log));
+    const logFile = join(outDir, 'signin-app.log');
+    record.signedInStart = await startSignedIn({
+      trialDir,
+      condition,
+      app: S.signedInApp,
+      parts,
+      logFile,
+      log,
+    });
+    S.afterInit(trialDir);
+  }
+  // D-170 end
   const config = writeAgentFiles(trialDir, condition, { lightpathServer });
   record.denyGlobs = checkDenyConversion(agentConfig(condition, { lightpathServer }));
   record.agentConfig = config;
@@ -238,6 +276,9 @@ async function main() {
   if (args['dry-run']) {
     log(`dry run: trial ${trialDir}, ${record.denyGlobs} deny globs, prompt ${outDir}\\prompt.txt`);
     writeFileSync(join(outDir, 'dry-run.json'), `${JSON.stringify(record, null, 2)}\n`);
+    // D-170 begin
+    if (parts) await clearProfile(trialDir, parts);
+    // D-170 end
     return;
   }
 
@@ -269,6 +310,9 @@ async function main() {
     await sleep(2000);
   }
   record.cleanup = cleanupTrial(trialDir, agentStartIso);
+  // D-170 begin
+  if (parts) record.profileAfter = await clearProfile(trialDir, parts, { waitMs: 20_000 });
+  // D-170 end
   record.wallMs = agent.wallMs;
   record.exitCode = agent.exitCode;
   record.timedOut = agent.timedOut;
@@ -353,6 +397,10 @@ async function main() {
       `harness: a process the harness did not start held ${suite === 'shop' ? 'a shop port' : 'an app port'}`,
     );
   if (agent.timedOut) voidReasons.push('timeout');
+  // D-170 begin
+  if (record.profileAfter && (record.profileAfter.exit !== 0 || record.profileAfter.left))
+    voidReasons.push('harness: the saved profile or its lock was left after the trial (D-170)');
+  // D-170 end
   if (record.outsidePaths.length > 0)
     voidReasons.push(`read outside the trial folder (${record.outsidePaths.length})`);
   record.void = voidReasons.length > 0;

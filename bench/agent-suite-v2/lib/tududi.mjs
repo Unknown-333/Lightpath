@@ -270,6 +270,25 @@ export function cleanupTrial(dir, startedAtIso) {
 const requireFromBrowser = createRequire(join(REPO_DIR, 'packages', 'browser', 'package.json'));
 class CheckFailure extends Error {}
 
+/**
+ * Signs `page` in as the dev user and past the first-run welcome screen. Returns whether the
+ * welcome screen showed. Used by the checks' `kit.page()` and by D-170's signed-in start.
+ */
+export async function signInPage(page) {
+  await page.goto(`${WEB_URL}/login`);
+  await page.fill('input[type="email"]', USER.email);
+  await page.fill('input[type="password"]', USER.password);
+  await page.click('button[type="submit"]');
+  await page.waitForURL((u) => !/login/.test(u.pathname));
+  await page.waitForLoadState('networkidle').catch(() => {});
+  const welcome = /welcome/.test(page.url());
+  if (welcome) {
+    await page.getByRole('button', { name: /let's start/i }).click();
+    await page.waitForURL((u) => !/welcome/.test(u.pathname));
+  }
+  return welcome;
+}
+
 /** Helpers every real-app check gets. Checks test behaviour (API responses, rendered text). */
 function makeKit(state) {
   let cookie = '';
@@ -315,16 +334,7 @@ function makeKit(state) {
       const context = await state.browser.newContext({ serviceWorkers: 'block' });
       const page = await context.newPage();
       page.setDefaultTimeout(15_000);
-      await page.goto(`${WEB_URL}/login`);
-      await page.fill('input[type="email"]', USER.email);
-      await page.fill('input[type="password"]', USER.password);
-      await page.click('button[type="submit"]');
-      await page.waitForURL((u) => !/login/.test(u.pathname));
-      await page.waitForLoadState('networkidle').catch(() => {});
-      if (/welcome/.test(page.url())) {
-        await page.getByRole('button', { name: /let's start/i }).click();
-        await page.waitForURL((u) => !/welcome/.test(u.pathname));
-      }
+      await signInPage(page);
       return page;
     },
     /** multipart/form-data POST as the dev user: { fields, file: { field, name, type, content } }. */
