@@ -1,8 +1,8 @@
 // server/services/ledger.ts as the editor shows it: getSummary (14-28), a fold, markPaid (38-46,
 // then 38-47 once the fix is typed at line 45). A line the light reached is lit pink; a line it
 // passed over fades. The code text itself is never blurred, tinted or moved off its grid.
-import { HAIR, INDIGO, INDIGO_TINT, LAND, life, MONO, MOVE, MUTED, mix, PINK, ramp } from './motion.js';
-import { LINE_H, lineState, lineY, T } from './scene.js';
+import { HAIR, INDIGO, INDIGO_TINT, LAND, lerp, life, MONO, MOVE, MUTED, mix, PAPER, PINK, PINK_TINT, ramp } from './motion.js';
+import { lineBox, lineState, T } from './scene.js';
 import story from './story.json';
 
 const KEYWORDS = new Set([
@@ -35,24 +35,63 @@ const STYLE = {
   ws: {},
 };
 
-function Code({ src }) {
-  return tokens(src).map(([s, k], i) => (
-    <span key={i} style={STYLE[k]}>
-      {s}
-    </span>
-  ));
+/** Where each wrapped row's text sits in the original line, as [start, end) character ranges. */
+function rowRanges(line, rows) {
+  const out = [];
+  let at = 0;
+  for (const r of rows) {
+    const body = r.trimStart();
+    const s = line.indexOf(body, at);
+    out.push([s, s + body.length, r.length - body.length]);
+    at = s + body.length;
+  }
+  return out;
+}
+
+/** One code line, coloured by its own tokens, drawn as its wrapped rows (hanging indent), up to `limit` characters. */
+function CodeRows({ line, rows, rowH, limit = Infinity }) {
+  const toks = [];
+  let p = 0;
+  for (const [s, k] of tokens(line)) {
+    toks.push([p, p + s.length, s, k]);
+    p += s.length;
+  }
+  return rowRanges(line, rows).map(([s, e, pad], i) => {
+    const end = Math.min(e, limit);
+    return (
+      <div key={i} style={{ height: rowH, lineHeight: `${rowH}px`, whiteSpace: 'pre' }}>
+        {i > 0 ? ' '.repeat(pad) : line.slice(0, Math.min(s, limit))}
+        {toks
+          .filter(([a, b]) => b > s && a < end)
+          .map(([a, b, str, k], j) => (
+            <span key={j} style={STYLE[k]}>
+              {str.slice(Math.max(0, s - a), Math.min(str.length, end - a))}
+            </span>
+          ))}
+      </div>
+    );
+  });
 }
 
 export function CodePanel({ S, t }) {
-  const { code } = S.L;
+  const { L } = S;
+  const { code } = L;
   const font = code.font;
+  const rowH = code.rowH;
   const inserted = ramp(t, T.insert[0], T.insert[1], MOVE);
   const typed = ramp(t, T.type[0], T.type[1], (x) => x);
   const fixText = story.code.fixLine;
   const typedN = Math.round(fixText.length * typed);
-  // markPaid as the fixed file numbers it; before the fix is typed, line 45 has no height and the two lines after it show 45 and 46.
+  // markPaid as the fixed file numbers it; before the fix is typed, line 45 has no height and the
+  // two lines after it show 45 and 46. Until the camera goes to the fix, only getSummary is on
+  // screen; then the panel opens down to markPaid.
   const lines = [...story.code.getSummary, ...story.code.markPaidFixed];
-  const bottom = lineY(S.L, 47, inserted) + LINE_H / 2 + 24;
+  const open = ramp(t, T.toFix, T.toFix + 0.7, MOVE);
+  const mpIn = ramp(t, T.toFix + 0.2, T.toFix + 0.8);
+  const end28 = lineBox(L, 28);
+  const short = end28.top + end28.h + 22;
+  const full = lineBox(L, 'end', inserted).top + 22;
+  const bottom = lerp(short, full, open);
   const fade = 1 - ramp(t, T.fadeApp[0], T.fadeApp[1], MOVE);
   const lane = code.lane;
   const rowW = code.w;
@@ -91,14 +130,24 @@ export function CodePanel({ S, t }) {
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: 22 }}>
         {lines.map(({ n, l }) => {
           const isFix = n === 45;
-          const y = lineY(S.L, n, inserted) - code.y;
+          const box = lineBox(L, n, inserted);
           const st = lineState(S, n, t);
-          const open = isFix ? inserted : 1;
           const shown = n >= 46 && inserted < 0.5 ? n - 1 : n;
-          const src = isFix ? (t < T.type[1] ? fixText.slice(0, typedN) : fixText) : l;
+          const src = isFix ? fixText : l;
           return (
-            <div key={n} style={{ position: 'absolute', left: 0, width: rowW, top: isFix ? lineY(S.L, 44) - code.y + LINE_H / 2 : y - LINE_H / 2, height: LINE_H * open, overflow: 'hidden' }}>
-              {/* the light's wash: wipes in from the lane */}
+            <div
+              key={n}
+              style={{
+                position: 'absolute',
+                left: 0,
+                width: rowW,
+                top: box.top - code.y,
+                height: box.h,
+                overflow: 'hidden',
+                opacity: n >= 38 ? mpIn : 1,
+              }}
+            >
+              {/* the light's wash: wipes in from the lane, one solid band per line */}
               <div
                 style={{
                   position: 'absolute',
@@ -111,14 +160,14 @@ export function CodePanel({ S, t }) {
                   transformOrigin: 'left center',
                 }}
               />
-              {isFix ? <div style={{ position: 'absolute', left: lane, right: 0, top: 3, bottom: 3, background: `rgba(43,38,132,${0.05 * edit})` }} /> : null}
+              {isFix ? <div style={{ position: 'absolute', left: lane, right: 0, top: 0, bottom: 0, background: `rgba(43,38,132,${0.05 * edit})` }} /> : null}
               <div
                 style={{
                   position: 'absolute',
                   right: rowW - code.nums,
                   top: 0,
-                  height: LINE_H,
-                  lineHeight: `${LINE_H}px`,
+                  height: rowH,
+                  lineHeight: `${rowH}px`,
                   font: `400 ${Math.round(font * 0.8)}px ${MONO}`,
                   color: mix(INDIGO_TINT, PINK, st.lit),
                   opacity: 1 - 0.55 * st.dim,
@@ -133,18 +182,21 @@ export function CodePanel({ S, t }) {
                   left: code.text,
                   right: 0,
                   top: 0,
-                  height: LINE_H,
-                  lineHeight: `${LINE_H}px`,
                   font: `400 ${font}px ${MONO}`,
-                  whiteSpace: 'pre',
                   opacity: 1 - 0.74 * st.dim,
-                  maskImage: 'linear-gradient(to right, black calc(100% - 90px), transparent calc(100% - 12px))',
-                  WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 90px), transparent calc(100% - 12px))',
                 }}
               >
-                <Code src={src} />
+                <CodeRows line={src} rows={L.rows[n]} rowH={rowH} limit={isFix && t < T.type[1] ? typedN : Infinity} />
                 {isFix && caret ? (
-                  <span style={{ display: 'inline-block', width: 3, height: font * 1.15, marginLeft: 1, verticalAlign: 'middle', background: INDIGO }} />
+                  <span
+                    style={{
+                      position: 'absolute',
+                      ...caretAt(src, L.rows[n], typedN, rowH, font, t < T.type[1]),
+                      width: 3,
+                      height: font * 1.15,
+                      background: INDIGO,
+                    }}
+                  />
                 ) : null}
               </div>
             </div>
@@ -155,11 +207,12 @@ export function CodePanel({ S, t }) {
           style={{
             position: 'absolute',
             left: code.text,
-            top: lineY(S.L, 28) + LINE_H / 2 - code.y,
-            height: LINE_H,
-            lineHeight: `${LINE_H}px`,
+            top: lineBox(L, 'fold').top - code.y,
+            height: rowH,
+            lineHeight: `${rowH}px`,
             font: `400 ${font}px ${MONO}`,
             color: INDIGO_TINT,
+            opacity: mpIn,
           }}
         >
           ⋯
@@ -169,42 +222,60 @@ export function CodePanel({ S, t }) {
   );
 }
 
-/** The real trace line, set beside the gap: "getSummary 14-28 ×1 not run: 16-27", later the compare run's "now runs 16-27". */
+/** Where the caret sits after `n` typed characters of a wrapped line. */
+function caretAt(line, rows, n, rowH, font, typing) {
+  const ranges = rowRanges(line, rows);
+  const at = typing ? n : line.length;
+  let i = ranges.findIndex(([s, e]) => at <= e);
+  if (i < 0) i = ranges.length - 1;
+  const [s, , pad] = ranges[i];
+  const col = (i > 0 ? pad : s) + Math.max(0, at - s);
+  return { left: col * font * 0.6 + 1, top: i * rowH + (rowH - font * 1.15) / 2 };
+}
+
+/** The real trace line, set as a solid chip beside the dim block: "getSummary 14-28 ×1 not run: 16-27", later "getSummary: now runs 16-27". */
 export function TraceLabel({ S, t }) {
-  const { code } = S.L;
-  const wide = S.L.shape === 'wide';
-  const size = wide ? 25 : 26;
+  const { L } = S;
+  const { code } = L;
+  const wide = L.shape === 'wide';
+  const size = wide ? 25 : 22;
   const [head, tail] = story.getSummary.split(/ (?=not run: )/);
   const [h2, t2] = story.after.nowRuns.split(/ (?=now runs )/);
   const one = life(t, T.label, T.reset[0], 0.7, 0.4);
   const two = life(t, T.L28b - 0.55, T.fadeApp[0], 0.4, 0.5);
-  // set straight on the code, beside the short lines at the foot of the block, so it covers no code
-  const x = code.x + (wide ? 590 : 214);
-  const y = wide ? (lineY(S.L, 25) + lineY(S.L, 26)) / 2 : (lineY(S.L, 24) + lineY(S.L, 25)) / 2;
-  const chip = (k, a, b, bColor) =>
+  // beside the short lines at the foot of the block (25-26 wide, 24-25 tall): it covers no code text
+  const a = lineBox(L, wide ? 25 : 24);
+  const b = lineBox(L, wide ? 26 : 25);
+  const x = code.x + (wide ? 600 : code.text + 7 * code.font * 0.6);
+  const y = (a.top + b.top + b.h) / 2;
+  const chip = (k, p, q, qColor) =>
     k > 0 ? (
       <div
         style={{
           position: 'absolute',
           left: x,
-          top: y - 24 + (1 - LAND(Math.min(1, k * 1.2))) * 8,
-          height: 48,
+          top: y - size * 1.2 + (1 - LAND(Math.min(1, k * 1.2))) * 8,
+          height: size * 2.4,
+          padding: `0 ${size * 0.8}px`,
           display: 'flex',
           alignItems: 'center',
           gap: size * 0.6,
+          borderRadius: size * 0.55,
+          background: INDIGO,
+          boxShadow: '0 10px 24px -12px rgba(43,38,132,0.6)',
           font: `400 ${size}px ${MONO}`,
           whiteSpace: 'pre',
           opacity: k,
         }}
       >
-        <span style={{ color: MUTED }}>{a}</span>
-        <span style={{ color: bColor, fontWeight: 600 }}>{b}</span>
+        <span style={{ color: INDIGO_TINT }}>{p}</span>
+        <span style={{ color: qColor, fontWeight: 600 }}>{q}</span>
       </div>
     ) : null;
   return (
     <>
-      {chip(one, head, tail, INDIGO)}
-      {chip(two, h2, t2, PINK)}
+      {chip(one, head, tail, PAPER)}
+      {chip(two, h2, t2, PINK_TINT)}
     </>
   );
 }

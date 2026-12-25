@@ -4,50 +4,10 @@
 // and time; the drawing is in the .jsx files.
 import { CRUISE, clamp, LAND, lerp, LINEAR, MOVE, Route, ramp, schedule, springTrack } from './motion.js';
 
-export const FPS = 60;
-export const LENGTH = 29.5;
+import story from './story.json';
+import { FPS, LENGTH, T } from './timing.js';
 
-// The beats, in seconds (README.md has the shot list).
-export const T = {
-  line1: [0.3, 3.0],
-  pointerIn: [0.25, 1.35],
-  press: 1.45,
-  paid: 1.95,
-  toast: [2.0, 4.4],
-  born: 1.5,
-  lift: 3.0,
-  line2: [3.25, 5.5],
-  L14: 5.9,
-  L15: 6.6,
-  arc: [6.85, 8.3],
-  label: 9.0,
-  toFix: 15.0,
-  insert: [15.8, 16.15],
-  type: [16.25, 17.35],
-  wide: 17.8,
-  reset: [17.95, 18.5],
-  rowReset: 18.3,
-  pointer2: [18.25, 18.85],
-  press2: 18.95,
-  paid2: 19.25,
-  toast2: [19.3, 21.6],
-  born2: 19.1,
-  L14b: 20.25,
-  L28b: 21.85,
-  L47b: 22.45,
-  card: 23.95,
-  tick: [23.95, 24.6],
-  end: 25.1,
-  fadeApp: [25.2, 25.9],
-  dot: 25.95,
-  draw: [25.95, 26.75],
-  wordmark: 26.7,
-  tagline: 27.0,
-  install: 27.25,
-  repo: 27.5,
-};
-
-export const LINE_H = 48;
+export { FPS, LENGTH, T };
 
 function layout(shape) {
   if (shape === 'wide') {
@@ -62,12 +22,13 @@ function layout(shape) {
     });
     const rowC = app.rows.y + app.rows.h / 2;
     const req = { x: 1590, y: rowC - 28, size: 28 };
-    const code = { x: 2330, w: 1300, title: 58, pad: 18, lane: 34, nums: 112, text: 136, arcX: 2195, font: 26 };
-    code.y = rowC - code.title - code.pad - LINE_H / 2;
+    // wide enough for the longest line (line 16, 98 characters): no line runs off the edge
+    const code = { x: 2330, w: 1740, title: 58, pad: 18, lane: 34, nums: 112, text: 136, arcX: 2195, font: 26, rowH: 48, wrap: 200 };
+    code.y = rowC - code.title - code.pad - code.rowH / 2;
     const frame = { W: 1920, H: 1080 };
     const words = { y: 78, size: 46 };
     const end = { x: 750, y: 440, lockW: 640 };
-    return { shape, app, req, code, frame, words, end, rowC };
+    return withLines({ shape, app, req, code, frame, words, end, rowC });
   }
   // the tall page is narrower, so the camera can hold it closer and its rows read on a phone
   const app = { x: 100, y: 0, w: 800, h: 980, bar: 48, side: 0, wide: false };
@@ -80,24 +41,58 @@ function layout(shape) {
     toast: { x: 400, y: 925 },
   });
   const rowC = app.rows.y + app.rows.h / 2;
-  const code = { x: 110, w: 780, title: 58, pad: 18, lane: 44, nums: 94, text: 110, arcX: 118, font: 28 };
+  // long lines soft-wrap at 37 characters with a hanging indent; the hero holds the code at 40 px or more
+  const code = { x: 128, w: 745, title: 58, pad: 14, lane: 24, nums: 64, text: 76, arcX: 132, font: 28, rowH: 37, wrap: 39 };
   code.y = 1230;
   const req = { x: code.x + code.lane + 34, y: 1142, size: 26 };
   const frame = { W: 1080, H: 1920 };
   const words = { y: 300, size: 52 };
   const end = { x: 500, y: 560, lockW: 700 };
-  return { shape, app, req, code, frame, words, end, rowC };
+  return withLines({ shape, app, req, code, frame, words, end, rowC });
 }
 
-/** World y of code line n (14-28 getSummary, 38-47 markPaid; the fold row sits between). */
-export function lineY(L, n, inserted = 1) {
-  const top = L.code.y + L.code.title + L.code.pad + LINE_H / 2;
-  if (n <= 28) return top + (n - 14) * LINE_H;
-  const mp = top + 16 * LINE_H; // 15 lines, then the fold row
-  if (n <= 44) return mp + (n - 38) * LINE_H;
-  // lines after the fix line move down as it opens
-  return mp + (n - 38 - (1 - inserted)) * LINE_H;
+/** Greedy word wrap at `cap` characters; rows after the first start 2 past the line's own indent. */
+export function wrapLine(src, cap) {
+  const indent = src.length - src.trimStart().length;
+  if (src.length <= cap) return [src];
+  const words = src.trimStart().split(' ');
+  const rows = [];
+  let row = ' '.repeat(indent);
+  for (const w of words) {
+    const empty = row.trim() === '';
+    if (!empty && row.length + 1 + w.length > cap) {
+      rows.push(row);
+      row = ' '.repeat(indent + 2) + w;
+    } else row += (empty ? '' : ' ') + w;
+  }
+  rows.push(row);
+  return rows;
 }
+
+/** Each code line's rows and box: getSummary 14-28, a fold row, markPaid 38-47 (45 is the fix). */
+function withLines(L) {
+  const { code } = L;
+  const src = Object.fromEntries([...story.code.getSummary, ...story.code.markPaidFixed].map(({ n, l }) => [n, l]));
+  L.rows = {};
+  for (const [n, l] of Object.entries(src)) L.rows[n] = wrapLine(l, code.wrap);
+  L.top = code.y + code.title + code.pad;
+  return L;
+}
+
+/** The box of code line n: top, height, centre. Lines after 45 move down as the fix line opens. */
+export function lineBox(L, n, inserted = 1) {
+  const { rowH } = L.code;
+  const h = (m) => (m === 'fold' ? rowH : L.rows[m].length * rowH * (m === 45 ? inserted : 1));
+  let y = L.top;
+  const order = [...range(14, 28), 'fold', ...range(38, 47)];
+  for (const m of order) {
+    if (m === n) return { top: y, h: h(m), c: y + h(m) / 2 };
+    y += m === 'fold' ? rowH : h(m);
+  }
+  if (n === 'end') return { top: y, h: 0, c: y };
+  throw new Error(`no line ${n}`);
+}
+export const lineY = (L, n, inserted = 1) => lineBox(L, n, inserted).c;
 
 function routes(L) {
   const { app, code, rowC } = L;
@@ -204,7 +199,8 @@ function build(shape) {
       const [x, y] = run.route.point(s);
       for (const n of [...range(14, 28), ...range(38, 47)]) {
         if (out[n]) continue;
-        if (Math.abs(y - lineY(L, n)) > LINE_H / 2 || y < lineY(L, n) - 1) continue;
+        const b = lineBox(L, n);
+        if (y < b.top + Math.min(10, b.h / 2) || y > b.top + b.h) continue;
         if (litSet.has(n) && x >= lane - 2) out[n] = { lit: t };
         else if (!litSet.has(n) && skipFrom !== undefined && s >= skipFrom) out[n] = { skip: t };
       }
@@ -218,23 +214,27 @@ function build(shape) {
   const appShot = wide
     ? { x: 950, y: 430, z: 1.36, sy: 610 }
     : { x: L.app.x + L.app.w / 2, y: L.app.h / 2, z: 1.2, sy: 978 };
-  const block = [
-    L.code.arcX - 40,
-    L.code.y - 30,
-    wide ? L.code.x + 1000 : L.code.x + L.code.w,
-    lineY(L, 28) + 50,
-  ];
-  const hero = fit(L, block, { margin: wide ? 0.82 : 0.98, top: wide ? 0 : 230, bottom: wide ? 0 : 345 });
+  // the hero frames getSummary (14-28) and nothing else; the tall cut holds the panel edge to edge
+  // so the code is 40 px or more on a 1080-wide phone frame
+  const b28 = lineBox(L, 28);
+  const block = wide
+    ? [L.code.arcX - 40, L.code.y - 24, L.code.x + L.code.w + 24, b28.top + b28.h + 40]
+    : [L.code.x + 2, L.code.y + L.code.title - 6, L.code.x + L.code.w - 2, b28.top + b28.h + 14];
+  const hero = fit(L, block, { margin: wide ? 0.94 : 1.0, top: wide ? 0 : 230, bottom: wide ? 0 : 345 });
+  const b38 = lineBox(L, 38);
+  const b47 = lineBox(L, 47);
   const fixAt = fit(
     L,
-    [L.code.x - 20, lineY(L, 38) - 40, wide ? L.code.x + 1150 : L.code.x + L.code.w, lineY(L, 47) + 40],
+    wide
+      ? [L.code.x - 20, b38.top - 40, L.code.x + L.code.w + 20, b47.top + b47.h + 40]
+      : [L.code.x + 2, b38.top - 30, L.code.x + L.code.w - 2, b47.top + b47.h + 20],
     {
-      margin: wide ? 0.92 : 1.0,
+      margin: wide ? 0.94 : 1.0,
       top: wide ? 0 : 230,
       bottom: wide ? 0 : 345,
     },
   );
-  const whole = fit(L, [-60, -60, wide ? L.code.x + L.code.w + 40 : 1060, lineY(L, 47) + 120], {
+  const whole = fit(L, [-60, -60, wide ? L.code.x + L.code.w + 40 : 1060, lineBox(L, 'end').top + 120], {
     margin: 0.96,
   });
   const card = L.app.cards;
@@ -242,7 +242,7 @@ function build(shape) {
     ? { x: L.app.x + card.xs[0] + card.w / 2 + 120, y: card.y + card.h / 2 + 40, z: 1.6, sy: H / 2 }
     : { x: L.app.x + card.xs[0] + card.w * 1.05, y: card.y + card.h / 2 + 30, z: 1.75, sy: H / 2 };
   const endShot = { x: L.end.x, y: L.end.y, z: 1.0, sy: H / 2 };
-  const codeOff = wide ? 470 : L.code.w / 2 - L.code.lane;
+  const codeOff = wide ? 600 : L.code.w / 2 - L.code.lane;
   const follow = (run, t, look, z, sy, off = 0) => {
     const [x, y] = run.head(Math.min(t + look, run.t1));
     return { x: x + off, y, z, sy };

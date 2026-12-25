@@ -1,0 +1,43 @@
+// The take's clock: frame rate, length and the beats, in seconds (README.md has the shot list).
+export const FPS = 60;
+export const LENGTH = 29.5;
+
+// The beats, in seconds (README.md has the shot list).
+export const T = {
+  line1: [0.3, 3.0],
+  pointerIn: [0.25, 1.35],
+  press: 1.45,
+  paid: 1.95,
+  toast: [2.0, 4.4],
+  born: 1.5,
+  lift: 3.0,
+  line2: [3.25, 5.5],
+  L14: 5.9,
+  L15: 6.6,
+  arc: [6.85, 8.3],
+  label: 9.0,
+  toFix: 15.0,
+  insert: [15.8, 16.15],
+  type: [16.25, 17.35],
+  wide: 17.8,
+  reset: [17.95, 18.5],
+  rowReset: 18.3,
+  pointer2: [18.25, 18.85],
+  press2: 18.95,
+  paid2: 19.25,
+  toast2: [19.3, 21.6],
+  born2: 19.1,
+  L14b: 20.25,
+  L28b: 21.85,
+  L47b: 22.45,
+  card: 23.95,
+  tick: [23.95, 24.6],
+  end: 25.1,
+  fadeApp: [25.2, 25.9],
+  dot: 25.95,
+  draw: [25.95, 26.75],
+  wordmark: 26.7,
+  tagline: 27.0,
+  install: 27.25,
+  repo: 27.5,
+};

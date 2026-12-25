@@ -205,8 +205,8 @@ export function App({ S, t }) {
               boxShadow:
                 isOut && glow > 0
                   ? `0 0 0 ${2 * glow}px ${PINK}, 0 0 ${40 * glow}px ${10 * glow}px rgba(255,79,159,${0.25 * glow}), 0 1px 2px rgba(43,38,132,0.05)`
-                  : i < 2 && look > 0
-                    ? `0 0 0 ${2.5 * look}px rgba(43,38,132,${0.4 * look}), 0 1px 2px rgba(43,38,132,0.05)`
+                  : isOut && look > 0
+                    ? `0 0 0 ${2 * look}px rgba(255,79,159,${0.6 * look}), 0 0 ${26 * look}px rgba(255,79,159,${0.2 * look}), 0 1px 2px rgba(43,38,132,0.05)`
                     : card({}).boxShadow,
             })}
           >

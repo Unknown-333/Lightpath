@@ -42,7 +42,12 @@ node brand/promo/v6-b/build.mjs --final                 # both cuts, after the o
 ```
 
 `<out>` is `C:\Users\user\Desktop\lightpath promo\v6\B` unless `--out` or `V6B_OUT` says
-otherwise. Renders are headless, one at a time, at most 4 tabs.
+otherwise. Renders are headless, one at a time, at most 4 tabs. An MP4 of 15 MB or more fails the
+build (the 16:9 draft is 14.0 MB at CRF 20).
+
+The 16:9 code panel is wide enough for the longest line, so no line is cut or faded. The 9:16 cut
+soft-wraps long lines at 39 characters with a hanging indent and keeps the real line numbers; its
+hero holds the panel edge to edge, so the code is 40 px or more.
 
 The after-fix numbers (needs Chrome free: it starts the example app and Lightpath):
 

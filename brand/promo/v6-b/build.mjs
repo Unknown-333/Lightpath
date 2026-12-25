@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { prepare } from './prepare.mjs';
-import { FPS, LENGTH } from './src/scene.js';
+import { FPS, LENGTH } from './src/timing.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { values } = parseArgs({
@@ -115,7 +115,8 @@ if (values.draft || values.final) {
       codec: 'h264',
       outputLocation: file,
       inputProps: composition.props,
-      crf: 18,
+      crf: 20,
+      x264Preset: 'slow',
       pixelFormat: 'yuv420p',
       muted: true,
       onProgress: ({ progress }) => {
@@ -128,6 +129,7 @@ if (values.draft || values.final) {
       ...opts,
     });
     const info = probe(file);
+    if (statSync(file).size >= 15 * 1024 * 1024) throw new Error(`${file} is 15 MB or more`);
     console.log(
       JSON.stringify({ file, seconds: LENGTH, mb: Number((statSync(file).size / 1048576).toFixed(2)), took: Math.round((Date.now() - t0) / 1000), info }),
     );
