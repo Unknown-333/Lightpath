@@ -75,9 +75,10 @@ describe('signInHint (not_found on a sign-in page, D-139)', () => {
   it('presses Enter in the last field when the form has no submit button', () => {
     const hint = signInHint({ fields: [{ target: 'css=input[type="password"]', label: 'password' }] });
     const call = JSON.parse(hint.split('\n')[1]?.split('run_action ')[1] ?? '');
+    // D-169: run_action's MCP field is `press`; D-140 took `action` out of its schema.
     expect(call).toEqual({
       target: 'css=input[type="password"]',
-      action: 'press',
+      press: 'Enter',
       fill: [{ target: 'css=input[type="password"]', value: '<password>' }],
     });
   });
