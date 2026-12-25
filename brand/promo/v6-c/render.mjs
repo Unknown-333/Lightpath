@@ -50,10 +50,10 @@ for (const f of ['src/Film.jsx', 'src/timeline.js', 'README.md', 'RESEARCH.md'])
 export const STILLS = [
   ['1-stuck', 2.0],
   ['2-lens', 4.4],
-  ['3-not-run', 9.0],
+  ['3-not-run', 10.0],
   ['4-fix', 16.8],
-  ['5-all-ran', 20.3],
-  ['6-end', 25.0],
+  ['5-all-ran', 22.4],
+  ['6-end', 26.8],
 ];
 
 const story = prepare();
@@ -96,7 +96,8 @@ if (values.draft) {
     codec: 'h264',
     outputLocation: file,
     inputProps: { shape: 'wide' },
-    crf: 18,
+    // flat colour compresses well: crf 23 keeps the type crisp and the file under 15 MB
+    crf: 23,
     x264Preset: 'slow',
     pixelFormat: 'yuv420p',
     muted: true,
@@ -106,7 +107,7 @@ if (values.draft) {
     },
     ...opts,
   });
-  console.log(
-    `\n${file}: ${(statSync(file).size / 1048576).toFixed(2)} MB in ${((Date.now() - t0) / 1000).toFixed(0)} s`,
-  );
+  const mb = statSync(file).size / 1048576;
+  console.log(`\n${file}: ${mb.toFixed(2)} MB in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  if (mb >= 15) throw new Error(`${file} is ${mb.toFixed(2)} MB; the limit is 15 MB`);
 }

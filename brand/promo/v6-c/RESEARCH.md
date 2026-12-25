@@ -47,3 +47,12 @@ A fresh subagent graded the first 12 stills **C+**. It said the first frame does
 - Both trace lines sit on their own flat paper chip with a pink edge, above the lens, so they read as tool output, not code.
 - On 9:16 the code starts at the frame edge, the hero block sits in the upper part of the frame, and the card text is larger.
 - The toast was cut, because it covered table rows. The end card is about 1.25 times larger, with darker words.
+
+## The lead's still check (second round)
+
+- Under the lens the page is gone (0%). Only the Outstanding card stays, in its own place above the code, never behind a code line.
+- No code runs off the frame. On 16:9 the code is 28 px, so line 16 (96 columns) fits. On 9:16 the code is 40 px, shows lines 14-28 only in the hero, and soft-wraps long lines with a hanging indent under their real line numbers.
+- The dashboard is redrawn as a premium layout: 3 invoices, more space, 22-34 px radii, soft two-layer shadows instead of borders, larger figures with tight tracking (-0.02em). On 9:16 the Outstanding card is full width.
+- The pointer stays on Kestrel Labs' button after the press.
+- The second click now changes the cards at once, as the real app does, before the lens opens again.
+- The draft encodes at crf 23. `render.mjs` stops if an MP4 is 15 MB or larger.

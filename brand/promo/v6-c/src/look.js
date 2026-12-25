@@ -26,7 +26,7 @@ export const MONO = "'Plex Mono', monospace";
 export const MONO_W = 0.6; // IBM Plex Mono advance, in em
 
 export const FPS = 60;
-export const LENGTH = 26.5;
+export { LENGTH } from './timeline.js';
 
 // Two eases only. LAND: things arriving (decelerate, long soft tail). GLIDE: the camera and the
 // lens (ease in and out, no overshoot anywhere: this is a calm, serious film).
