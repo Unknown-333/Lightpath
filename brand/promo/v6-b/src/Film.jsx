@@ -1,6 +1,13 @@
 // "Follow the light": one continuous take. A world (page, request, code, end card) under a spring
 // camera; the light runs through it; two lines of words and the end card are the only words.
-import { AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  AbsoluteFill,
+  continueRender,
+  delayRender,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
 import { App, buttonAt } from './App.jsx';
 import { CodePanel, TraceLabel } from './Code.jsx';
 import { EndMark, LightDefs, MarkHead, Thread } from './Light.jsx';
@@ -19,7 +26,8 @@ if (typeof document !== 'undefined' && !document.getElementById('lp-fonts')) {
   const style = document.createElement('style');
   style.id = 'lp-fonts';
   style.textContent = FONTS.map(
-    ([fam, w, file]) => `@font-face{font-family:'${fam}';font-weight:${w};src:url(${staticFile(`fonts/${file}`)}) format('woff2')}`,
+    ([fam, w, file]) =>
+      `@font-face{font-family:'${fam}';font-weight:${w};src:url(${staticFile(`fonts/${file}`)}) format('woff2')}`,
   ).join('\n');
   document.head.appendChild(style);
   Promise.all(FONTS.map(([fam, w]) => document.fonts.load(`${w} 40px '${fam}'`)))
@@ -56,7 +64,10 @@ function Words({ S, t }) {
     );
   };
   // a band of paper behind the words, so the take can move under them
-  const band = Math.max(life(t, T.line1[0], T.line1[1], 0.5, 0.4), life(t, T.line2[0] - 0.2, T.line2[1], 0.5, 0.45));
+  const band = Math.max(
+    life(t, T.line1[0], T.line1[1], 0.5, 0.4),
+    life(t, T.line2[0] - 0.2, T.line2[1], 0.5, 0.45),
+  );
   return (
     <>
       {band > 0 ? (
@@ -79,7 +90,7 @@ function Words({ S, t }) {
 }
 
 /** The pointer is drawn at screen size (a real cursor does not grow with the camera). */
-function Pointer({ S, t, cam, W, H }) {
+function Pointer({ S, t, cam, W }) {
   const [bx, by] = buttonAt(S);
   const legs = [
     { a: T.pointerIn[0], b: T.pointerIn[1], press: T.press, from: [bx + 300, by + 330], out: T.lift - 0.05 },
@@ -119,7 +130,14 @@ function Pointer({ S, t, cam, W, H }) {
         style={{ position: 'absolute', left: sx - 9 * s, top: sy - 5 * s, opacity: op, overflow: 'visible' }}
         aria-hidden="true"
       >
-        <path d="M9 5 L9 30 L15.2 24.4 L19.4 33.6 L23.4 31.8 L19.3 22.8 L27.6 22.4 Z" fill={INDIGO} stroke={PAPER} strokeWidth="2.2" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 3px 5px rgba(43,38,132,0.3))' }} />
+        <path
+          d="M9 5 L9 30 L15.2 24.4 L19.4 33.6 L23.4 31.8 L19.3 22.8 L27.6 22.4 Z"
+          fill={INDIGO}
+          stroke={PAPER}
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+          style={{ filter: 'drop-shadow(0 3px 5px rgba(43,38,132,0.3))' }}
+        />
       </svg>
     </>
   );
@@ -134,9 +152,15 @@ function Request({ S, t, run }) {
     ? ramp(run.s(t), r.at.reqStart, r.at.reqEnd - 90, (x) => x)
     : ramp(run.s(t), r.at.reqStart, r.at.reqEnd, (x) => x);
   const reveal2 = S.run2.s(t) > S.run2.route.at.reqStart ? 1 : 0;
-  const k = t < T.reset[0] ? reveal : t < T.born2 ? 1 - ramp(t, T.reset[0], T.reset[1]) : reveal2 * ramp(t, T.born2 + 0.3, T.L14b);
+  const k =
+    t < T.reset[0]
+      ? reveal
+      : t < T.born2
+        ? 1 - ramp(t, T.reset[0], T.reset[1])
+        : reveal2 * ramp(t, T.born2 + 0.3, T.L14b);
   // it steps back while the hero holds, so the frame keeps one subject
-  const fade = (1 - ramp(t, T.fadeApp[0], T.fadeApp[1], MOVE)) * (1 - life(t, T.arc[1] - 0.4, T.reset[0], 0.8, 0.5));
+  const fade =
+    (1 - ramp(t, T.fadeApp[0], T.fadeApp[1], MOVE)) * (1 - life(t, T.arc[1] - 0.4, T.reset[0], 0.8, 0.5));
   const text = story.request;
   // wide: the light reads it one whole character at a time (never half a glyph)
   const n = wide ? k * text.length : text.length;
@@ -154,7 +178,11 @@ function Request({ S, t, run }) {
       }}
     >
       {[...text].map((ch, i) => (
-        <span key={i} style={{ opacity: Math.min(1, Math.max(0, n - i)), color: ch === '→' ? MUTED : INDIGO }}>
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: one fixed string, a character per position
+          key={i}
+          style={{ opacity: Math.min(1, Math.max(0, n - i)), color: ch === '→' ? MUTED : INDIGO }}
+        >
           {ch}
         </span>
       ))}
@@ -171,7 +199,18 @@ function EndWords({ S, t }) {
     const k = ramp(t, at, at + 0.7);
     if (k <= 0) return null;
     return (
-      <div style={{ position: 'absolute', left: end.x - 1000, width: 2000, top: top + dy + (1 - k) * 12, textAlign: 'center', opacity: k }}>{node}</div>
+      <div
+        style={{
+          position: 'absolute',
+          left: end.x - 1000,
+          width: 2000,
+          top: top + dy + (1 - k) * 12,
+          textAlign: 'center',
+          opacity: k,
+        }}
+      >
+        {node}
+      </div>
     );
   };
   const tag = wide ? 30 : 38;
@@ -179,7 +218,13 @@ function EndWords({ S, t }) {
   const url = wide ? 24 : 30;
   return (
     <>
-      {item(T.tagline, wide ? 44 : 64, <span style={{ font: `400 ${tag}px ${SANS}`, color: MUTED, letterSpacing: '-0.01em' }}>No changes to your app.</span>)}
+      {item(
+        T.tagline,
+        wide ? 44 : 64,
+        <span style={{ font: `400 ${tag}px ${SANS}`, color: MUTED, letterSpacing: '-0.01em' }}>
+          No changes to your app.
+        </span>,
+      )}
       {item(
         T.install,
         wide ? 128 : 170,
@@ -198,7 +243,11 @@ function EndWords({ S, t }) {
           {story.install}
         </span>,
       )}
-      {item(T.repo, wide ? 250 : 320, <span style={{ font: `600 ${url}px ${SANS}`, color: INDIGO }}>{story.repoUrl}</span>)}
+      {item(
+        T.repo,
+        wide ? 250 : 320,
+        <span style={{ font: `600 ${url}px ${SANS}`, color: INDIGO }}>{story.repoUrl}</span>,
+      )}
     </>
   );
 }
@@ -212,17 +261,35 @@ export function Film({ shape = 'wide', todoMark = true }) {
   const trail1 = 1 - ramp(t, T.reset[0], T.reset[1], MOVE);
   const trail2 = 1 - ramp(t, T.end + 0.1, T.end + 0.8, MOVE);
   // in the hero the arc breathes, slowly, and nothing else moves but the camera
-  const pulse = t > T.arc[1] && t < T.toFix ? 0.8 + 0.35 * (0.5 - 0.5 * Math.cos(((t - T.arc[1]) * 2 * Math.PI) / 2.8)) : 1;
+  const pulse =
+    t > T.arc[1] && t < T.toFix
+      ? 0.8 + 0.35 * (0.5 - 0.5 * Math.cos(((t - T.arc[1]) * 2 * Math.PI) / 2.8))
+      : 1;
   const world = `translate(${W / 2}px, ${cam.sy}px) scale(${cam.z}) translate(${-cam.x}px, ${-cam.y}px)`;
   return (
     <AbsoluteFill style={{ background: PAPER, overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', left: 0, top: 0, width: 1, height: 1, transformOrigin: '0 0', transform: world }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: 1,
+          height: 1,
+          transformOrigin: '0 0',
+          transform: world,
+        }}
+      >
         <App S={S} t={t} />
         <Request S={S} t={t} run={S.run1} />
         <CodePanel S={S} t={t} />
         <TraceLabel S={S} t={t} />
         <EndWords S={S} t={t} />
-        <svg style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }} width="1" height="1" aria-hidden="true">
+        <svg
+          style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }}
+          width="1"
+          height="1"
+          aria-hidden="true"
+        >
           <LightDefs />
           <Thread run={S.run1} t={t} born={T.born} opacity={trail1} pulse={pulse} />
           <Thread run={S.run2} t={t} born={T.born2} opacity={trail2} />
@@ -234,7 +301,18 @@ export function Film({ shape = 'wide', todoMark = true }) {
       <Pointer S={S} t={t} cam={cam} W={W} H={H} />
       <Words S={S} t={t} />
       {todoMark && story.after.todo && t > T.tick[0] - 0.5 && t < T.end + 0.5 ? (
-        <div style={{ position: 'absolute', right: 24, bottom: 24, font: `600 18px ${MONO}`, color: PAPER, background: PINK, padding: '6px 12px', borderRadius: 8 }}>
+        <div
+          style={{
+            position: 'absolute',
+            right: 24,
+            bottom: 24,
+            font: `600 18px ${MONO}`,
+            color: PAPER,
+            background: PINK,
+            padding: '6px 12px',
+            borderRadius: 8,
+          }}
+        >
           TODO: after-fix numbers are a placeholder until the Kestrel re-capture
         </div>
       ) : null}

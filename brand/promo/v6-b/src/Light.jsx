@@ -32,8 +32,24 @@ export function Thread({ run, t, born, opacity = 1, pulse = 1, width = 4 }) {
     <g opacity={opacity}>
       {d ? (
         <>
-          <path d={d} fill="none" stroke={PINK} strokeWidth={width * 3.5} strokeLinecap="round" strokeLinejoin="round" opacity={0.32 * pulse} filter="url(#lp-soft)" />
-          <path d={d} fill="none" stroke={PINK} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d={d}
+            fill="none"
+            stroke={PINK}
+            strokeWidth={width * 3.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={0.32 * pulse}
+            filter="url(#lp-soft)"
+          />
+          <path
+            d={d}
+            fill="none"
+            stroke={PINK}
+            strokeWidth={width}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </>
       ) : null}
       <circle cx={x} cy={y} r={34 * grow * breathe} fill="url(#lp-bloom)" />
@@ -77,9 +93,29 @@ export function EndMark({ S, t }) {
       </defs>
       <g opacity={1 - swap}>
         <circle cx={dx} cy={dy} r={r * dotK} fill={PINK} />
-        <path d={pinkD} fill="none" stroke={PINK} strokeWidth={MARK.width} strokeDasharray={`${pinkLen + 0.6} 999`} strokeDashoffset={pinkLen + 0.6 - clamp(L, 0, pinkLen + 0.6)} />
-        <path d={indigoD} fill="none" stroke={INDIGO} strokeWidth={MARK.width} strokeDasharray={`${total - pinkLen} 999`} strokeDashoffset={total - pinkLen - clamp(L - pinkLen, 0, total - pinkLen)} />
-        <rect x={sq[0] + (sq[2] * (1 - sqK)) / 2} y={sq[1] + (sq[2] * (1 - sqK)) / 2} width={sq[2] * sqK} height={sq[2] * sqK} fill={INDIGO} />
+        <path
+          d={pinkD}
+          fill="none"
+          stroke={PINK}
+          strokeWidth={MARK.width}
+          strokeDasharray={`${pinkLen + 0.6} 999`}
+          strokeDashoffset={pinkLen + 0.6 - clamp(L, 0, pinkLen + 0.6)}
+        />
+        <path
+          d={indigoD}
+          fill="none"
+          stroke={INDIGO}
+          strokeWidth={MARK.width}
+          strokeDasharray={`${total - pinkLen} 999`}
+          strokeDashoffset={total - pinkLen - clamp(L - pinkLen, 0, total - pinkLen)}
+        />
+        <rect
+          x={sq[0] + (sq[2] * (1 - sqK)) / 2}
+          y={sq[1] + (sq[2] * (1 - sqK)) / 2}
+          width={sq[2] * sqK}
+          height={sq[2] * sqK}
+          fill={INDIGO}
+        />
       </g>
       <g clipPath="url(#lp-mark)" opacity={swap}>
         {story.lockup.paths.map((pp) => (
@@ -111,14 +147,17 @@ export function MarkHead({ S, t }) {
   let x = dx;
   let y = dy;
   if (L <= pinkLen + stemLen) y = dy + L;
-  else if ((L -= pinkLen + stemLen) <= arcLen) {
-    const a = L / rr;
-    x = MARK.bend[0] - rr * Math.cos(a);
-    y = MARK.stem + rr * Math.sin(a);
-  } else {
-    L -= arcLen;
-    x = MARK.bend[0] + L;
-    y = MARK.bend[1];
+  else {
+    L -= pinkLen + stemLen;
+    if (L <= arcLen) {
+      const a = L / rr;
+      x = MARK.bend[0] - rr * Math.cos(a);
+      y = MARK.stem + rr * Math.sin(a);
+    } else {
+      L -= arcLen;
+      x = MARK.bend[0] + L;
+      y = MARK.bend[1];
+    }
   }
   const fade = 1 - ramp(t, T.draw[1], T.draw[1] + 0.3);
   const wx = lock.x + x * lock.k;

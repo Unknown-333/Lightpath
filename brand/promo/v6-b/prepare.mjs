@@ -16,8 +16,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..', '..');
 const pub = join(here, 'public');
 const realDir = join(repo, 'brand', 'promo', 'real');
-// capture-kestrel.mjs writes here by default (both v6 workers read it)
-const KESTREL = process.env.V6_REAL ?? 'C:\\Users\\user\\Desktop\\lightpath promo\\v6\\real';
+// the Kestrel Labs re-capture (capture-kestrel.mjs), copied into the repo from its --out folder
+const KESTREL = process.env.V6_REAL ?? join(here, 'real');
 
 const read = (f) => readFileSync(f, 'utf8').replace(/\r/g, '');
 function line(arr, re, where) {
@@ -58,10 +58,13 @@ function summarize(list) {
 }
 
 export async function prepare() {
-  // 1. The first run: the demo bug planted, "Mark as paid" in the Kestrel Labs row.
-  const m1 = read(join(realDir, '1-run_action.txt')).split('\n');
+  // 1. The first run: the demo bug planted, "Mark as paid" in the Kestrel Labs row. The Kestrel
+  // re-capture's own first run when present (so both runs are from one session), else the v4 run.
+  const k1 = join(KESTREL, '1-run_action-kestrel.txt');
+  const m1 = read(existsSync(k1) ? k1 : join(realDir, '1-run_action.txt')).split('\n');
   const meta = JSON.parse(read(join(realDir, 'capture.json')));
-  if (!meta.ok || !meta.ledgerRestored) throw new Error('brand/promo/real/capture.json: the capture did not finish');
+  if (!meta.ok || !meta.ledgerRestored)
+    throw new Error('brand/promo/real/capture.json: the capture did not finish');
   line(m1, /^action: click button "Mark as paid" within "Kestrel Labs"/, '1-run_action.txt');
   const b1 = m1.slice(m1.findIndex((l) => /^POST \/api\/invoices\/INV-2041\/pay /.test(l)));
   const request = line(m1, /^request: POST \/api\/invoices\/INV-2041\/pay → 200/, '1-run_action.txt')
@@ -69,7 +72,8 @@ export async function prepare() {
     .replace(/ \(.*\)$/, ''); // "POST /api/invoices/INV-2041/pay → 200"
   const getSummary = line(b1, /^ {4}getSummary 14-28 ×1 not run: 16-27$/, '1-run_action.txt').trim();
   const bugText = meta.screenshots['1-bug'].text;
-  if (meta.screenshots['0-start'].text !== bugText) throw new Error('capture: Outstanding moved with the bug');
+  if (meta.screenshots['0-start'].text !== bugText)
+    throw new Error('capture: Outstanding moved with the bug');
 
   // 2. The fixed run. Kestrel Labs re-capture when present, else the Oakline run (TODO).
   const kFile = join(KESTREL, '2-compare-kestrel.txt');
@@ -80,11 +84,26 @@ export async function prepare() {
     const km = JSON.parse(read(kMeta));
     if (!km.ok || !km.ledgerRestored) throw new Error(`${kMeta}: the capture did not finish`);
     line(m2, /^action: click button "Mark as paid" within "Kestrel Labs"/, '2-compare-kestrel.txt');
-    const nowRuns = line(m2, /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/, '2-compare-kestrel.txt');
-    after = { todo: false, nowRuns: nowRuns.trim().replace(/^server\/services\/ledger\.ts /, ''), ...km.after };
+    const nowRuns = line(
+      m2,
+      /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/,
+      '2-compare-kestrel.txt',
+    );
+    if (km.bug.outstanding !== bugText)
+      throw new Error(`${kMeta}: Outstanding with the bug is ${km.bug.outstanding}`);
+    after = {
+      todo: false,
+      nowRuns: nowRuns.trim().replace(/^server\/services\/ledger\.ts /, ''),
+      ...km.after,
+      bugPaidOn: km.bug.kestrel,
+    };
   } else {
     const m2 = read(join(realDir, '2-compare.txt')).split('\n');
-    const nowRuns = line(m2, /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/, '2-compare.txt');
+    const nowRuns = line(
+      m2,
+      /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/,
+      '2-compare.txt',
+    );
     after = { todo: true, nowRuns: nowRuns.trim().replace(/^server\/services\/ledger\.ts /, '') };
   }
 
@@ -113,11 +132,13 @@ export async function prepare() {
     status: inv.status,
     paid: inv.paidAt ? `Paid ${shortDate(inv.paidAt)}` : null,
   }));
-  if (rows[0].client !== 'Kestrel Labs' || rows[0].id !== 'INV-2041') throw new Error('data.ts: Kestrel Labs is not first');
+  if (rows[0].client !== 'Kestrel Labs' || rows[0].id !== 'INV-2041')
+    throw new Error('data.ts: Kestrel Labs is not first');
   const start = summarize(data.invoices);
-  if (start.outstanding !== bugText) throw new Error(`data.ts sums to ${start.outstanding}, the capture shows ${bugText}`);
-  // the day the first capture marked INV-2041 paid
-  const paidOn = `Paid ${shortDate(meta.date.slice(0, 10))}`;
+  if (start.outstanding !== bugText)
+    throw new Error(`data.ts sums to ${start.outstanding}, the capture shows ${bugText}`);
+  // the day the capture marked INV-2041 paid, as the page showed it
+  const paidOn = after.bugPaidOn ?? `Paid ${shortDate(meta.date.slice(0, 10))}`;
   if (after.todo) {
     // shortcut: a placeholder computed from data.ts until capture-kestrel.mjs has run; the film
     // draws a TODO mark on every frame while this is true.
@@ -154,7 +175,10 @@ export async function prepare() {
     repoUrl: 'github.com/Unknown-333/Lightpath',
     lockup: {
       viewBox: /viewBox="([^"]+)"/.exec(lockup)[1],
-      paths: [...lockup.matchAll(/<path fill="(#[0-9a-f]{6})" d="([^"]+)"\/>/g)].map((m) => ({ fill: m[1], d: m[2] })),
+      paths: [...lockup.matchAll(/<path fill="(#[0-9a-f]{6})" d="([^"]+)"\/>/g)].map((m) => ({
+        fill: m[1],
+        d: m[2],
+      })),
     },
   };
   const readme = read(join(repo, 'README.md'));
@@ -166,5 +190,11 @@ export async function prepare() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const s = await prepare();
-  console.log(JSON.stringify({ request: s.request, getSummary: s.getSummary, after: s.after, before: s.before }, null, 2));
+  console.log(
+    JSON.stringify(
+      { request: s.request, getSummary: s.getSummary, after: s.after, before: s.before },
+      null,
+      2,
+    ),
+  );
 }

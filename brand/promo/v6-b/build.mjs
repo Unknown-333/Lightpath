@@ -3,15 +3,17 @@
 //   node brand/promo/v6-b/build.mjs --stills [--out <dir>]        the 6 review stills, 16:9 and 9:16
 //   node brand/promo/v6-b/build.mjs --at 6.2,9.5 [--only wide]     any frames, into .peek/
 //   node brand/promo/v6-b/build.mjs --draft [--out <dir>]          the 16:9 draft MP4 (no sound)
-//   node brand/promo/v6-b/build.mjs --final --only tall            a cut, for after the owner's pick
+//   FFMPEG=<path> node brand/promo/v6-b/build.mjs --final          the README film: 16:9, 9:16, 1:1 with
+//     sound (mix.mjs), posters, stills, GIF and check.json into docs/media/promo/, copies to <out>
 // --out defaults to C:\Users\user\Desktop\lightpath promo\v6\B (set V6B_OUT to change it).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { mix } from './mix.mjs';
 import { prepare } from './prepare.mjs';
 import { FPS, LENGTH } from './src/timing.js';
 
@@ -62,7 +64,7 @@ for (const f of [
   ...readdirSync(join(here, 'src'))
     .filter((f) => /\.(jsx?|json)$/.test(f))
     .map((f) => join(here, 'src', f)),
-  ...['README.md', 'RESEARCH.md'].map((f) => join(here, f)),
+  ...['README.md', 'RESEARCH.md', 'CREDITS.md', 'mix.mjs'].map((f) => join(here, f)),
 ]) {
   let src;
   try {
@@ -71,11 +73,13 @@ for (const f of [
     continue;
   }
   // the scene code's own list of words is allowed to name them
-  for (const w of BANNED) if (src.includes(w) && !f.endsWith('build.mjs')) throw new Error(`${f} uses a banned word: ${w}`);
+  for (const w of BANNED)
+    if (src.includes(w) && !f.endsWith('build.mjs')) throw new Error(`${f} uses a banned word: ${w}`);
 }
 
 const story = await prepare();
-if (story.after.todo) console.log('note: the after-fix numbers are a TODO placeholder (no Kestrel re-capture yet)');
+if (story.after.todo)
+  console.log('note: the after-fix numbers are a TODO placeholder (no Kestrel re-capture yet)');
 const serveUrl = await bundle({ entryPoint: join(here, 'src/index.jsx'), publicDir: join(here, 'public') });
 const opts = { concurrency: Math.min(4, Number(values.concurrency ?? 4)), chromiumOptions: { gl: 'angle' } };
 const shapes = values.only ? [values.only] : ['wide', 'tall'];
@@ -88,50 +92,193 @@ if (values.at || values.stills) {
   for (const shape of shapes) {
     const composition = await comp(shape);
     for (const [name, s] of list) {
-      const file = join(dir, `${name}-${shape === 'wide' ? '16x9' : '9x16'}.png`);
-      await renderStill({ serveUrl, composition, frame: Math.round(s * FPS), output: file, inputProps: composition.props, ...opts });
+      const file = join(dir, `${name}-${{ wide: '16x9', tall: '9x16', square: '1x1' }[shape]}.png`);
+      await renderStill({
+        serveUrl,
+        composition,
+        frame: Math.round(s * FPS),
+        output: file,
+        inputProps: composition.props,
+        ...opts,
+      });
       console.log(file);
     }
   }
 }
 
-function probe(file) {
-  const r = spawnSync(FFPROBE, ['-v', 'error', '-show_entries', 'stream=codec_name,width,height,r_frame_rate:format=duration', '-of', 'json', file], {
-    encoding: 'utf8',
-  });
-  return r.status === 0 ? JSON.parse(r.stdout) : null;
+function run(cmd, args) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`${cmd} failed: ${r.stderr?.slice(-800)}`);
+  return `${r.stdout}${r.stderr}`;
 }
 
-if (values.draft || values.final) {
-  for (const shape of values.draft ? ['wide'] : shapes) {
-    const composition = await comp(shape);
-    const file = join(out, values.draft ? 'draft-16x9.mp4' : `lightpath-promo-v6-b-${shape === 'wide' ? '16x9' : '9x16'}.mp4`);
-    mkdirSync(dirname(file), { recursive: true });
-    const t0 = Date.now();
-    let last = -1;
-    await renderMedia({
+function probe(file) {
+  const j = JSON.parse(
+    run(FFPROBE, [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=codec_type,codec_name,width,height,r_frame_rate:format=duration',
+      '-of',
+      'json',
+      file,
+    ]),
+  );
+  const v = j.streams.find((s) => s.codec_type === 'video');
+  const a = j.streams.find((s) => s.codec_type === 'audio');
+  const bytes = statSync(file).size;
+  return {
+    bytes,
+    mb: Number((bytes / 1048576).toFixed(2)),
+    codec: v.codec_name,
+    width: v.width,
+    height: v.height,
+    fps: v.r_frame_rate,
+    audio: a?.codec_name ?? null,
+    seconds: Number(Number(j.format.duration).toFixed(2)),
+  };
+}
+
+const SUFFIX = { wide: '16x9', tall: '9x16', square: '1x1' };
+const MP4_MAX = 15_000_000;
+const GIF_MAX = 8 * 1024 * 1024;
+
+/** Renders one cut with no sound (Remotion), at a CRF that keeps it under 15 MB with its sound. */
+async function renderCut(shape, file, crf) {
+  const composition = await comp(shape);
+  mkdirSync(dirname(file), { recursive: true });
+  let last = -1;
+  await renderMedia({
+    serveUrl,
+    composition,
+    codec: 'h264',
+    outputLocation: file,
+    inputProps: composition.props,
+    crf,
+    x264Preset: 'slow',
+    pixelFormat: 'yuv420p',
+    muted: true,
+    onProgress: ({ progress }) => {
+      const p = Math.floor(progress * 10);
+      if (p !== last) {
+        last = p;
+        console.log(`${shape}: ${p * 10}%`);
+      }
+    },
+    ...opts,
+  });
+}
+
+if (values.draft) {
+  const file = join(out, 'draft-16x9.mp4');
+  await renderCut('wide', file, 20);
+  console.log(JSON.stringify({ file, ...probe(file) }));
+}
+
+if (values.final) {
+  // the sound once, for every cut (mix.mjs): the CC0 track on the beat grid, the effects, -14 LUFS
+  const cache = join(here, '.cache');
+  const score = join(cache, 'score.wav');
+  const loud = mix(score, FFMPEG);
+  console.log(`score: ${loud.lufs} LUFS, true peak ${loud.truePeakDb} dBTP`);
+  const docs = join(here, '..', '..', '..', 'docs', 'media', 'promo');
+  // each cut stays under 15 MB in decimal megabytes too (15,000,000 bytes)
+  const crf = { wide: 22, tall: 24, square: 22 };
+  const report = {
+    film: 'brand/promo/v6-b ("Follow the light")',
+    seconds: LENGTH,
+    fps: FPS,
+    score: loud,
+    files: {},
+  };
+  const fails = [];
+  for (const shape of values.only ? [values.only] : ['wide', 'tall', 'square']) {
+    const silent = join(cache, `${shape}-video.mp4`);
+    await renderCut(shape, silent, crf[shape]);
+    const file = join(docs, `lightpath-promo-${SUFFIX[shape]}.mp4`);
+    run(FFMPEG, [
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      silent,
+      '-i',
+      score,
+      '-map',
+      '0:v',
+      '-map',
+      '1:a',
+      '-c:v',
+      'copy',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '192k',
+      '-shortest',
+      '-movflags',
+      '+faststart',
+      file,
+    ]);
+    const info = probe(file);
+    report.files[`lightpath-promo-${SUFFIX[shape]}.mp4`] = info;
+    if (info.bytes >= MP4_MAX) fails.push(`${file} is ${info.mb} MB (limit 15 MB)`);
+    if (info.codec !== 'h264' || info.audio !== 'aac' || info.fps !== '60/1')
+      fails.push(`${file} is ${info.codec}/${info.audio} at ${info.fps}`);
+    copyFileSync(file, join(out, `final-${SUFFIX[shape]}.mp4`));
+    console.log(JSON.stringify({ file, ...info }));
+  }
+  // posters (the hero: lines 16-27 did not run, as the README's alt text says) and the six stills
+  const flat = (shape) => comp(shape);
+  const still = async (shape, s, output) => {
+    const composition = await flat(shape);
+    await renderStill({
       serveUrl,
       composition,
-      codec: 'h264',
-      outputLocation: file,
+      frame: Math.round(s * FPS),
+      output,
       inputProps: composition.props,
-      crf: 20,
-      x264Preset: 'slow',
-      pixelFormat: 'yuv420p',
-      muted: true,
-      onProgress: ({ progress }) => {
-        const p = Math.floor(progress * 20);
-        if (p !== last) {
-          last = p;
-          console.log(`${shape}: ${p * 5}%`);
-        }
-      },
       ...opts,
     });
-    const info = probe(file);
-    if (statSync(file).size >= 15 * 1024 * 1024) throw new Error(`${file} is 15 MB or more`);
-    console.log(
-      JSON.stringify({ file, seconds: LENGTH, mb: Number((statSync(file).size / 1048576).toFixed(2)), took: Math.round((Date.now() - t0) / 1000), info }),
-    );
+  };
+  const POSTER = 12.0;
+  await still('wide', POSTER, join(docs, 'poster.png'));
+  await still('tall', POSTER, join(docs, 'poster-9x16.png'));
+  await still('square', POSTER, join(docs, 'poster-1x1.png'));
+  mkdirSync(join(docs, 'stills'), { recursive: true });
+  for (const f of readdirSync(join(docs, 'stills'))) rmSync(join(docs, 'stills', f));
+  for (const [name, s] of STILLS) await still('wide', s, join(docs, 'stills', `still-${name}.png`));
+  // the GIF: the wide cut at 640 px and 12 fps, a palette made from the film, under 8 MB
+  const gif = join(docs, 'lightpath-promo.gif');
+  for (const [w, fps, colours] of [
+    [800, 12, 96],
+    [640, 12, 64],
+    [640, 10, 48],
+    [560, 10, 40],
+  ]) {
+    const fc = `[0:v]fps=${fps},scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colours}:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`;
+    run(FFMPEG, [
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      join(cache, 'wide-video.mp4'),
+      '-filter_complex',
+      fc,
+      '-loop',
+      '0',
+      gif,
+    ]);
+    if (statSync(gif).size < GIF_MAX) break;
+  }
+  const g = probe(gif);
+  report.files['lightpath-promo.gif'] = { ...g, audio: null };
+  if (g.bytes >= GIF_MAX) fails.push(`${gif} is ${g.mb} MB (limit 8 MB)`);
+  if (Math.abs(loud.lufs + 14) > 1) fails.push(`the score is ${loud.lufs} LUFS, not -14`);
+  report.ok = fails.length === 0;
+  if (!values.only) writeFileSync(join(docs, 'check.json'), `${JSON.stringify(report, null, 2)}\n`);
+  console.log(JSON.stringify(report, null, 2));
+  if (fails.length) {
+    console.error(`check failed:\n${fails.join('\n')}`);
+    process.exit(1);
   }
 }

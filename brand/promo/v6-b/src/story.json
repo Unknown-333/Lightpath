@@ -3,13 +3,14 @@
   "getSummary": "getSummary 14-28 ×1 not run: 16-27",
   "markPaidLine": "markPaid 38-46 ×1",
   "after": {
-    "todo": true,
+    "todo": false,
     "nowRuns": "getSummary: now runs 16-27",
     "outstanding": "$30,085.50",
     "overdue": "$0.00",
     "paid": "$38,330.75",
     "open": "3 open invoices",
-    "paidOn": "Paid Dec 24"
+    "paidOn": "Paid Dec 25",
+    "bugPaidOn": "Paid Dec 25"
   },
   "page": "localhost:5174",
   "before": {
@@ -17,7 +18,7 @@
     "overdue": "$12,400.00",
     "paid": "$25,930.75",
     "open": "4 open invoices",
-    "paidOn": "Paid Dec 24"
+    "paidOn": "Paid Dec 25"
   },
   "rows": [
     {

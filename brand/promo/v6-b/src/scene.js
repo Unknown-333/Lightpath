@@ -2,7 +2,7 @@
 // The wide cut lays them left to right, the tall cut top to bottom. The light runs real routes
 // through that world, and the camera is a spring that follows it. Everything here is geometry
 // and time; the drawing is in the .jsx files.
-import { CRUISE, clamp, LAND, lerp, LINEAR, MOVE, Route, ramp, schedule, springTrack } from './motion.js';
+import { CRUISE, clamp, LAND, LINEAR, lerp, MOVE, Route, ramp, schedule, springTrack } from './motion.js';
 
 import story from './story.json';
 import { FPS, LENGTH, T } from './timing.js';
@@ -23,7 +23,19 @@ function layout(shape) {
     const rowC = app.rows.y + app.rows.h / 2;
     const req = { x: 1590, y: rowC - 28, size: 28 };
     // wide enough for the longest line (line 16, 98 characters): no line runs off the edge
-    const code = { x: 2330, w: 1740, title: 58, pad: 18, lane: 34, nums: 112, text: 136, arcX: 2195, font: 26, rowH: 48, wrap: 200 };
+    const code = {
+      x: 2330,
+      w: 1740,
+      title: 58,
+      pad: 18,
+      lane: 34,
+      nums: 112,
+      text: 136,
+      arcX: 2195,
+      font: 26,
+      rowH: 48,
+      wrap: 200,
+    };
     code.y = rowC - code.title - code.pad - code.rowH / 2;
     const frame = { W: 1920, H: 1080 };
     const words = { y: 78, size: 46 };
@@ -42,12 +54,26 @@ function layout(shape) {
   });
   const rowC = app.rows.y + app.rows.h / 2;
   // long lines soft-wrap at 37 characters with a hanging indent; the hero holds the code at 40 px or more
-  const code = { x: 128, w: 745, title: 58, pad: 14, lane: 24, nums: 64, text: 76, arcX: 132, font: 28, rowH: 37, wrap: 39 };
+  const code = {
+    x: 128,
+    w: 745,
+    title: 58,
+    pad: 14,
+    lane: 24,
+    nums: 64,
+    text: 76,
+    arcX: 132,
+    font: 28,
+    rowH: 37,
+    wrap: 39,
+  };
   code.y = 1230;
   const req = { x: code.x + code.lane + 34, y: 1142, size: 26 };
-  const frame = { W: 1080, H: 1920 };
-  const words = { y: 300, size: 52 };
-  const end = { x: 500, y: 560, lockW: 700 };
+  // the square cut shares the tall world, framed for a 1080 x 1080 feed post
+  const sq = shape === 'square';
+  const frame = sq ? { W: 1080, H: 1080 } : { W: 1080, H: 1920 };
+  const words = sq ? { y: 72, size: 42 } : { y: 300, size: 52 };
+  const end = { x: 500, y: 560, lockW: sq ? 620 : 700 };
   return withLines({ shape, app, req, code, frame, words, end, rowC });
 }
 
@@ -72,7 +98,9 @@ export function wrapLine(src, cap) {
 /** Each code line's rows and box: getSummary 14-28, a fold row, markPaid 38-47 (45 is the fix). */
 function withLines(L) {
   const { code } = L;
-  const src = Object.fromEntries([...story.code.getSummary, ...story.code.markPaidFixed].map(({ n, l }) => [n, l]));
+  const src = Object.fromEntries(
+    [...story.code.getSummary, ...story.code.markPaidFixed].map(({ n, l }) => [n, l]),
+  );
   L.rows = {};
   for (const [n, l] of Object.entries(src)) L.rows[n] = wrapLine(l, code.wrap);
   L.top = code.y + code.title + code.pad;
@@ -213,14 +241,21 @@ function build(shape) {
   const wide = shape === 'wide';
   const appShot = wide
     ? { x: 950, y: 430, z: 1.36, sy: 610 }
-    : { x: L.app.x + L.app.w / 2, y: L.app.h / 2, z: 1.2, sy: 978 };
+    : shape === 'square'
+      ? fit(L, [L.app.x - 16, -16, L.app.x + L.app.w + 16, L.app.h + 16], { margin: 1, top: 118 })
+      : { x: L.app.x + L.app.w / 2, y: L.app.h / 2, z: 1.2, sy: 978 };
   // the hero frames getSummary (14-28) and nothing else; the tall cut holds the panel edge to edge
   // so the code is 40 px or more on a 1080-wide phone frame
   const b28 = lineBox(L, 28);
   const block = wide
     ? [L.code.arcX - 40, L.code.y - 24, L.code.x + L.code.w + 24, b28.top + b28.h + 40]
     : [L.code.x + 2, L.code.y + L.code.title - 6, L.code.x + L.code.w - 2, b28.top + b28.h + 14];
-  const hero = fit(L, block, { margin: wide ? 0.94 : 1.0, top: wide ? 0 : 230, bottom: wide ? 0 : 345 });
+  const tall = shape === 'tall';
+  const hero = fit(L, block, {
+    margin: wide ? 0.94 : tall ? 1.0 : 0.95,
+    top: tall ? 230 : 0,
+    bottom: tall ? 345 : 0,
+  });
   const b38 = lineBox(L, 38);
   const b47 = lineBox(L, 47);
   const fixAt = fit(
@@ -229,9 +264,9 @@ function build(shape) {
       ? [L.code.x - 20, b38.top - 40, L.code.x + L.code.w + 20, b47.top + b47.h + 40]
       : [L.code.x + 2, b38.top - 30, L.code.x + L.code.w - 2, b47.top + b47.h + 20],
     {
-      margin: wide ? 0.94 : 1.0,
-      top: wide ? 0 : 230,
-      bottom: wide ? 0 : 345,
+      margin: wide ? 0.94 : tall ? 1.0 : 0.95,
+      top: tall ? 230 : 0,
+      bottom: tall ? 345 : 0,
     },
   );
   const whole = fit(L, [-60, -60, wide ? L.code.x + L.code.w + 40 : 1060, lineBox(L, 'end').top + 120], {
@@ -247,7 +282,7 @@ function build(shape) {
     const [x, y] = run.head(Math.min(t + look, run.t1));
     return { x: x + off, y, z, sy };
   };
-  const text = (t) => (t < T.line2[1] ? (wide ? 600 : 1000) : H / 2);
+  const text = (t) => (t < T.line2[1] ? (wide ? 600 : tall ? 1000 : appShot.sy) : H / 2);
   const target = (t) => {
     if (t < T.lift) {
       const k = ramp(t, 0.8, 1.6, MOVE);
@@ -257,7 +292,11 @@ function build(shape) {
       const k = ramp(t, T.lift, T.L14 - 0.4, MOVE);
       const f = follow(run1, t, 0.45, lerp(appShot.z, wide ? 1.18 : 1.3, k), lerp(appShot.sy, text(t), k));
       // ease from the page to the head, then lean ahead toward the code
-      return { ...f, x: lerp(appShot.x, f.x + codeOff * ramp(t, T.lift + 1.5, T.L14 - 0.4, MOVE), k), y: lerp(appShot.y, f.y, k) };
+      return {
+        ...f,
+        x: lerp(appShot.x, f.x + codeOff * ramp(t, T.lift + 1.5, T.L14 - 0.4, MOVE), k),
+        y: lerp(appShot.y, f.y, k),
+      };
     }
     if (t < T.arc[1] + 0.2) return follow(run1, t, 0.3, wide ? 1.3 : 1.5, text(t), codeOff);
     if (t < T.toFix) {
@@ -276,9 +315,15 @@ function build(shape) {
     if (t < T.L47b) return follow(run2, t, 0.25, wide ? 1.05 : 1.3, H / 2, codeOff);
     if (t < T.card) {
       const k = ramp(t, T.L47b, T.card, MOVE);
-      const z = Math.exp(lerp(Math.log(wide ? 1.05 : 1.3), Math.log(cardShot.z), k)) * (1 - 0.45 * Math.sin(Math.PI * k));
+      const z =
+        Math.exp(lerp(Math.log(wide ? 1.05 : 1.3), Math.log(cardShot.z), k)) *
+        (1 - 0.45 * Math.sin(Math.PI * k));
       const f = follow(run2, t, 0.4, z, H / 2);
-      return { ...f, x: lerp(f.x, cardShot.x, ramp(t, T.card - 0.6, T.card, MOVE)), y: lerp(f.y, cardShot.y, ramp(t, T.card - 0.6, T.card, MOVE)) };
+      return {
+        ...f,
+        x: lerp(f.x, cardShot.x, ramp(t, T.card - 0.6, T.card, MOVE)),
+        y: lerp(f.y, cardShot.y, ramp(t, T.card - 0.6, T.card, MOVE)),
+      };
     }
     if (t < T.end) return cardShot;
     // close on the mark while the light draws it, then back to the whole card
@@ -306,7 +351,13 @@ function build(shape) {
 export function lockupPlace(L) {
   const k = L.end.lockW / 519.463;
   const h = 98.669 * k;
-  return { k, w: L.end.lockW, h, x: L.end.x - L.end.lockW / 2, y: L.end.y - (L.shape === 'wide' ? 185 : 230) };
+  return {
+    k,
+    w: L.end.lockW,
+    h,
+    x: L.end.x - L.end.lockW / 2,
+    y: L.end.y - (L.shape === 'wide' ? 185 : L.shape === 'square' ? 200 : 230),
+  };
 }
 
 function range(a, b) {

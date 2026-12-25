@@ -1,13 +1,45 @@
 // server/services/ledger.ts as the editor shows it: getSummary (14-28), a fold, markPaid (38-46,
 // then 38-47 once the fix is typed at line 45). A line the light reached is lit pink; a line it
 // passed over fades. The code text itself is never blurred, tinted or moved off its grid.
-import { HAIR, INDIGO, INDIGO_TINT, LAND, lerp, life, MONO, MOVE, MUTED, mix, PAPER, PINK, PINK_TINT, ramp } from './motion.js';
+import {
+  HAIR,
+  INDIGO,
+  INDIGO_TINT,
+  LAND,
+  lerp,
+  life,
+  MONO,
+  MOVE,
+  MUTED,
+  mix,
+  PAPER,
+  PINK,
+  PINK_TINT,
+  ramp,
+} from './motion.js';
 import { lineBox, lineState, T } from './scene.js';
 import story from './story.json';
 
 const KEYWORDS = new Set([
-  'export', 'function', 'if', 'return', 'const', 'for', 'of', 'else', 'let', 'throw', 'new', 'class',
-  'readonly', 'constructor', 'super', 'null', 'import', 'type', 'from',
+  'export',
+  'function',
+  'if',
+  'return',
+  'const',
+  'for',
+  'of',
+  'else',
+  'let',
+  'throw',
+  'new',
+  'class',
+  'readonly',
+  'constructor',
+  'super',
+  'null',
+  'import',
+  'type',
+  'from',
 ]);
 
 /** Splits a line of TypeScript into coloured runs (keywords, strings, comments, the rest). */
@@ -59,12 +91,16 @@ function CodeRows({ line, rows, rowH, limit = Infinity }) {
   return rowRanges(line, rows).map(([s, e, pad], i) => {
     const end = Math.min(e, limit);
     return (
-      <div key={i} style={{ height: rowH, lineHeight: `${rowH}px`, whiteSpace: 'pre' }}>
+      <div
+        // biome-ignore lint/suspicious/noArrayIndexKey: the rows of one wrapped line, fixed order
+        key={i}
+        style={{ height: rowH, lineHeight: `${rowH}px`, whiteSpace: 'pre' }}
+      >
         {i > 0 ? ' '.repeat(pad) : line.slice(0, Math.min(s, limit))}
         {toks
           .filter(([a, b]) => b > s && a < end)
-          .map(([a, b, str, k], j) => (
-            <span key={j} style={STYLE[k]}>
+          .map(([a, , str, k]) => (
+            <span key={a} style={STYLE[k]}>
               {str.slice(Math.max(0, s - a), Math.min(str.length, end - a))}
             </span>
           ))}
@@ -96,7 +132,12 @@ export function CodePanel({ S, t }) {
   const lane = code.lane;
   const rowW = code.w;
   const edit = life(t, T.insert[0], T.reset[0], 0.3, 0.6);
-  const caret = t >= T.type[0] && t < T.wide ? (t < T.type[1] + 0.05 || Math.floor((t - T.type[1]) * 2.2) % 2 === 0 ? 1 : 0) : 0;
+  const caret =
+    t >= T.type[0] && t < T.wide
+      ? t < T.type[1] + 0.05 || Math.floor((t - T.type[1]) * 2.2) % 2 === 0
+        ? 1
+        : 0
+      : 0;
   return (
     <div
       style={{
@@ -160,7 +201,18 @@ export function CodePanel({ S, t }) {
                   transformOrigin: 'left center',
                 }}
               />
-              {isFix ? <div style={{ position: 'absolute', left: lane, right: 0, top: 0, bottom: 0, background: `rgba(43,38,132,${0.05 * edit})` }} /> : null}
+              {isFix ? (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: lane,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    background: `rgba(43,38,132,${0.05 * edit})`,
+                  }}
+                />
+              ) : null}
               <div
                 style={{
                   position: 'absolute',
@@ -186,7 +238,12 @@ export function CodePanel({ S, t }) {
                   opacity: 1 - 0.74 * st.dim,
                 }}
               >
-                <CodeRows line={src} rows={L.rows[n]} rowH={rowH} limit={isFix && t < T.type[1] ? typedN : Infinity} />
+                <CodeRows
+                  line={src}
+                  rows={L.rows[n]}
+                  rowH={rowH}
+                  limit={isFix && t < T.type[1] ? typedN : Infinity}
+                />
                 {isFix && caret ? (
                   <span
                     style={{
@@ -226,7 +283,7 @@ export function CodePanel({ S, t }) {
 function caretAt(line, rows, n, rowH, font, typing) {
   const ranges = rowRanges(line, rows);
   const at = typing ? n : line.length;
-  let i = ranges.findIndex(([s, e]) => at <= e);
+  let i = ranges.findIndex(([, e]) => at <= e);
   if (i < 0) i = ranges.length - 1;
   const [s, , pad] = ranges[i];
   const col = (i > 0 ? pad : s) + Math.max(0, at - s);

@@ -76,7 +76,10 @@ try {
     detached: process.platform !== 'win32',
   });
   for (const s of [dev.stdout, dev.stderr]) s.on('data', (d) => log.push(String(d)));
-  must(await until(() => log.join('').includes('Click anything in the browser window'), 90_000), 'lightpath dev opened its browser');
+  must(
+    await until(() => log.join('').includes('Click anything in the browser window'), 90_000),
+    'lightpath dev opened its browser',
+  );
   must(await until(() => answers(API), 60_000), 'the API answers');
   client = new Client({ name: 'capture-kestrel', version: '0.0.0' });
   await client.connect(
@@ -145,12 +148,22 @@ try {
   await page.reload();
   await kestrel.getByRole('button', { name: 'Mark as paid' }).waitFor({ timeout: 15_000 });
   meta.reloaded = await totals();
-  const m2 = await call('run_action', { target: 'button "Mark as paid"', within: 'Kestrel Labs', compareTo: 'last' });
+  const m2 = await call('run_action', {
+    target: 'button "Mark as paid"',
+    within: 'Kestrel Labs',
+    compareTo: 'last',
+  });
   writeFileSync(join(out, '2-compare-kestrel.txt'), m2);
   must(/getSummary[^\n]*: now runs 16-27/.test(m2), 'the diff says getSummary now runs 16-27');
   const after = await totals();
   must(after.outstanding !== meta.start.outstanding, `Outstanding moved to ${after.outstanding}`);
-  meta.after = { outstanding: after.outstanding, overdue: after.overdue, paid: after.paid, open: after.open, paidOn: after.kestrel };
+  meta.after = {
+    outstanding: after.outstanding,
+    overdue: after.overdue,
+    paid: after.paid,
+    open: after.open,
+    paidOn: after.kestrel,
+  };
   meta.steps.push({ file: '2-compare-kestrel.txt', trace: /^Trace (t_[a-z0-9]{12})/m.exec(m2)?.[1] });
   meta.ok = true;
 } finally {

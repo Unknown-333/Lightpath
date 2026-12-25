@@ -1,5 +1,10 @@
 # Lightpath promo film
 
+> **The README film is now v6-B, "Follow the light": [`v6-b/`](v6-b/README.md).** It renders
+> `docs/media/promo/` (the 16:9, 9:16 and 1:1 MP4s, the GIF, the posters, the stills and
+> `check.json`) with `FFMPEG=<path to ffmpeg> node brand/promo/v6-b/build.mjs --final`. The rest of
+> this page describes the v4 film that used to be there; its source stays in this folder.
+
 A 24.5-second promo film, drawn and timed in code around real runs. It is rendered with [Remotion](https://www.remotion.dev) at 60 fps. There is no character: the film is a point of view, and a mouse pointer makes every click. Every frame is React + SVG in the colours of the Lightpath hero: the real app screens and tool answers, kinetic type, a moving camera, and pink beams of light that join one shot to the next. The light is the idea: lit lines are the code that ran, dim lines what it missed. The score is synthesized in code from the same timeline, so hits in the sound land on hits in the picture. All words are burned into the picture, so the film works muted.
 
 Why it looks the way it does is in [RESEARCH.md](RESEARCH.md) (v4 section), with sources. Credits and licences are in [CREDITS.md](CREDITS.md).

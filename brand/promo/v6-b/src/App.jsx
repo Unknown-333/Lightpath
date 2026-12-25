@@ -1,7 +1,22 @@
 // examples/invoices ("Harbor"), drawn as an illustration in Lightpath's inks: the same clients,
 // invoice numbers, amounts and labels as the real app (from server/data.ts, via story.json), laid
 // out with more room and fewer rows so it reads on a phone.
-import { HAIR, INDIGO, INDIGO_TINT, LAND, life, MONO, MOVE, MUTED, mix, PANEL, PAPER, PINK, ramp, SANS } from './motion.js';
+import {
+  HAIR,
+  INDIGO,
+  INDIGO_TINT,
+  LAND,
+  life,
+  MONO,
+  MOVE,
+  MUTED,
+  mix,
+  PANEL,
+  PAPER,
+  PINK,
+  ramp,
+  SANS,
+} from './motion.js';
 import { T } from './scene.js';
 import story from './story.json';
 
@@ -20,17 +35,31 @@ function Roll({ from, to, k, size, all = false }) {
   const a = from.padStart(n, ' ');
   const b = to.padStart(n, ' ');
   return (
-    <span style={{ display: 'inline-flex', overflow: 'hidden', height: size * 1.2, lineHeight: `${size * 1.2}px` }}>
+    <span
+      style={{
+        display: 'inline-flex',
+        overflow: 'hidden',
+        height: size * 1.2,
+        lineHeight: `${size * 1.2}px`,
+      }}
+    >
       {[...b].map((ch, i) => {
+        // biome-ignore lint/suspicious/noArrayIndexKey: a figure's character places, fixed order
         if (a[i] === ch && (!all || /[^0-9]/.test(ch))) return <span key={i}>{ch === ' ' ? '' : ch}</span>;
         const delay = (n - 1 - i) * 0.035;
         const p = LAND(Math.min(1, Math.max(0, (k * 0.6 - delay) / 0.4)));
         // a leading place the new value does not have closes up as it rolls away
         const w = ch === ' ' ? `${(1 - p) * 0.62}em` : undefined;
         return (
-          <span key={i} style={{ position: 'relative', display: 'inline-block', width: w }}>
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: a figure's character places, fixed order
+            key={i}
+            style={{ position: 'relative', display: 'inline-block', width: w }}
+          >
             <span style={{ visibility: 'hidden' }}>{ch === ' ' ? '' : ch}</span>
-            <span style={{ position: 'absolute', left: 0, top: -p * size * 1.2, opacity: 1 - p }}>{a[i]}</span>
+            <span style={{ position: 'absolute', left: 0, top: -p * size * 1.2, opacity: 1 - p }}>
+              {a[i]}
+            </span>
             <span style={{ position: 'absolute', left: 0, top: (1 - p) * size * 1.2, opacity: p }}>{ch}</span>
           </span>
         );
@@ -63,10 +92,19 @@ function Pill({ status, x, y, opacity }) {
         ...style,
       }}
     >
-      {status === 'overdue' ? <span style={{ width: 7, height: 7, borderRadius: 4, background: INDIGO }} /> : null}
+      {status === 'overdue' ? (
+        <span style={{ width: 7, height: 7, borderRadius: 4, background: INDIGO }} />
+      ) : null}
       {status === 'paid' ? (
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-          <path d="M2 6.5l2.6 2.6L10 3.4" fill="none" stroke={MUTED} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M2 6.5l2.6 2.6L10 3.4"
+            fill="none"
+            stroke={MUTED}
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       ) : null}
       {label}
@@ -86,14 +124,21 @@ export function App({ S, t }) {
   const paid2 = ramp(t, T.paid2, T.paid2 + 0.45);
   const paidK = Math.max(paid1, paid2);
   const busy = Math.max(life(t, T.press + 0.1, T.paid, 0.1, 0.2), life(t, T.press2 + 0.1, T.paid2, 0.1, 0.2));
-  const flash = Math.max(life(t, T.press, T.press + 0.1, 0.05, 0.45), life(t, T.press2, T.press2 + 0.1, 0.05, 0.45));
-  const press = Math.max(life(t, T.press, T.press + 0.08, 0.06, 0.16), life(t, T.press2, T.press2 + 0.08, 0.06, 0.16));
+  const flash = Math.max(
+    life(t, T.press, T.press + 0.1, 0.05, 0.45),
+    life(t, T.press2, T.press2 + 0.1, 0.05, 0.45),
+  );
+  const press = Math.max(
+    life(t, T.press, T.press + 0.08, 0.06, 0.16),
+    life(t, T.press2, T.press2 + 0.08, 0.06, 0.16),
+  );
   const tick = ramp(t, T.tick[0], T.tick[1], MOVE);
   // after the first click the page takes the response's summary and Outstanding is the same: a quiet ring says look here
   const look = life(t, T.paid + 0.15, T.lift + 0.1, 0.3, 0.5);
   const glow = life(t, T.card - 0.05, T.card + 0.35, 0.15, 0.9);
   const toast = Math.max(life(t, ...T.toast), life(t, ...T.toast2));
-  const toastIn = t < T.toast2[0] ? ramp(t, T.toast[0], T.toast[0] + 0.5) : ramp(t, T.toast2[0], T.toast2[0] + 0.5);
+  const toastIn =
+    t < T.toast2[0] ? ramp(t, T.toast[0], T.toast[0] + 0.5) : ramp(t, T.toast2[0], T.toast2[0] + 0.5);
   const fade = 1 - ramp(t, T.fadeApp[0], T.fadeApp[1], MOVE);
   const b = story.before;
   const a = story.after;
@@ -126,9 +171,27 @@ export function App({ S, t }) {
       }}
     >
       {/* the browser's top bar: the page Playwright shows */}
-      <div style={{ position: 'absolute', inset: `0 0 auto 0`, height: app.bar, borderBottom: `1px solid ${HAIR}` }}>
+      <div
+        style={{
+          position: 'absolute',
+          inset: `0 0 auto 0`,
+          height: app.bar,
+          borderBottom: `1px solid ${HAIR}`,
+        }}
+      >
         {[22, 42, 62].map((x) => (
-          <span key={x} style={{ position: 'absolute', left: x - 6, top: app.bar / 2 - 6, width: 12, height: 12, borderRadius: 6, background: 'rgba(43,38,132,0.13)' }} />
+          <span
+            key={x}
+            style={{
+              position: 'absolute',
+              left: x - 6,
+              top: app.bar / 2 - 6,
+              width: 12,
+              height: 12,
+              borderRadius: 6,
+              background: 'rgba(43,38,132,0.13)',
+            }}
+          />
         ))}
         <div
           style={{
@@ -151,9 +214,42 @@ export function App({ S, t }) {
       </div>
 
       {wide ? (
-        <div style={{ position: 'absolute', left: 0, top: app.bar, width: app.side, bottom: 0, background: 'rgba(43,38,132,0.028)', borderRight: `1px solid ${HAIR}` }}>
-          <div style={{ position: 'absolute', left: 28, top: 30, display: 'flex', alignItems: 'center', gap: 12, font: `600 21px ${SANS}` }}>
-            <span style={{ width: 32, height: 32, borderRadius: 9, background: INDIGO, color: PAPER, display: 'grid', placeItems: 'center', fontSize: 17 }}>H</span>
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: app.bar,
+            width: app.side,
+            bottom: 0,
+            background: 'rgba(43,38,132,0.028)',
+            borderRight: `1px solid ${HAIR}`,
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              left: 28,
+              top: 30,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              font: `600 21px ${SANS}`,
+            }}
+          >
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 9,
+                background: INDIGO,
+                color: PAPER,
+                display: 'grid',
+                placeItems: 'center',
+                fontSize: 17,
+              }}
+            >
+              H
+            </span>
             Harbor
           </div>
           {['Overview', 'Invoices', 'Clients', 'Reports'].map((n, i) => (
@@ -177,8 +273,29 @@ export function App({ S, t }) {
               {n}
             </div>
           ))}
-          <div style={{ position: 'absolute', left: 28, bottom: 30, display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ width: 38, height: 38, borderRadius: 19, background: 'rgba(43,38,132,0.1)', display: 'grid', placeItems: 'center', font: `600 14px ${SANS}` }}>JL</span>
+          <div
+            style={{
+              position: 'absolute',
+              left: 28,
+              bottom: 30,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <span
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                background: 'rgba(43,38,132,0.1)',
+                display: 'grid',
+                placeItems: 'center',
+                font: `600 14px ${SANS}`,
+              }}
+            >
+              JL
+            </span>
             <span style={{ display: 'flex', flexDirection: 'column' }}>
               <span style={{ font: `600 16px ${SANS}` }}>Jo Lindqvist</span>
               <span style={{ font: `400 14px ${SANS}`, color: MUTED }}>Studio North</span>
@@ -187,8 +304,20 @@ export function App({ S, t }) {
         </div>
       ) : null}
 
-      <div style={{ position: 'absolute', left: mainL, top: 88, font: `600 40px ${SANS}`, letterSpacing: '-0.02em' }}>Invoices</div>
-      <div style={{ position: 'absolute', left: mainL, top: 142, font: `400 18px ${SANS}`, color: MUTED }}>November 2026</div>
+      <div
+        style={{
+          position: 'absolute',
+          left: mainL,
+          top: 88,
+          font: `600 40px ${SANS}`,
+          letterSpacing: '-0.02em',
+        }}
+      >
+        Invoices
+      </div>
+      <div style={{ position: 'absolute', left: mainL, top: 142, font: `400 18px ${SANS}`, color: MUTED }}>
+        November 2026
+      </div>
 
       {figs.map(([label, f0, f1, h0, h1], i) => {
         const x = app.cards.xs[i];
@@ -210,18 +339,39 @@ export function App({ S, t }) {
                     : card({}).boxShadow,
             })}
           >
-            <div style={{ position: 'absolute', left: 24, top: 22, font: `400 ${wide ? 17 : 19}px ${SANS}`, color: MUTED }}>{label}</div>
+            <div
+              style={{
+                position: 'absolute',
+                left: 24,
+                top: 22,
+                font: `400 ${wide ? 17 : 19}px ${SANS}`,
+                color: MUTED,
+              }}
+            >
+              {label}
+            </div>
             <div
               data-testid={isOut ? 'outstanding' : undefined}
-              style={{ position: 'absolute', left: 24, top: wide ? 54 : 56, font: `600 ${size}px ${SANS}`, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}
+              style={{
+                position: 'absolute',
+                left: 24,
+                top: wide ? 54 : 56,
+                font: `600 ${size}px ${SANS}`,
+                letterSpacing: '-0.02em',
+                fontVariantNumeric: 'tabular-nums',
+              }}
             >
-              {tick > 0 ? (
-                <Roll from={f0} to={f1} k={tick} size={size} />
-              ) : (
-                f0
-              )}
+              {tick > 0 ? <Roll from={f0} to={f1} k={tick} size={size} /> : f0}
             </div>
-            <div style={{ position: 'absolute', left: 24, bottom: 20, font: `400 ${wide ? 15 : 17}px ${SANS}`, color: MUTED }}>
+            <div
+              style={{
+                position: 'absolute',
+                left: 24,
+                bottom: 20,
+                font: `400 ${wide ? 15 : 17}px ${SANS}`,
+                color: MUTED,
+              }}
+            >
               <span style={{ opacity: 1 - tick }}>{h0}</span>
               <span style={{ position: 'absolute', left: 0, opacity: tick, whiteSpace: 'nowrap' }}>{h1}</span>
             </div>
@@ -230,7 +380,16 @@ export function App({ S, t }) {
       })}
 
       {/* the table */}
-      <div style={{ position: 'absolute', top: app.head, left: 0, right: 0, font: `400 ${wide ? 15 : 17}px ${SANS}`, color: MUTED }}>
+      <div
+        style={{
+          position: 'absolute',
+          top: app.head,
+          left: 0,
+          right: 0,
+          font: `400 ${wide ? 15 : 17}px ${SANS}`,
+          color: MUTED,
+        }}
+      >
         <span style={{ position: 'absolute', left: mainL }}>Client</span>
         {wide ? <span style={{ position: 'absolute', left: cols.invoice }}>Invoice</span> : null}
         {wide ? <span style={{ position: 'absolute', left: cols.due }}>Due</span> : null}
@@ -244,7 +403,16 @@ export function App({ S, t }) {
         const payable = status === 'open' || status === 'overdue';
         return (
           <div key={r.id}>
-            <div style={{ position: 'absolute', left: mainL, right: app.w - mainR, top: c - app.rows.h / 2, height: 1, background: HAIR }} />
+            <div
+              style={{
+                position: 'absolute',
+                left: mainL,
+                right: app.w - mainR,
+                top: c - app.rows.h / 2,
+                height: 1,
+                background: HAIR,
+              }}
+            />
             <span
               style={{
                 position: 'absolute',
@@ -263,15 +431,63 @@ export function App({ S, t }) {
             >
               {r.initials}
             </span>
-            <span style={{ position: 'absolute', left: cols.name, top: c - (wide ? 24 : 27), font: `600 ${wide ? 17 : 20}px ${SANS}` }}>{r.client}</span>
-            <span style={{ position: 'absolute', left: cols.name, top: c + 3, font: wide ? `400 14px ${SANS}` : `400 17px ${MONO}`, color: MUTED }}>
+            <span
+              style={{
+                position: 'absolute',
+                left: cols.name,
+                top: c - (wide ? 24 : 27),
+                font: `600 ${wide ? 17 : 20}px ${SANS}`,
+              }}
+            >
+              {r.client}
+            </span>
+            <span
+              style={{
+                position: 'absolute',
+                left: cols.name,
+                top: c + 3,
+                font: wide ? `400 14px ${SANS}` : `400 17px ${MONO}`,
+                color: MUTED,
+              }}
+            >
               {wide ? r.contact : r.id}
             </span>
-            {wide ? <span style={{ position: 'absolute', left: cols.invoice, top: c - 11, font: `400 16px ${MONO}`, color: MUTED }}>{r.id}</span> : null}
             {wide ? (
-              <span style={{ position: 'absolute', left: cols.due, top: c - 11, font: `${status === 'overdue' && k < 0.5 ? 600 : 400} 16px ${SANS}` }}>{r.due}</span>
+              <span
+                style={{
+                  position: 'absolute',
+                  left: cols.invoice,
+                  top: c - 11,
+                  font: `400 16px ${MONO}`,
+                  color: MUTED,
+                }}
+              >
+                {r.id}
+              </span>
             ) : null}
-            <span style={{ position: 'absolute', right: app.w - cols.amount, top: c - 12, font: `400 ${wide ? 17 : 19}px ${SANS}`, fontVariantNumeric: 'tabular-nums' }}>{r.amount}</span>
+            {wide ? (
+              <span
+                style={{
+                  position: 'absolute',
+                  left: cols.due,
+                  top: c - 11,
+                  font: `${status === 'overdue' && k < 0.5 ? 600 : 400} 16px ${SANS}`,
+                }}
+              >
+                {r.due}
+              </span>
+            ) : null}
+            <span
+              style={{
+                position: 'absolute',
+                right: app.w - cols.amount,
+                top: c - 12,
+                font: `400 ${wide ? 17 : 19}px ${SANS}`,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {r.amount}
+            </span>
             <Pill status={status} x={cols.status} y={c} opacity={1 - k} />
             {k > 0 ? <Pill status="paid" x={cols.status} y={c} opacity={k} /> : null}
             {payable ? (

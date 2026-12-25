@@ -3,7 +3,7 @@ import { Composition, registerRoot } from 'remotion';
 import { Film } from './Film.jsx';
 import { FPS, LENGTH } from './scene.js';
 
-const SHAPES = { wide: [1920, 1080], tall: [1080, 1920] };
+const SHAPES = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080] };
 
 function Root() {
   return (
