@@ -13,7 +13,7 @@ import {
 import { GRAIN, Grain } from '../../src/kit.jsx';
 import * as S from './scenes.jsx';
 import story from './story.json';
-import { SHOTS } from './timeline.js';
+import { HOOK, SHOTS } from './timeline.js';
 
 const FONTS = [
   ['Plex Sans', 400, 'ibm-plex-sans-latin-400-normal.woff2'],
@@ -90,7 +90,8 @@ export function Film({ life = {} }) {
         return (
           <Sequence key={s.name} from={f(s.from)} durationInFrames={f(s.dur)} name={`${s.n} ${s.name}`}>
             {clip ? <LifeClip file={clip} /> : <C story={story} />}
-            <S.Caption text={s.caption} />
+            {/* shot 1's line waits for the click, so it never says "Paid" before it is */}
+            <S.Caption text={s.caption} from={s.name === 'hook' ? HOOK.press + 0.15 : 0} />
           </Sequence>
         );
       })}

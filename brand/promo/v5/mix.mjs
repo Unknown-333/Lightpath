@@ -193,7 +193,7 @@ function foley(ffmpeg, files) {
   for (const cue of CUES) {
     if (cue.kind === 'click')
       add(out, click, cue.at - 0.004, {
-        gain: 0.5 / cp,
+        gain: 0.7 / cp,
         start: c0,
         len: Math.round(0.22 * RATE),
         fade: 0.05,
@@ -202,7 +202,7 @@ function foley(ffmpeg, files) {
       // a busy stretch of the recording, as long as the typing on screen
       const from = Math.round(2.0 * RATE);
       add(out, typing, cue.at, {
-        gain: 0.32 / tp,
+        gain: 0.75 / tp,
         start: from,
         len: Math.round((cue.to - cue.at + 0.05) * RATE),
         fade: 0.04,
@@ -215,7 +215,7 @@ function foley(ffmpeg, files) {
         0.6,
       );
       add(out, typing, cue.at - 0.004, {
-        gain: 0.42 / tp,
+        gain: 0.85 / tp,
         start: Math.round(4 * RATE) + k - 48,
         len: Math.round(0.12 * RATE),
         fade: 0.04,
@@ -258,8 +258,9 @@ export async function mix({ ffmpeg, work, life = {}, vo = null }) {
   }
   if (anyClip) stems.clips = clips;
 
-  // levels: voice -16 LUFS, music 12 dB under it; with no voice the music leads at -18
-  const target = { vo: -16, music: vo ? -28 : -18, room: vo ? -50 : -46, clips: vo ? -32 : -28 };
+  // levels: voice -16 LUFS, music 12 dB under it; with no voice the quiet piano sits at -21, so
+  // the clicks and the typing stay on top of it
+  const target = { vo: -16, music: vo ? -28 : -21, room: vo ? -50 : -44, clips: vo ? -32 : -28 };
   const gains = {};
   const measured = {};
   for (const [k, buf] of Object.entries(stems)) {

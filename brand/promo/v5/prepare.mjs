@@ -104,6 +104,11 @@ export function prepare() {
     notRun: getSummary.replace(/^getSummary 14-28 ×1 /, ''),
     nowRuns,
     code: code.slice(13, 28).map((l, i) => ({ n: i + 14, l })),
+    // the demo's fix: the one line markPaid gains, where it is in the fixed file
+    fix: {
+      n: ledger.split('\n').indexOf(FIX_LINE.trimEnd()) + 1,
+      l: FIX_LINE.trimEnd().replace(/ \/\/.*$/, ''),
+    },
     reads,
     init: { cmd, out: init.slice(1).filter((l) => !/^(npx|ready) /.test(l)) },
     dev: [apiLine, watching],

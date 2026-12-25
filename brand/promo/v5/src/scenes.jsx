@@ -69,7 +69,7 @@ function appLayout(shape, W, u, top) {
     return { parts: [{ crop: WIDE_APP, x: (W - w) / 2, y: top, w }], btnPart: 0, cardPart: 0 };
   }
   const cw = pick(shape, 0, 640, 900) * u;
-  const rw = pick(shape, 0, 960, 990) * u;
+  const rw = pick(shape, 0, 1000, 1040) * u;
   const ch = (CARD[3] * cw) / CARD[2];
   return {
     parts: [
@@ -233,9 +233,9 @@ function promptRows(story, cols) {
 // ---------------------------------------------------------------------------------------------
 // Captions: the narration, burned in, two lines at most, out of the strips phone apps cover.
 
-export function Caption({ text }) {
-  const { W, H, u, shape } = useClock();
-  if (!text) return null;
+export function Caption({ text, from = 0 }) {
+  const { t, W, H, u, shape } = useClock();
+  if (!text || t < from) return null;
   const size = pick(shape, 46, 44, 54) * u;
   const maxW = W * pick(shape, 0.7, 0.86, 0.86);
   const words = text.split(' ');
@@ -507,15 +507,16 @@ export function Init({ story }) {
 
 export function Clicks({ story }) {
   const { t, W, H, u, shape } = useClock();
-  const size = pick(shape, 30, 28, 32) * u;
-  const tw = pick(shape, 760, 760, 1000) * u;
+  const size = pick(shape, 32, 30, 40) * u;
+  const tw = pick(shape, 800, 800, 1000) * u;
   const tx = pick(shape, 80 * u, (W - tw) / 2, (W - tw) / 2);
   const ty = pick(shape, 60, 50, 240) * u;
   const rows = story.call1.map((l, i) => ({ parts: [[l, i === 0 ? PINK : INDIGO, 600]] }));
   const th = size * 1.8 + rows.length * size * 1.5 + size * 0.9;
   const L = appLayout(shape, W, u, ty + th + pick(shape, 70, 50, 90) * u);
   const btn = buttonAt(L, story.app.kestrelButton);
-  const ptr = pointerAt(t, [W * 0.92, H * pick(shape, 0.95, 0.95, 0.75)], btn, {
+  // the pointer comes in from off the frame by itself
+  const ptr = pointerAt(t, [W * 1.04, H * pick(shape, 1.04, 1.04, 0.8)], btn, {
     start: 0.35,
     arrive: CLICKS.press - 0.08,
     press: CLICKS.press,
@@ -551,7 +552,6 @@ export function Ran({ story }) {
   const box = fitCode(
     shape,
     W,
-    H,
     u,
     rows.length,
     pick(shape, 40, 32, 36),
@@ -669,15 +669,33 @@ export function Aside({ story }) {
 // ---------------------------------------------------------------------------------------------
 // 12. After the fix: click again, Outstanding moves, every line of getSummary lights.
 
+/** The fix: the one line markPaid gains, as an editor shows an added line. */
+function fixPanel(story, x, y, w, size) {
+  return codePanel({
+    x,
+    y,
+    w,
+    size,
+    title: 'ledger.ts · markPaid · the fix',
+    rows: [story.fix],
+    state: () => 'add',
+  });
+}
+
 export function Fixed({ story }) {
   const { t, W, H, u, shape } = useClock();
-  const cardW = pick(shape, 640, 500, 760) * u;
-  const cardH = (CARD[3] * cardW) / CARD[2];
-  const cardX = pick(shape, 1200 * u, 60 * u, (W - cardW) / 2);
-  const cardY = pick(shape, 140, 60, 200) * u;
   const ds = pick(shape, 40, 28, 36) * u;
-  // on 9:16 the diff line sits between the card and the code
-  const codeTop = pick(shape, 60, cardY + cardH + 60 * u, cardY + cardH + ds * 3.4 + 90 * u);
+  const fs = pick(shape, 36, 30, 38) * u;
+  const fixW = pick(shape, 680, 960, 1000) * u;
+  const fixX = pick(shape, 1180 * u, (W - fixW) / 2, (W - fixW) / 2);
+  const fixY = pick(shape, 60, 40, 130) * u;
+  const fixH = fixPanel(story, fixX, fixY, fixW, fs).h;
+  const cardW = pick(shape, 560, 440, 600) * u;
+  const cardH = (CARD[3] * cardW) / CARD[2];
+  const cardX = pick(shape, fixX, 60 * u, (W - cardW) / 2);
+  const cardY = fixY + fixH + pick(shape, 60, 30, 40) * u;
+  // the fix on top, then the click's result, then the code it ran
+  const codeTop = pick(shape, 60, cardY + cardH + 40 * u, cardY + cardH + ds * 3.4 + 70 * u);
   const codeW = pick(shape, 1040, 960, 1000) * u;
   const codeX = pick(shape, 80 * u, (W - codeW) / 2, (W - codeW) / 2);
   const bottom = pick(shape, 930, 940, 1380) * u;
@@ -697,13 +715,14 @@ export function Fixed({ story }) {
   const [path, ...rest] = story.nowRuns.split(' ');
   const what = rest.join(' ');
   const dw = Math.max(path.length, what.length) * ds * MONO_W + ds * 1.6;
-  const dx = pick(shape, cardX, 1080 * u - dw - 50 * u, (W - dw) / 2);
-  const dy = pick(shape, cardY + cardH + 90 * u, cardY + 20 * u, cardY + cardH + 40 * u);
+  const dx = pick(shape, cardX, 1080 * u - dw - 40 * u, (W - dw) / 2);
+  const dy = pick(shape, cardY + cardH + 60 * u, cardY + (cardH - ds * 3.4) / 2, cardY + cardH + 30 * u);
   return (
     <AbsoluteFill>
       <Paper W={W} H={H} u={u} />
       <Svg W={W} H={H} u={u}>
         {e.svg}
+        {fixPanel(story, fixX, fixY, fixW, fs).svg}
       </Svg>
       <AppCrop W={W} H={H} u={u} src={src} crop={CARD} x={cardX} y={cardY} w={cardW} frame={false} />
       <Svg W={W} H={H} u={u}>
@@ -790,7 +809,7 @@ export function End({ story }) {
   const cw = Math.max(...cmd.map((l) => l.length)) * MONO_W * cs + cs * 2;
   const ch = cmd.length * cs * 1.45 + cs * 1.0;
   const cy = top + lh + pick(shape, 80, 70, 100) * u;
-  const us = pick(shape, 40, 38, 44) * u;
+  const us = pick(shape, 40, 38, 50) * u;
   const after = cy + ch + us * 1.9;
   return (
     <AbsoluteFill>
