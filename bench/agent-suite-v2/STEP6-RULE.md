@@ -19,7 +19,7 @@ Step 6 asks one question: from a signed-in start, does the `with` agent call `ru
 
 - `node bench/agent-suite/run.mjs --suite v2 --signed-in --bug <id> --condition <arm> --run <n> --max-steps 12 --fresh`, model `claude-sonnet-5.5`, effort `medium`, kiro-cli 2.37.0 (the same binary as Step 5), Windows. The 15-minute limit, backend wait, scoring and void rules are Step 5's.
 - Void, added by D-170: a signed-in start that fails (the current user is not `dev@tududi.test`), or a profile folder or lock left after the trial, is harness void. A void run is rerun once; a second void counts as not correct (as in Step 5).
-- Tested build: the commit that holds D-170 when the owner approves. It is recorded under "Changes after approval" before the first run. The dry run passed on `8366d7e` (`results/2026-12-25-signed-in-dry.log`).
+- Tested build: the commit that holds D-170 when the owner approves. It is recorded under "Changes after approval" before the first run. The dry run passed on `8366d7e` (`results/2026-12-25-signed-in-dry.txt`).
 - Raw lines: `results/<date>-step6.jsonl`. Result: `results/<date>-step6.md`.
 
 ## Measures (defined before running)
