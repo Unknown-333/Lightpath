@@ -13,7 +13,7 @@ first, and its target isn't on the page. Lightpath has two ways past it:
    same answer ends with the command for it:
 
    ```text
-   Or ask the user to sign in once with a test account: lightpath login http://localhost:5173/login (it needs "profile": true; lightpath init --profile sets it), then do your step again.
+   Or ask the user to sign in once with a test account: npx @lightpath-dev/cli login http://localhost:5173/login (it needs "profile": true; npx @lightpath-dev/cli init --profile sets it), then do your step again.
    ```
 
 ## Sign in once

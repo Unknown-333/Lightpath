@@ -97,8 +97,8 @@ try {
     'signed out: the answer says the page is a sign-in form',
   );
   check(
-    missed.out.includes(`lightpath login ${WEB}/login (it needs "profile": true`),
-    `signed out: the answer names lightpath login ${WEB}/login`,
+    missed.out.includes(`npx @lightpath-dev/cli login ${WEB}/login (it needs "profile": true`),
+    `signed out: the answer names npx @lightpath-dev/cli login ${WEB}/login`,
   );
 
   // 2. lightpath dev has the profile open, so lightpath login refuses with D-158's lock message.

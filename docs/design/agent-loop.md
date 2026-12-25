@@ -159,7 +159,7 @@ Target forms, tried in this order:
 
 A `fill` target in plain text is first looked up by its label or placeholder (`getByLabel`, `getByPlaceholder`), kept to visible fields (inputs that take typing, `textarea`, `select`, `contenteditable`); one whole-label match wins over partial ones, ignoring case. When that finds none, it is visible text as above (D-169).
 
-`within` narrows the search to the smallest element whose text contains `within` and that holds a match. On the shop, `button "Add to cart"` matches 2 elements; with `within: "Coffee mug"` it matches 1 (browser-control.md, "Naming the target").
+`within` narrows the search to the smallest element whose text contains `within` and that holds a match. On the shop, `button "Add to cart"` matches 2 elements; with `within: "Coffee mug"` it matches 1 (browser-control.md, "Naming the target"). A match in another row than the one that holds `within` is outside it and never counted; when none is left, the answer is `not_found` and says that row has none, with the targets inside it (D-185).
 
 ### 4.2 How the action is sent
 
