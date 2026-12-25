@@ -1,0 +1,60 @@
+{
+  "name": "@lightpath-dev/api-test",
+  "version": "0.1.6",
+  "description": "Node API tests with Lightpath: each test's output shows the server code its requests ran, one request at a time",
+  "keywords": [
+    "api-test",
+    "node-test",
+    "vitest",
+    "coverage",
+    "trace",
+    "e2e"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/Unknown-333/Lightpath#readme",
+  "bugs": "https://github.com/Unknown-333/Lightpath/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Unknown-333/Lightpath.git",
+    "directory": "packages/api-test"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo",
+    "!dist/**/*.map"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p test"
+  },
+  "peerDependencies": {
+    "vitest": ">=3.2.0"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@lightpath-dev/daemon": "workspace:*",
+    "@lightpath-dev/mcp": "workspace:*",
+    "@lightpath-dev/node-agent": "workspace:*",
+    "@lightpath-dev/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "5.0.5"
+  }
+}
