@@ -140,6 +140,7 @@ jobs:
       # and installed in the app first (--pack), so the PR's code is what runs. examples/invoices is
       # copied out of the repo, gets its own npm install, and an empty npm cache makes the start cold.
       # A script plays the agent: it starts the server .mcp.json names and calls run_action.
+      # On a pull request it then runs `lightpath try --no-open` from the packed CLI (D-171).
       # Step timings are printed at the end of the log and saved as an artifact.
       - if: github.event_name == 'pull_request'
         run: corepack enable
@@ -152,7 +153,7 @@ jobs:
         run: >
           node scripts/first-run.mjs --copy examples/invoices --app "$RUNNER_TEMP/invoices"
           --install "npm install" --cold
-          ${{ github.event_name == 'pull_request' && '--pack' || '--spec @lightpath-dev/cli@latest' }}
+          ${{ github.event_name == 'pull_request' && '--pack --try' || '--spec @lightpath-dev/cli@latest' }}
           --target 'button "Mark as paid"' --within "Kestrel Labs"
           --ports 3002,5174 --log "$RUNNER_TEMP/first-run-${{ matrix.os }}.json"
       - uses: actions/upload-artifact@v4
