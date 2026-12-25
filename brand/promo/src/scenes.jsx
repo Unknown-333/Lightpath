@@ -208,7 +208,7 @@ function Sticker({
  * slightly curved path with a quick start and a long settle, dips when it presses, and leaves a
  * pink ripple. Returns the pointer and where its tip is.
  */
-function pointerAt(t, from, to, { start, arrive, press }) {
+export function pointerAt(t, from, to, { start, arrive, press }) {
   const m = ramp(t, start, arrive, GLIDE);
   const bend = [-(to[1] - from[1]) * 0.18, (to[0] - from[0]) * 0.18];
   const mid = [(from[0] + to[0]) / 2 + bend[0], (from[1] + to[1]) / 2 + bend[1]];
@@ -218,7 +218,7 @@ function pointerAt(t, from, to, { start, arrive, press }) {
   return { x, y, scale: 1 - 0.14 * dip };
 }
 
-function Pointer({ x, y, s = 1, scale = 1 }) {
+export function Pointer({ x, y, s = 1, scale = 1 }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s * scale})`}>
       <path d="M2 4L2 36L10 28L16 41L22 38.5L16 26L27 26Z" fill={NIGHT} opacity={0.25} filter="url(#soft)" />
@@ -233,7 +233,7 @@ function Pointer({ x, y, s = 1, scale = 1 }) {
   );
 }
 
-function Ripple({ t, at, x, y, u }) {
+export function Ripple({ t, at, x, y, u }) {
   const rings = [0, 0.08].map((d) => {
     const p = ramp(t, at + d, at + d + 0.45, LAND);
     if (p <= 0 || p >= 1) return null;
@@ -391,7 +391,18 @@ const wrapStory = (shape) => (row) => shape !== 'wide' && [14, 15].includes(row.
  * when it is too long; any other long line runs to the panel's edge and is cut there, as in an
  * editor. rowY(i) is the middle of row i's first line.
  */
-function codePanel({ x, y, w, size, title, rows, state, glow = () => 0, addP = 1, wrap = () => false }) {
+export function codePanel({
+  x,
+  y,
+  w,
+  size,
+  title,
+  rows,
+  state,
+  glow = () => 0,
+  addP = 1,
+  wrap = () => false,
+}) {
   const lh = size * 1.52;
   const head = size * 1.85;
   const pad = size * 0.9;
@@ -863,7 +874,7 @@ function alongPts(pts, p) {
 }
 
 /** The lockup: the light runs the mark (p 0..1), the end node lands, then the real wordmark. */
-function Lockup({ x, y, w, story, p, word, t, t0, dark = false }) {
+export function Lockup({ x, y, w, story, p, word, t, t0, dark = false }) {
   const s = w / story.lockup.w;
   const head = clamp(p);
   const body = dark ? PAPER : INDIGO;
