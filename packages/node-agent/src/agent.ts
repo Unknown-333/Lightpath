@@ -196,7 +196,11 @@ export class Agent {
       }
       const inWorkspace = (u: string) => this.#inWorkspace(u);
       const sourceMapURL = script.sourceMapURL.startsWith('data:')
-        ? withWebpackFiles(script.sourceMapURL, evalModule ? this.#entryDir : folderOf(script.url), inWorkspace)
+        ? withWebpackFiles(
+            script.sourceMapURL,
+            evalModule ? this.#entryDir : folderOf(script.url),
+            inWorkspace,
+          )
         : readExternalSourceMap(script.url, script.sourceMapURL, inWorkspace);
       this.#send({
         type: 'scripts',

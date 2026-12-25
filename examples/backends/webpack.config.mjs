@@ -22,7 +22,8 @@ const config = {
       {
         test: /\.ts$/,
         exclude: /node_modules/,
-        use: { loader: 'babel-loader', options: { presets: ['@babel/preset-typescript'] } },
+        // `cwd` so Babel finds the preset here when webpack runs from another folder.
+        use: { loader: 'babel-loader', options: { cwd: here, presets: ['@babel/preset-typescript'] } },
       },
     ],
   },

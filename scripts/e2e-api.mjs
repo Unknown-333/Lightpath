@@ -8,6 +8,9 @@
 //   shop: tsc         node dist/server/index.js    built by tsc; lines from external .map files
 //   fastify           node fastify/server.ts       Fastify 5, type stripping
 //   nest              node dist/nest/main.js       NestJS 12 (decorators), built by tsc with .map files
+//   fastify: esbuild  node dist/esbuild/server.mjs the Fastify app and its dependencies in one file (D-172),
+//   fastify: webpack  node dist/webpack/server.cjs   and variants: minified, inline map, from the repo root,
+//                                                   webpack's eval-cheap-module-source-map
 //   shop: config      lightpath dev --config ...   the command, browser: false, and ignore from a config file
 //
 // Type stripping keeps every offset, so a stripped run is the reference: runs that go through a
@@ -18,7 +21,7 @@ import { execFileSync, execSync, spawn } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const shop = join(repo, 'examples', 'shop');
@@ -61,6 +64,14 @@ const checkoutLines = {
 const fastifyLines = {
   ...checkoutLines,
   'fastify/server.ts': { dark: ['reply.code(result.status)'], lit: ['reply.code(201)'] },
+};
+/** A bundled build of the Fastify app (D-172) must light what type stripping lights. */
+const bundled = {
+  order: backendOrder,
+  files: ['fastify/server.ts', 'shared/checkout.ts'],
+  lines: fastifyLines,
+  sameAs: 'fastify',
+  noDist: true,
 };
 
 /**
@@ -201,10 +212,32 @@ function tsc(cwd, project, outDir) {
   execFileSync(node, [tscBin, '-p', project], { cwd, stdio: 'inherit' });
 }
 
-/** Runs one of examples/backends' bundler configs (esbuild.config.mjs, webpack.config.mjs). */
-function bundle(config, outDir) {
+const fromBackends = createRequire(join(backends, 'package.json'));
+const backendsModule = (file) => import(pathToFileURL(join(backends, file)).href);
+
+/** Builds the Fastify app with examples/backends/esbuild.config.mjs, plus `overrides`, into `outDir`. */
+async function esbuild(outDir, overrides = {}) {
   rmSync(join(backends, outDir), { recursive: true, force: true });
-  execFileSync(node, [config], { cwd: backends, stdio: 'inherit' });
+  const { options } = await backendsModule('esbuild.config.mjs');
+  await fromBackends('esbuild').build({
+    ...options,
+    ...overrides,
+    absWorkingDir: backends,
+    outfile: `${outDir}/server.mjs`,
+  });
+}
+
+/** Builds the Fastify app with examples/backends/webpack.config.mjs, plus `overrides`, into `outDir`. */
+async function webpackBuild(outDir, overrides = {}) {
+  rmSync(join(backends, outDir), { recursive: true, force: true });
+  const { default: config } = await backendsModule('webpack.config.mjs');
+  const webpack = fromBackends('webpack');
+  const output = { ...config.output, path: join(backends, outDir) };
+  await new Promise((done, fail) =>
+    webpack({ ...config, ...overrides, output }, (err, stats) =>
+      err || stats?.hasErrors() ? fail(err ?? new Error(stats?.toString('errors-only'))) : done(),
+    ),
+  );
 }
 
 const API = 'http://127.0.0.1:3001';
@@ -339,7 +372,11 @@ async function traceOrder(run) {
   }
 }
 
-const lineSet = (file) => file?.lines.map((l) => `${l.line}:${l.count}`).join(' ') ?? '(missing)';
+const lineSet = (file, skip = new Set()) =>
+  file?.lines
+    .filter((l) => !skip.has(l.line))
+    .map((l) => `${l.line}:${l.count}`)
+    .join(' ') ?? '(missing)';
 /** 1-based line of the first line containing `text`, or 0. */
 const lineOf = (cwd, path, text) =>
   readFileSync(join(cwd, path), 'utf8')
@@ -356,10 +393,9 @@ try {
         ? `\n--- ${run.name}: lightpath dev --config ${JSON.stringify(run.config)}`
         : `\n--- ${run.name}: lightpath dev --no-browser -- ${run.command.slice(1).join(' ')}`,
     );
-    run.build?.();
+    await run.build?.();
     const { trace, output } = await traceOrder(run);
     results[run.name] = trace;
-    console.log(`TMPDBG ${JSON.stringify({ files: trace.files.map((f) => [f.path, lineSet(f)]), dropped: trace.dropped })}`);
     check(
       trace.requests.some((r) => r.method === 'POST' && r.path === '/api/orders' && r.status === 201),
       `${run.name}: the trace records POST /api/orders 201`,
@@ -403,7 +439,7 @@ try {
     if (run.noDist) {
       // With the .map files read, every file shows as its TypeScript source, never as dist/*.js.
       check(
-        !trace.files.some((f) => f.path.startsWith('dist/')),
+        !trace.files.some((f) => /(^|\/)dist\//.test(f.path)),
         `${run.name}: no compiled dist/ file in the trace (${trace.files.map((f) => f.path).join(', ')})`,
       );
     }
@@ -416,17 +452,29 @@ try {
     }
   }
 
-  // Source maps (tsx's inline ones, tsc's .map files) must give exactly the lines type stripping
-  // gives, in every file both runs share.
+  // Source maps (tsx's inline ones, tsc's .map files, bundles) must give exactly the lines type
+  // stripping gives, in every file both runs share. A run from another folder names the same files
+  // under `prefix`; `except` names lines a run is known to get wrong (found by text).
   for (const run of RUNS) {
     const truth = results[run.sameAs];
     const mine = results[run.name];
     if (!run.sameAs || !truth || !mine) continue;
-    const shared = mine.files.map((f) => f.path).filter((p) => truth.files.some((f) => f.path === p));
+    const prefix = run.prefix ?? '';
+    const shared = mine.files
+      .map((f) => f.path)
+      .filter((p) => p.startsWith(prefix) && truth.files.some((f) => f.path === p.slice(prefix.length)));
     check(shared.length > 0, `${run.name}: shares files with ${run.sameAs}`);
     for (const path of shared.sort()) {
-      const a = lineSet(truth.files.find((f) => f.path === path));
-      const b = lineSet(mine.files.find((f) => f.path === path));
+      const base = path.slice(prefix.length);
+      const skip = new Set((run.except?.[base] ?? []).map((text) => lineOf(run.cwd, path, text)));
+      const a = lineSet(
+        truth.files.find((f) => f.path === base),
+        skip,
+      );
+      const b = lineSet(
+        mine.files.find((f) => f.path === path),
+        skip,
+      );
       check(
         a === b,
         `${run.name}: ${path} lines match ${run.sameAs}${a === b ? '' : `\n  ${run.sameAs}: ${a}\n  ${run.name}: ${b}`}`,

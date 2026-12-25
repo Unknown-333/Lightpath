@@ -88,8 +88,7 @@ describe('webpack sources', () => {
   writeFileSync(join(api, 'src', 'server.ts'), '');
   writeFileSync(join(workspace, 'top.ts'), '');
   writeFileSync(join(base, 'outside.ts'), '');
-  const inRoot = (u: string) =>
-    u.toLowerCase() === workspaceUrl.toLowerCase() || inWorkspace(u);
+  const inRoot = (u: string) => u.toLowerCase() === workspaceUrl.toLowerCase() || inWorkspace(u);
   const bundle = url(api, 'dist', 'webpack', 'server.cjs');
   const sources = [
     'webpack://api/./src/server.ts',
@@ -122,7 +121,9 @@ describe('webpack sources', () => {
     const plain = `data:application/json;base64,${Buffer.from(map(['../src/a.ts'])).toString('base64')}`;
     expect(withWebpackFiles(plain, api, inRoot)).toBe(plain);
     expect(withWebpackFiles(inline, undefined, inRoot)).toBe(inline);
-    expect(withWebpackFiles('data:application/json;base64,e30', api, inRoot)).toBe('data:application/json;base64,e30');
+    expect(withWebpackFiles('data:application/json;base64,e30', api, inRoot)).toBe(
+      'data:application/json;base64,e30',
+    );
   });
 
   it('never looks above the workspace root', () => {
