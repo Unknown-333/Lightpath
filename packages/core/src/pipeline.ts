@@ -1,4 +1,4 @@
-import type { SourceMapInput } from '@jridgewell/trace-mapping';
+import type { SectionedSourceMapInput } from '@jridgewell/trace-mapping';
 import type { DropReason, ScriptCoverage } from '@lightpath-dev/protocol';
 import { flattenRanges, type Segment } from './flatten.js';
 import { LineIndex } from './line-index.js';
@@ -12,7 +12,7 @@ export interface ScriptInput {
   /** Generated source text exactly as V8 executed it. */
   source: string;
   /** Parsed source map, if the script has one. */
-  sourceMap?: SourceMapInput;
+  sourceMap?: SectionedSourceMapInput;
   /** URL the source map was loaded from, used to resolve relative `sources`. */
   sourceMapUrl?: string;
 }
@@ -36,9 +36,14 @@ export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult
   const result: ScriptResult = { files: new Map(), dropped: new Map(), unknown: new Map() };
   const drop = (reason: DropReason) => result.dropped.set(reason, (result.dropped.get(reason) ?? 0) + 1);
 
-  // Drop scripts we would discard anyway before doing any work.
+  // Drop scripts we would discard anyway before doing any work. Generated output with no file of
+  // its own (Next.js chunks, D-177) still maps through its source map.
   const scriptTarget = resolveFile(input.coverage.url, ctx);
-  if (scriptTarget.kind === 'dropped' && scriptTarget.reason !== 'outside-workspace') {
+  if (
+    scriptTarget.kind === 'dropped' &&
+    scriptTarget.reason !== 'outside-workspace' &&
+    scriptTarget.reason !== 'no-source-map'
+  ) {
     drop(scriptTarget.reason);
     return result;
   }

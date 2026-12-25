@@ -24,6 +24,7 @@ import type {
   Response,
   Route,
 } from 'playwright-core';
+import { ExternalMaps } from './external-maps.js';
 import { launchBrowser, launchPersistent } from './launch.js';
 import { countsTowardSettle, isNoiseScript, labelFor, shouldTag, type TargetInfo } from './rules.js';
 import { type SettleReason, SettleTracker } from './settle.js';
@@ -220,6 +221,8 @@ export class BrowserCollector {
   #cdp: CDPSession | undefined;
   #active: TraceId | undefined;
   #warnedNoWebpackMaps = false;
+  /** Source maps as data: URLs, external ones fetched from the app's own origin (D-176). */
+  readonly #maps: ExternalMaps;
   /** True from a `beforeunload` during an action until the next document's `load` (D-091). */
   #navigating = false;
 
@@ -279,6 +282,7 @@ export class BrowserCollector {
       maxSettleMs: opts.maxSettleMs ?? 5000,
     });
     this.#backendOrigins = opts.backendOrigins ?? [new URL(opts.url).origin];
+    this.#maps = new ExternalMaps([new URL(opts.url).origin]);
   }
 
   get page(): Page | undefined {
@@ -323,6 +327,8 @@ export class BrowserCollector {
         length: s.length ?? 0,
         sourceMapURL: s.sourceMapURL ?? '',
       });
+      // External maps (Turbopack, D-176) are fetched now, so a click's delta doesn't wait.
+      if (s.sourceMapURL && !isNoiseScript(s.url)) void this.#maps.get({ ...s, sourceMapURL: s.sourceMapURL });
       if (
         !this.#warnedNoWebpackMaps &&
         !s.sourceMapURL &&
@@ -1140,6 +1146,7 @@ export class BrowserCollector {
         const scriptSource = needSource
           ? (await this.#cdp.send('Debugger.getScriptSource', { scriptId })).scriptSource
           : undefined;
+        const sourceMapURL = await this.#maps.get(meta);
         this.#opts.send({
           type: 'scripts',
           scripts: [
@@ -1148,8 +1155,8 @@ export class BrowserCollector {
               url: meta.url,
               hash: meta.hash,
               length: meta.length,
-              // Vite inlines maps as data: URLs (unverified, M3). External maps are not fetched yet.
-              ...(meta.sourceMapURL.startsWith('data:') ? { sourceMapURL: meta.sourceMapURL } : {}),
+              // Vite and webpack's eval devtools inline data: URLs; Turbopack's are fetched (D-176).
+              ...(sourceMapURL ? { sourceMapURL } : {}),
             },
           ],
         });
