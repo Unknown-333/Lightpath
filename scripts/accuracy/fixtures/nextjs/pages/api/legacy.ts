@@ -9,6 +9,6 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) { //!
     res.status(405).json({ error: 'GET only' }); //! 0
     return; //! 0
   } //! ?
-  const n = Number(req.query.n ?? 0); //! 1
+  const n = Number(req.query.n ?? 0); //! 1 span:?? 0
   res.status(200).json({ double: n * 2 }); //! 1
 } //! ?

@@ -48,6 +48,8 @@ export const NEXT_CASES = [
   { id: 'next-edge', request: '/api/edge', limit: 'edge' },
   { id: 'next-middleware', request: '/api/mw/hello', limit: 'edge' },
   { id: 'next-unmapped', request: '/api/vendor', unmapped: 'vendor/legacy.cjs' },
+  // Never warmed: the request compiles the route and evaluates lib/cold.ts (its top level is in the marks).
+  { id: 'next-cold-module', request: '/api/cold', cold: true },
   { id: 'next-client-handler', click: 'button "Add one"' },
   { id: 'next-server-action', click: 'button "Save note"' },
   {
@@ -60,6 +62,7 @@ export const NEXT_CASES = [
 export function readNextScenarios() {
   const files = [
     'lib/branches.ts',
+    'lib/cold.ts',
     'app/api/handler/route.ts',
     'app/api/edge/route.ts',
     'app/api/slow/route.ts',
@@ -86,7 +89,7 @@ export const requireOption = (file) => `--require="${file.replace(/\\/g, '/')}"`
 
 /** Starts `next dev` for a variant in fixtures/nextjs, after removing `.next`. */
 export async function startNext(variant, env) {
-  rmSync(join(nextRoot, '.next'), { recursive: true, force: true });
+  rmSync(join(nextRoot, '.next'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   const p = port();
   const app = await startProcess(
     node,
@@ -103,7 +106,11 @@ export async function startNext(variant, env) {
 
 /** Loads every route once with no trace, so on-demand compiles and module loading are done. */
 export async function warm(base) {
-  for (const path of [...NEXT_CASES.filter((c) => c.request).map((c) => c.request), '/api/slow', '/lab']) {
+  for (const path of [
+    ...NEXT_CASES.filter((c) => c.request && !c.cold).map((c) => c.request),
+    '/api/slow',
+    '/lab',
+  ]) {
     for (let i = 0; i < 3; i++) {
       const ok = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(60_000) }).then(
         (r) => r.text().then(() => true),
@@ -150,6 +157,10 @@ export async function runNextVariant(variant, scenarios, log) {
     await collector.start();
     daemon.setActionRunner((request) => collector.runAction(request));
     mcp = await mcpClient(nextRoot);
+    // One server action before the measured clicks, so app/lab/actions.ts is already loaded (its first
+    // evaluation would put the module's top level, which covers each `export `, into a click's trace).
+    log(`  ${variant}: warm-up click`);
+    await mcp.call('run_action', { target: 'button "Warm up"' });
     for (const c of NEXT_CASES) {
       const t0 = Date.now();
       log(`  ${variant} ${c.id} ...`);

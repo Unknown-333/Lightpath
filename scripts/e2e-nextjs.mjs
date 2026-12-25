@@ -44,6 +44,15 @@ const portFree = async () => {
   }
   return false;
 };
+const devExited = async () => {
+  const discovery = join(app, '.lightpath', 'daemon.json');
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (!existsSync(discovery)) return true;
+    await sleep(200);
+  }
+  return false;
+};
 /** "16-27, 30" -> [16, ..., 27, 30]. */
 const expand = (ranges) =>
   ranges.split(',').flatMap((part) => {
@@ -79,7 +88,9 @@ for (const variant of variants) {
   const t0 = Date.now();
   console.log(`\n=== ${variant} (${VARIANTS[variant]}) on ${ORIGIN}`);
   check(await portFree(), `${variant}: nothing is listening on ${ORIGIN} before the test`);
-  rmSync(join(app, '.next'), { recursive: true, force: true });
+  // A fresh .next, so the first click compiles the route (the cold case). On macOS, next dev can still
+  // be writing into it for a moment after it exits, so the delete retries.
+  rmSync(join(app, '.next'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   const agent = new Client({ name: 'e2e-nextjs', version: '0.0.0' });
   try {
     // 1. The demo bug: the cache isn't cleared after a payment.
@@ -159,6 +170,9 @@ for (const variant of variants) {
     writeFileSync(ledgerPath, original);
     await agent.close().catch(() => {});
     check(await portFree(), `${variant}: closing the MCP client stopped lightpath dev and next dev`);
+    // lightpath dev removes its discovery file only after its command (node dev.mjs, which waits for
+    // next dev) has exited, so once it's gone nothing writes into .next any more.
+    check(await devExited(), `${variant}: lightpath dev exited (its discovery file is gone)`);
     rmSync(config, { force: true });
     const log = join(app, '.lightpath', 'dev.log');
     if (existsSync(log)) rmSync(log, { force: true });

@@ -111,12 +111,26 @@ show a difference.
 `next dev --webpack`. It is a separate command from `pnpm accuracy`, so the Node suite stays green
 until the Next.js engine work lands. Lightpath's Node agent loads through `NODE_OPTIONS`, as
 `lightpath dev` does it. The app listens on `ACCURACY_NEXT_PORT` (default 7805) and the browser's
-debugging port is `ACCURACY_CDP_PORT` (default 7890). Every route is loaded once before the first
-scenario, so on-demand compiles and module loading are not inside any scenario. `ACCURACY_HEADED=1`
-shows the browser.
+debugging port is `ACCURACY_CDP_PORT` (default 7890). Every route but `/api/cold` is loaded once
+before the first scenario, and one click on "Warm up" calls a server action, so on-demand compiles
+and module loading are inside no scenario except `next-cold-module`. `ACCURACY_HEADED=1` shows the
+browser.
 
 The marks follow section 1. The fixture turns off React StrictMode (`next.config.mjs`), because it
 renders every component twice in development on purpose and the marks count one render.
+
+Two more rules used when writing the marks:
+
+- A module's first evaluation runs its top level, and V8's top-level range covers the `export ` in
+  front of each function. So in the request that loads a module, every `export function` line counts
+  1, even for a function that is not called (`next-cold-module`, `lib/cold.ts`).
+- An `@fn` name is the name V8 reports. An unnamed arrow passed to a plain call (`rows.map((r) => …)`)
+  has none and is `(anonymous)`. An unnamed arrow passed to `new` (`new Promise((done) => …)`) is
+  named by V8's name inference from the names that come next in the same function: the function's
+  own name, then the next variable or property path. `Slow`'s executor is `Slow.when` (from
+  `const when`), and `GET`'s in `app/api/slow/route.ts` is `GET.Response.json.warmed` (from
+  `return Response.json({ warmed: true })`). With no name after it (`slowAction`), it stays
+  `(anonymous)`.
 
 Rules on top of the marks, for every Next.js scenario:
 
@@ -130,22 +144,23 @@ Rules on top of the marks, for every Next.js scenario:
   `run_action` uses today).
 - `next-edge` and `next-middleware` must have a `limit (edge):` line (section 4).
 
-| Scenario                 | Action                              | Fixture file (marks)                                                      | Expected, in short                                                                    |
-| ------------------------ | ----------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `next-else-if`           | `GET /api/s/next-else-if`           | `lib/branches.ts` 5-16                                                    | `grade` ×1; `if`/`else if 'b'` ran, `return 2` ran, the `'a'` and `'c'` returns 0     |
-| `next-early-return`      | `GET /api/s/next-early-return`      | `lib/branches.ts` 18-25                                                   | `totals` ×1; `if (cache) return cache` ran; the 3 lines after it 0                    |
-| `next-loop`              | `GET /api/s/next-loop`              | `lib/branches.ts` 27-37                                                   | loop body ×3, `.map` arrow ×4, `sumTo` ×1                                             |
-| `next-try-catch-finally` | `GET /api/s/next-try-catch-finally` | `lib/branches.ts` 39-54                                                   | throw ran, line after it 0, `catch` and `finally` ran                                 |
-| `next-route-handler`     | `GET /api/handler?kind=json`        | `app/api/handler/route.ts` 5-16                                           | `GET` ×1, the `csv` branch 0, `POST` 0                                                |
-| `next-pages-api`         | `GET /api/legacy?n=21`              | `pages/api/legacy.ts` 5-14                                                | `handler` ×1, the 405 branch 0                                                        |
-| `next-server-component`  | `GET /server-page`                  | `app/server-page/page.tsx` 5-15                                           | `ServerPage` ×1, the empty branch 0, the `.map` arrow ×3                              |
-| `next-suspense`          | `GET /suspense-page`                | `app/suspense-page/Slow.tsx` 4-11                                         | `Slow` ×1, every line ran, also after its `await`                                     |
-| `next-edge`              | `GET /api/edge`                     | `app/api/edge/route.ts` 6-11                                              | the lines ran (truth), and `limit (edge):` stated                                     |
-| `next-middleware`        | `GET /api/mw/hello`                 | `middleware.ts` 7-12                                                      | the lines ran (truth), and `limit (edge):` stated                                     |
-| `next-unmapped`          | `GET /api/vendor`                   | none                                                                      | `vendor/legacy.cjs [unmapped source]`, no lines for it                                |
-| `next-client-handler`    | click `Add one` on `/lab`           | `app/lab/Lab.tsx` 8-22                                                    | `Counter` ×1 (re-render), `increment` ×1, `reset`'s body 0, `'even'` named as not run |
-| `next-server-action`     | click `Save note` on `/lab`         | `app/lab/Lab.tsx` 24-35, `app/lab/actions.ts` 5-13                        | `save` ×1 and `saveNote` ×1 in one trace, the `too long` branch 0                     |
-| `next-overlap`           | click `Warm and save` on `/lab`     | `app/lab/Lab.tsx` 37-48, `actions.ts` 15-21, `app/api/slow/route.ts` 5-11 | both handlers ×1, both requests named and `overlapped with another request`           |
+| Scenario                 | Action                              | Fixture file (marks)                                                      | Expected, in short                                                                                      |
+| ------------------------ | ----------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `next-else-if`           | `GET /api/s/next-else-if`           | `lib/branches.ts` 5-16                                                    | `grade` ×1; `if`/`else if 'b'` ran, `return 2` ran, the `'a'` and `'c'` returns 0                       |
+| `next-early-return`      | `GET /api/s/next-early-return`      | `lib/branches.ts` 18-25                                                   | `totals` ×1; `if (cache) return cache` ran; the 3 lines after it 0                                      |
+| `next-loop`              | `GET /api/s/next-loop`              | `lib/branches.ts` 27-37                                                   | loop body ×3, `.map` arrow ×4, `sumTo` ×1                                                               |
+| `next-try-catch-finally` | `GET /api/s/next-try-catch-finally` | `lib/branches.ts` 39-54                                                   | throw ran, line after it 0, `catch` and `finally` ran                                                   |
+| `next-route-handler`     | `GET /api/handler?kind=json`        | `app/api/handler/route.ts` 5-16                                           | `GET` ×1, the `csv` branch 0, `POST` 0                                                                  |
+| `next-pages-api`         | `GET /api/legacy?n=21`              | `pages/api/legacy.ts` 5-14                                                | `handler` ×1, the 405 branch 0, `?? 0` named as not run                                                 |
+| `next-server-component`  | `GET /server-page`                  | `app/server-page/page.tsx` 5-15                                           | `ServerPage` ×1, the empty branch 0, the `.map` arrow ×3                                                |
+| `next-suspense`          | `GET /suspense-page`                | `app/suspense-page/Slow.tsx` 4-11                                         | `Slow` ×1, `Slow.when` ×1, every line ran, also after `await`                                           |
+| `next-edge`              | `GET /api/edge`                     | `app/api/edge/route.ts` 6-11                                              | the lines ran (truth), and `limit (edge):` stated                                                       |
+| `next-middleware`        | `GET /api/mw/hello`                 | `middleware.ts` 7-12                                                      | the lines ran (truth), and `limit (edge):` stated                                                       |
+| `next-unmapped`          | `GET /api/vendor`                   | none                                                                      | `vendor/legacy.cjs [unmapped source]`, no lines for it                                                  |
+| `next-cold-module`       | `GET /api/cold` (never warmed)      | `lib/cold.ts` 8-16                                                        | top level ran x1, both `export function` lines x1, `neverCalled`'s body 0                               |
+| `next-client-handler`    | click `Add one` on `/lab`           | `app/lab/Lab.tsx` 8-22                                                    | `Counter` ×1 (re-render), `increment` ×1, `reset`'s body 0, `'even'` named as not run                   |
+| `next-server-action`     | click `Save note` on `/lab`         | `app/lab/Lab.tsx` 24-35, `app/lab/actions.ts` 5-13                        | `save` ×1 and `saveNote` ×1 in one trace, the `too long` branch 0                                       |
+| `next-overlap`           | click `Warm and save` on `/lab`     | `app/lab/Lab.tsx` 37-48, `actions.ts` 15-21, `app/api/slow/route.ts` 5-11 | both handlers ×1, `GET.Response.json.warmed` ×1, both requests named, `overlapped with another request` |
 
 The marks in the files are the test; this table only sums them up.
 
@@ -162,13 +177,13 @@ maps anything there. A script with no map in Node's cache is listed by URL as su
 
 ### Not covered yet
 
-| Input                                                          | Covered | Where                                                         |
-| -------------------------------------------------------------- | ------- | ------------------------------------------------------------- |
-| App in `src/app` instead of `app`                              | no      |                                                               |
-| `basePath` in `next.config`                                    | no      |                                                               |
-| A second click after a fix and a hot reload                    | yes     | `scripts/e2e-nextjs.mjs` (Oakline Coffee)                     |
-| A cold route that compiles inside the click                    | yes     | `scripts/e2e-nextjs.mjs` (the first click on a fresh `.next`) |
-| Route groups (`app/(shop)/`)                                   | yes     | `examples/nextjs`, `scripts/e2e-nextjs.mjs`                   |
-| `proxy.ts` (Next 16's Node-runtime replacement for middleware) | no      | only one of `middleware.ts` and `proxy.ts` can exist          |
-| Production (`next build && next start`)                        | no      | out of scope (docs/design/nextjs.md)                          |
-| Client navigation with `<Link>` prefetch                       | no      | `next dev` doesn't prefetch                                   |
+| Input                                                          | Covered | Where                                                                             |
+| -------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------- |
+| App in `src/app` instead of `app`                              | no      |                                                                                   |
+| `basePath` in `next.config`                                    | no      |                                                                                   |
+| A second click after a fix and a hot reload                    | yes     | `scripts/e2e-nextjs.mjs` (Oakline Coffee)                                         |
+| A cold route that compiles inside the click                    | yes     | `scripts/e2e-nextjs.mjs` (the first click on a fresh `.next`), `next-cold-module` |
+| Route groups (`app/(shop)/`)                                   | yes     | `examples/nextjs`, `scripts/e2e-nextjs.mjs`                                       |
+| `proxy.ts` (Next 16's Node-runtime replacement for middleware) | no      | only one of `middleware.ts` and `proxy.ts` can exist                              |
+| Production (`next build && next start`)                        | no      | out of scope (docs/design/nextjs.md)                                              |
+| Client navigation with `<Link>` prefetch                       | no      | `next dev` doesn't prefetch                                                       |

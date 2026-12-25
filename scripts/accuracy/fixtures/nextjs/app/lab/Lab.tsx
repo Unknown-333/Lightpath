@@ -3,7 +3,7 @@
 // after the page loaded and rendered once, so the first render is in no click's trace. No StrictMode
 // (next.config.mjs). Line numbers are the test: don't reformat.
 import { useState } from 'react';
-import { saveNote, slowAction } from './actions';
+import { ping, saveNote, slowAction } from './actions';
 
 // @scenario next-client-handler
 // @click Add one
@@ -46,3 +46,18 @@ export function Overlap() { //! 1
   } //! ?
   return <p><button type="button" onClick={both}>Warm and save</button> {msg}</p>; //! 1
 } //! ?
+// @end
+
+// Clicked once before the scenarios (lib/next.mjs), so ./actions.ts is loaded before any measured
+// click: the module's first evaluation runs its top level, which no scenario's marks hold.
+export function WarmUp() {
+  const [state, setState] = useState('');
+  return (
+    <p>
+      <button type="button" onClick={async () => setState(await ping())}>
+        Warm up
+      </button>{' '}
+      {state}
+    </p>
+  );
+}
