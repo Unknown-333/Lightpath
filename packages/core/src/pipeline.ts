@@ -79,10 +79,15 @@ export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult
   if (!input.sourceMap) {
     if (scriptTarget.kind === 'dropped') {
       drop(scriptTarget.reason);
-      unmapped(
-        scriptTarget.path,
-        input.mapProblem ?? (scriptTarget.generated ? 'generated' : scriptTarget.reason),
-      );
+      // A page's inline scripts carry the page URL (`/cart`), a route and not a file: not listed.
+      // shortcut: a route is a last segment with no extension, so a missing file without one is
+      // not listed either; upgrade if the collector ever marks inline scripts.
+      if (!isPageRoute(input.coverage.url)) {
+        unmapped(
+          scriptTarget.path,
+          input.mapProblem ?? (scriptTarget.generated ? 'generated' : scriptTarget.reason),
+        );
+      }
     }
     // A webpack module's code is loader output (swc, Babel, ts-loader), not the file on disk, so
     // without a map its offsets would light the wrong lines (D-087).
@@ -146,6 +151,13 @@ export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult
 }
 
 export type { Segment, ThrowRegion };
+
+/** An http(s) URL whose last path segment has no extension, such as a page's own URL. */
+function isPageRoute(url: string): boolean {
+  if (!/^https?:\/\//.test(url)) return false;
+  const last = new URL(url).pathname.split('/').pop() ?? '';
+  return !last.includes('.');
+}
 
 /** Lines that had a count in `before` and have none in `after`. */
 function lostLines(before: LineCounts, after: LineCounts): number[] {

@@ -170,6 +170,19 @@ describe('Next.js scripts that cannot be mapped (D-174, D-177)', () => {
     source: 'run();\n//',
   });
 
+  it("a page's inline script (its URL is the route) is dropped and not listed", () => {
+    const ctx = { ...ctxFor(turbo), exists: () => false };
+    for (const url of [`${turbo.origin}/legacy`, `${turbo.origin}/`, `${turbo.origin}/docs/cart?x=1`]) {
+      const r = mapScript(plain(url), ctx);
+      expect(r.files.size).toBe(0);
+      expect(r.unmapped).toEqual([]);
+    }
+    // A missing file is still listed.
+    expect(mapScript(plain(`${turbo.origin}/src/gone.js`), ctx).unmapped).toEqual([
+      { path: 'src/gone.js', reason: 'no-source-map' },
+    ]);
+  });
+
   it('a .next/ server chunk with no map is generated output', () => {
     const r = mapScript(plain(`file:///${turbo.root}/.next/dev/server/chunks/ssr/a._.js`), ctxFor(turbo));
     expect(r.files.size).toBe(0);
