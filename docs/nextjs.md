@@ -58,6 +58,14 @@ limit (overlap): GET /api/slow was held 560 ms while Lightpath read the page's c
 
 A line after a call that threw, when nothing in the function caught the error (a route handler answering 500), is shown as `unknown`: V8 keeps no count after the call, so it can't say whether that line ran. The thrower is found by name through any number of files; a `.catch()` or `.then(ok, failed)` on the call counts as caught.
 
+That works for your own `throw` statements. These throws are not followed, so the lines after the call can still show as run:
+
+- an error from the runtime or a library in a call that isn't awaited, such as `JSON.parse` on bad text or reading a property of `null`;
+- a `throw` inside a callback or other unnamed function, such as `items.forEach((x) => check(x))`;
+- a function called under another name, such as one passed in as an argument.
+
+An awaited call that rejects is exact: the lines after it show as not run.
+
 A request with no trace header that ends while a traced one runs (`next dev`'s HMR files when a route compiles) leaves its lines in the traced request, which is then marked `overlapped with another request`.
 
 Also:

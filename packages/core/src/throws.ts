@@ -71,19 +71,21 @@ export function findThrowRegions(
  * call no counter, so in the caller, the lines after a call that threw keep the caller's count and
  * read as run (measured on Next.js route handlers and plain Node: `return Response.json(...)` after
  * a throwing call showed as run, with a 500). Found by name: a function whose own `throw` ran outside
- * any `try` of its own is a thrower; in a function that ran, code after an executed call to a thrower
- * that isn't inside a `try` becomes unknown, for each range around the call up to the function's
- * own; that caller then throws too (its caller is found the same way).
+ * any `try` with a `catch` of its own is a thrower; in a function that ran, code after an executed
+ * call to a thrower that no `catch` covers becomes unknown, for each range around the call up to the
+ * function's own (in a `try`/`finally`, up to the `try` block's end: the `finally` ran); that caller
+ * then throws too (its caller is found the same way), also when nothing follows the call in it.
  *
- * A thrower is keyed `name` (a plain function, called `name(`) or `.name` (a method, called
- * `x.name(`); an `async ` entry beside a key says its throw is a rejection. A plain function is
+ * A thrower is keyed `name` (a plain function, called `name(`) or `.name` (a method or an object's
+ * property, called `x.name(`); an `async ` entry beside a key says its throw is a rejection. A plain function is
  * called bare or through a module: the bundler's `(0, mod.name)(` or `(0, mod["name"])(`, or
  * `ns.name(` where `ns` is an import in this script (so `JSON.parse` is no call to a user `parse`).
  * A rejection caught at the call site (`f().catch(h)`, `f().then(a, h)`) counts as caught, by the
  * count of an inline `h`.
- * shortcut: by name, so an anonymous thrower isn't found, a function stored on an object
- * (`o.f = function`) and called `o.f(` isn't followed, and same-named throwers share a key (lost
- * counts, never a wrong line). Use the error's stack if a report needs more.
+ * shortcut: by name and by an explicit `throw`, so a throw from the runtime or a library
+ * (`JSON.parse`, a `null` read), an anonymous thrower or callback (`forEach((x) => must(x))`) isn't
+ * followed, and the lines after such a call keep the caller's count. Same-named throwers share a key
+ * (lost counts, never a wrong line). Use the error's stack if a report needs more.
  */
 export function callerThrowRegions(
   functions: readonly FunctionCoverage[],
@@ -100,13 +102,18 @@ export function callerThrowRegions(
   const ranges = functions
     .map((f) => ({ name: f.functionName, ranges: f.ranges, top: f.ranges[0] }))
     .filter((f): f is typeof f & { top: NonNullable<typeof f.top> } => f.top !== undefined);
-  /** `.name` when V8's range starts at the name, as for a method (`async name(`, `*name(`). */
+  /**
+   * `.name` when V8's range starts at the name, as for a method (`async name(`, `*name(`), or the
+   * function is an object's property (`{ name: () => {} }`).
+   */
   const keyOf = (f: (typeof ranges)[number]) => {
     if (!f.name) return undefined;
-    const head = /^(?:async\s+)?(?:\*\s*)?([\w$]+)\s*\(/.exec(
-      source.slice(f.top.startOffset, f.top.startOffset + 200),
-    );
-    return head?.[1] === f.name ? `.${f.name}` : f.name;
+    const start = f.top.startOffset;
+    const head = /^(?:async\s+)?(?:\*\s*)?([\w$]+)\s*\(/.exec(source.slice(start, start + 200));
+    if (head?.[1] === f.name) return `.${f.name}`;
+    const before = source.slice(Math.max(0, start - f.name.length - 16), start).trimEnd();
+    const key = before.endsWith(':') ? before.slice(0, -1).trimEnd().replace(/["']$/, '') : '';
+    return key.endsWith(f.name) ? `.${f.name}` : f.name;
   };
   const isAsync = (f: (typeof ranges)[number]) =>
     /^async\b/.test(source.slice(f.top.startOffset, f.top.startOffset + 6));
@@ -123,8 +130,15 @@ export function callerThrowRegions(
           best = f;
     return best;
   };
-  const inTryOf = (at: number, fnStart: number) =>
-    tries.some((t) => t.open > fnStart && t.open < at && at < t.end);
+  /** Whether a `try` with a `catch` in this function covers `at`; `try`/`finally` lets a throw out. */
+  const caughtIn = (at: number, fnStart: number) =>
+    tries.some((t) => t.caught && t.open > fnStart && t.open < at && at < t.end);
+  /** Where the lines a throw at `at` skips end: its innermost `try` block, else the function. */
+  const skipEnd = (at: number, fnStart: number, fnEnd: number) =>
+    tries.reduce(
+      (end, t) => (t.open > fnStart && t.open < at && at < t.end && t.end < end ? t.end : end),
+      fnEnd,
+    );
   // How many times each function's own throw ran outside a try of its own. Names from other
   // scripts of the delta have no count here: they stay throwers.
   const left = new Map<string, number>();
@@ -133,7 +147,7 @@ export function callerThrowRegions(
     if (count <= 0) continue;
     const f = owner(i);
     const key = f && keyOf(f);
-    if (!f || !key || inTryOf(i, f.top.startOffset)) continue;
+    if (!f || !key || caughtIn(i, f.top.startOffset)) continue;
     left.set(key, (left.get(key) ?? 0) + count);
     if (isAsync(f)) rejects.add(key);
   }
@@ -179,18 +193,23 @@ export function callerThrowRegions(
       for (const i of open) {
         const f = owner(i);
         if (done.has(i) || !f || f.top.count <= 0 || f.top.startOffset === i) continue;
-        if (inTryOf(i, f.top.startOffset)) continue;
-        const newline = source.indexOf('\n', i);
-        if (newline < 0 || newline >= f.top.endOffset) continue;
+        if (caughtIn(i, f.top.startOffset)) continue;
         done.add(i);
-        // Every range of this function around the call loses its count after the call.
-        for (const r of f.ranges)
-          if (r.startOffset <= i && i < r.endOffset && r.count > 0)
-            regions.push({ open: i, from: newline, to: r.endOffset, count: r.count, first: i });
+        // Every range of this function around the call loses its count after the call's line.
+        const newline = source.indexOf('\n', i);
+        const stop = skipEnd(i, f.top.startOffset, f.top.endOffset);
+        if (newline >= 0 && newline < stop)
+          for (const r of f.ranges)
+            if (r.startOffset <= i && i < r.endOffset && r.count > 0) {
+              const to = Math.min(r.endOffset, stop);
+              regions.push({ open: i, from: newline, to, count: r.count, first: i });
+            }
+        // The caller throws too, also when the call is its last line (`(n) => check(n)`).
         const k = keyOf(f);
         if (k && !left.has(k)) {
           left.set(k, Math.min(rest, countAt(segments, i) ?? 0));
-          if (isAsync(f)) rejects.add(k);
+          // It hands a rejection on to its own caller.
+          if (isAsync(f) || rejects.has(key)) rejects.add(k);
           changed = true;
         }
       }
@@ -331,14 +350,14 @@ function prevCode(mask: Uint8Array, from: number): number | undefined {
   return undefined;
 }
 
-/** Every `try { ... }` block, with how many times its `catch` ran (0 with no catch). */
+/** Every `try { ... }` block, whether it has a `catch`, and how many times that `catch` ran. */
 function tryBlocks(
   source: string,
   mask: Uint8Array,
   close: Map<number, number>,
   segments: readonly Segment[],
-): { open: number; end: number; catchCount: number }[] {
-  const out: { open: number; end: number; catchCount: number }[] = [];
+): { open: number; end: number; caught: boolean; catchCount: number }[] {
+  const out: { open: number; end: number; caught: boolean; catchCount: number }[] = [];
   for (let i = source.indexOf('try'); i >= 0; i = source.indexOf('try', i + 3)) {
     if (!isWordAt(source, mask, i, 'try')) continue;
     const open = nextCode(mask, i + 3);
@@ -347,7 +366,8 @@ function tryBlocks(
     if (end === undefined) continue;
     let catchCount = 0;
     const afterTry = nextCode(mask, end + 1);
-    if (afterTry !== undefined && isWordAt(source, mask, afterTry, 'catch')) {
+    const caught = afterTry !== undefined && isWordAt(source, mask, afterTry, 'catch');
+    if (afterTry !== undefined && caught) {
       let body = nextCode(mask, afterTry + 5);
       if (body !== undefined && source[body] === '(') {
         const paren = matchParen(source, mask, body);
@@ -359,7 +379,7 @@ function tryBlocks(
         catchCount = countAt(segments, first !== undefined && first < bodyEnd ? first : body) ?? 0;
       }
     }
-    out.push({ open, end, catchCount });
+    out.push({ open, end, caught, catchCount });
   }
   return out;
 }

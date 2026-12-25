@@ -142,6 +142,56 @@ describe('a throw that leaves the caller with no catch (D-179)', () => {
       );
   });
 
+  it('lets a throw out through try/finally, and keeps the finally block (retest 4)', async () => {
+    const source = [
+      'function tfCheck(n) {', //                                  1
+      "  if (n > 1) throw new Error('big');", //                   2
+      '}', //                                                      3
+      'function tfGuard(n) {', //                                  4
+      '  try {', //                                                5
+      '    tfCheck(n);', //                                        6
+      '    n += 1;', //                                            7
+      '  } finally {', //                                          8
+      '    n += 2;', //                                            9
+      '  }', //                                                    10
+      '  return n;', //                                            11
+      '}', //                                                      12
+      'function tfUse(n) {', //                                    13
+      '  tfGuard(n);', //                                          14
+      '  return n;', //                                            15
+      '}', //                                                      16
+      'globalThis.__lp_tf = tfUse;',
+    ].join('\n');
+    const cov = await run({ 'tf.js': source }, () =>
+      (globalThis as unknown as { __lp_tf: (n: number) => void }).__lp_tf(5),
+    );
+    const result = mapScript({ coverage: cov.get('tf.js') as ScriptCoverage, source }, ctx);
+    expect(result.files.get('tf.js')?.get(9)).toBe(1);
+    expect(result.files.get('tf.js')?.get(11)).toBe(0); // V8 counts what follows the try statement
+    expect([...(result.unknown.get('tf.js')?.keys() ?? [])]).toEqual([7, 15, 16]);
+  });
+
+  it('follows a caller with nothing after the call, and an object property (retest 4)', async () => {
+    const source = [
+      'const olRules = {', //                                      1
+      '  must: (n) => {', //                                       2
+      "    if (n > 1) throw new Error('big');", //                 3
+      '  },', //                                                   4
+      '};', //                                                     5
+      'const olWrap = (n) => olRules.must(n);', //                 6
+      'function olUse(n) {', //                                    7
+      '  olWrap(n);', //                                           8
+      '  return n;', //                                            9
+      '}', //                                                      10
+      'globalThis.__lp_ol = olUse;',
+    ].join('\n');
+    const cov = await run({ 'ol.js': source }, () =>
+      (globalThis as unknown as { __lp_ol: (n: number) => void }).__lp_ol(5),
+    );
+    const result = mapScript({ coverage: cov.get('ol.js') as ScriptCoverage, source }, ctx);
+    expect([...(result.unknown.get('ol.js')?.keys() ?? [])]).toEqual([9, 10]);
+  });
+
   it('counts .catch(h) and .then(a, h) on a rejection as caught, not on a sync throw (retest N2)', async () => {
     const source = [
       'async function pcLoad(n) {', //                              1
