@@ -175,11 +175,21 @@ export function timeoutLine(trace: Trace): string | undefined {
   return `timeout: the trace closed at ${t.afterMs} ms ${what}. Lines marked "not run" may only be not run yet.`;
 }
 
-/** `checkout 21-33 ×1 not run: 29`. */
+/**
+ * `checkout 21-33 ×1 not run: 29`. A function with no new call in this phase resumed after an
+ * await (D-183): `checkout 21-25 resumed after await, not run after resuming: 21-22`, and when no
+ * whole line ran, `(only part of a line ran)` says why every line is listed.
+ */
 export function functionLine(f: FunctionHit): string {
   const range = f.startLine === f.endLine ? `${f.startLine}` : `${f.startLine}-${f.endLine}`;
-  const calls = f.count > 0 ? `×${f.count}` : 'resumed';
-  const notRun = f.notRun?.length ? ` not run: ${numberRanges(f.notRun)}` : '';
+  const lines = f.notRun ?? [];
+  let calls = `×${f.count}`;
+  let notRun = lines.length ? ` not run: ${numberRanges(lines)}` : '';
+  if (f.count === 0) {
+    const all = new Set(lines).size >= f.endLine - f.startLine + 1;
+    calls = `resumed after await${all ? ' (only part of a line ran)' : ''}`;
+    notRun = lines.length ? `, not run after resuming: ${numberRanges(lines)}` : '';
+  }
   // D-153: lines with no count, because a call threw before them.
   const unknown = (f.unknown ?? [])
     .map((u) => ` unknown: ${numberRanges(u.lines)} (a call threw on or after line ${u.threwAfter})`)
@@ -353,7 +363,12 @@ export function summarizeTrace(
         other.files.push(block);
       }
     }
-    return { sections, folded };
+    // D-183: a browser phase whose code is all outside the workspace (an inline <script>, a
+    // dependency) has nothing to list, so its title is left out instead of printed empty.
+    const shown = sections.filter(
+      (s, i) => s.files.length > 0 || phases[i]?.kind === 'backend' || i >= phases.length,
+    );
+    return { sections: shown, folded };
   };
 
   const hidden = trace.dropped.filter((d) => d.count > 0);
