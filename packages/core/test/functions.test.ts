@@ -75,6 +75,49 @@ describe('mapFunctions (D-116)', () => {
     ]);
   });
 
+  it('leaves out a function whose generated line has no mapping (bundler glue, D-177)', () => {
+    // Line 1 maps to a.ts line 7; line 2 (an export getter, as Turbopack writes them) maps nowhere,
+    // so the span before it would have put it on line 7, and line 3 maps to a.ts line 9.
+    const source = 'function grade() { return 2; }\nconst g = { grade: () => grade };\nfunction late() {}\n';
+    const at = (s: string) => source.indexOf(s);
+    const coverage: ScriptCoverage = {
+      scriptId: '1',
+      url: 'file:///repo/dist/a.js',
+      functions: [
+        {
+          functionName: '',
+          isBlockCoverage: true,
+          ranges: [{ startOffset: 0, endOffset: source.length, count: 1 }],
+        },
+        {
+          functionName: 'grade',
+          isBlockCoverage: true,
+          ranges: [{ startOffset: 0, endOffset: at('\n'), count: 1 }],
+        },
+        {
+          functionName: 'grade',
+          isBlockCoverage: true,
+          ranges: [{ startOffset: at('() =>'), endOffset: at(' };'), count: 4 }],
+        },
+        {
+          functionName: 'late',
+          isBlockCoverage: true,
+          ranges: [{ startOffset: at('function late'), endOffset: source.length - 1, count: 1 }],
+        },
+      ],
+    };
+    // Mappings: line 1 col 0 -> a.ts 7:0; line 2 none; line 3 col 0 -> a.ts 9:0.
+    const sourceMap: EncodedSourceMap = {
+      version: 3,
+      sources: ['../src/a.ts'],
+      names: [],
+      mappings: 'AAMA;;AAEA',
+    };
+    const input = { coverage, source, sourceMap };
+    const fns = mapFunctions(input, mapScript(input, ctx).files, ctx);
+    expect(fns.map((f) => `${f.name} ${f.startLine} x${f.count}`)).toEqual(['grade 7 x1', 'late 9 x1']);
+  });
+
   it('leaves out the top-level script and functions that did not run', () => {
     const fns = functionsOf('plain-js');
     expect(fns.some((f) => f.startLine === 1)).toBe(false);

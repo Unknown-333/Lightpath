@@ -62,6 +62,8 @@ export function mapFunctions(
   const source = input.source;
   const index = new LineIndex(source);
   let locate: (offset: number) => Position | undefined;
+  /** Where a function starts; without a map, the same as `locate`. */
+  let locateStart: (offset: number) => Position | undefined = (offset) => locate(offset);
   let textOf: (pos: Position, end: Position) => string;
   const lines = source.split('\n');
 
@@ -93,6 +95,16 @@ export function mapFunctions(
       }
       return contents.get(src);
     };
+    locateStart = (offset) => {
+      // A function starts where a mapping on its own generated line says. One whose line has no
+      // mapping is the bundler's code (Turbopack's export getters and module glue): the span before
+      // it would put it on the last mapped line above, such as a comment (D-177, measured).
+      const line = index.lineOf(offset);
+      const before = spanAt(spans, offset);
+      if (before && index.lineOf(before.offset) === line) return locate(offset);
+      const after = spanAfter(spans, offset);
+      return after && index.lineOf(after.offset) === line ? locate(after.offset) : undefined;
+    };
     locate = (offset) => {
       const span = spanAt(spans, offset);
       if (!span || span.source === undefined) return undefined;
@@ -121,7 +133,7 @@ export function mapFunctions(
     // The script's own top-level code: V8 lists it first, unnamed, from offset 0.
     if (!top || (top.startOffset === 0 && fn.functionName === '')) continue;
     if (!fn.ranges.some((r) => r.count > 0)) continue;
-    const range = mappedRange(fn, locate);
+    const range = mappedRange(fn, locateStart, locate);
     if (!range) continue;
     const counts = files.get(range.path);
     const notRun: number[] = [];
@@ -165,11 +177,12 @@ export function mapFunctions(
 /** The function's first and last original lines in the file its start maps to. */
 function mappedRange(
   fn: FunctionCoverage,
+  locateStart: (offset: number) => Position | undefined,
   locate: (offset: number) => Position | undefined,
 ): { path: string; startLine: number; endLine: number } | undefined {
   const top = fn.ranges[0];
   if (!top) return undefined;
-  const start = locate(top.startOffset);
+  const start = locateStart(top.startOffset);
   if (!start) return undefined;
   const end = locate(Math.max(top.startOffset, top.endOffset - 1));
   const endLine = end && end.source === start.source && end.line >= start.line ? end.line : start.line;
@@ -200,6 +213,22 @@ function mappingSpans(tracer: TraceMap, index: LineIndex): MappingSpan[] {
 }
 
 /** The last span starting at or before `offset`. */
+/** The first span that starts after `offset`. */
+function spanAfter(spans: readonly MappingSpan[], offset: number): MappingSpan | undefined {
+  let lo = 0;
+  let hi = spans.length - 1;
+  let found: MappingSpan | undefined;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const s = spans[mid] as MappingSpan;
+    if (s.offset > offset) {
+      found = s;
+      hi = mid - 1;
+    } else lo = mid + 1;
+  }
+  return found;
+}
+
 function spanAt(spans: readonly MappingSpan[], offset: number): MappingSpan | undefined {
   let lo = 0;
   let hi = spans.length - 1;

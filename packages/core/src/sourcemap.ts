@@ -116,7 +116,7 @@ export function originalLocation(
  */
 export function newTraceMap(map: SectionedSourceMapInput, mapUrl?: string): TraceMap {
   if (map instanceof TraceMap) return map;
-  return FlattenMap(withWindowsSourcesAsUrls(map), mapUrl);
+  return FlattenMap(withWindowsSourcesAsUrls(map, mapUrl), mapUrl);
 }
 
 interface OpenSpan {
@@ -139,10 +139,13 @@ const WINDOWS_ABSOLUTE = /^[a-zA-Z]:[\\/]/;
  *
  * Some tools write them as-is: tsx on Windows emits `C:\repo\src\a.ts`. trace-mapping only knows
  * URLs and POSIX paths, so it treats `C:\...` as relative and appends it to the map URL, which
- * yields a path that exists nowhere. POSIX absolute paths and URLs already resolve correctly.
+ * yields a path that exists nowhere. POSIX absolute paths and URLs already resolve correctly, except
+ * against a `webpack:` or `webpack-internal:` map URL (a module webpack ran with `eval`): there
+ * `/home/app/lib/a.ts` would become `webpack-internal:///home/app/lib/a.ts`, read as a module path
+ * under the root (measured on Linux and macOS with Next 16.5.3 `--webpack`), so it becomes a file URL.
  * Each section of an index map is rewritten the same way.
  */
-function withWindowsSourcesAsUrls(map: SectionedSourceMapInput): SectionedSourceMapInput {
+function withWindowsSourcesAsUrls(map: SectionedSourceMapInput, mapUrl?: string): SectionedSourceMapInput {
   if (map instanceof TraceMap) return map;
   const parsed =
     typeof map === 'string' ? (JSON.parse(map) as Exclude<SectionedSourceMapInput, string>) : map;
@@ -151,26 +154,29 @@ function withWindowsSourcesAsUrls(map: SectionedSourceMapInput): SectionedSource
     if (!Array.isArray(parsed.sections)) return parsed;
     return {
       ...parsed,
-      sections: parsed.sections.map((s) => ({ ...s, map: withWindowsSourcesAsUrls(s.map) })),
+      sections: parsed.sections.map((s) => ({ ...s, map: withWindowsSourcesAsUrls(s.map, mapUrl) })),
     };
   }
   const root = parsed.sourceRoot;
-  const rootIsWindows = typeof root === 'string' && WINDOWS_ABSOLUTE.test(root);
-  if (!rootIsWindows && !parsed.sources.some((s) => s != null && WINDOWS_ABSOLUTE.test(s))) return parsed;
+  const posix = mapUrl !== undefined && /^webpack(-internal)?:/.test(mapUrl);
+  const absolute = (s: string) => WINDOWS_ABSOLUTE.test(s) || (posix && s.startsWith('/'));
+  const rootIsAbsolute = typeof root === 'string' && absolute(root);
+  if (!rootIsAbsolute && !parsed.sources.some((s) => s != null && absolute(s))) return parsed;
   return {
     ...parsed,
-    ...(rootIsWindows ? { sourceRoot: `${windowsPathToUrl(root)}/` } : {}),
-    sources: parsed.sources.map((s) => (s != null && WINDOWS_ABSOLUTE.test(s) ? windowsPathToUrl(s) : s)),
+    ...(rootIsAbsolute ? { sourceRoot: `${pathToUrl(root)}/` } : {}),
+    sources: parsed.sources.map((s) => (s != null && absolute(s) ? pathToUrl(s) : s)),
   };
 }
 
 /** `C:\a b\c#.ts` → `file:///C:/a%20b/c%23.ts`. Only characters that would break URL parsing are escaped. */
-function windowsPathToUrl(path: string): string {
+function pathToUrl(path: string): string {
   const escaped = path
     .replace(/\\/g, '/')
     .replace(/\/+$/, '')
     .replace(/[%#? ]/g, (c) => encodeURIComponent(c));
-  return `file:///${escaped}`;
+  // A POSIX path already starts with the slash of `file:///`.
+  return `file://${escaped.startsWith('/') ? '' : '/'}${escaped}`;
 }
 
 /**

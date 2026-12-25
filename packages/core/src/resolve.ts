@@ -81,7 +81,8 @@ function inWorkspace(absolute: string, ctx: ResolveContext, generated = false): 
   for (const root of ctx.workspaceRoots) {
     const rel = relativeTo(normalizePath(root), absolute);
     if (rel === undefined) continue;
-    if (generated || /(^|\/)\.next\//.test(rel)) {
+    // `.next-internal/` is Turbopack's virtual folder for Next's loaders (the server actions loader).
+    if (generated || /(^|\/)\.next(-internal)?\//.test(rel)) {
       return { kind: 'dropped', reason: 'no-source-map', path: rel, generated: true };
     }
     if (ctx.ignore?.length && ignoreMatcher(ctx.ignore)(rel)) return { kind: 'dropped', reason: 'ignored' };
