@@ -279,25 +279,35 @@ export class Correlator {
       }
       const map = (c: typeof coverage) =>
         mapScript({ coverage: c, source, ...(sourceMap ? { sourceMap } : {}) }, this.#ctx);
-      const result: ReturnType<typeof map> & { unmapped?: UnmappedSource[] } = map(coverage);
+      let result: ReturnType<typeof map> & { unmapped?: UnmappedSource[] };
+      let fgFiles: Map<string, LineCounts>;
+      let fns: ReturnType<typeof mapFunctions>;
+      try {
+        result = map(coverage);
+        // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
+        // happened to fire during the action) is marked background so clients can tone it down.
+        const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
+        fgFiles = fg === coverage ? result.files : fg ? map(fg).files : new Map<string, LineCounts>();
+        fns = mapFunctions(
+          { coverage, source, ...(sourceMap ? { sourceMap } : {}) },
+          result.files,
+          this.#ctx,
+          result.unknown,
+        );
+      } catch {
+        // D-174: a map the mapper can't read costs this script, never the rest of the trace.
+        this.#drop(pending, 'no-source-map');
+        this.#unmapped(pending, coverage.url, 'no-source-map');
+        continue;
+      }
       for (const [reason, n] of result.dropped) this.#drop(pending, reason, n);
       // D-174: core names the workspace scripts it couldn't map (P2's pipeline result).
       for (const u of result.unmapped ?? []) this.#addUnmapped(pending, u);
-      // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
-      // happened to fire during the action) is marked background so clients can tone it down.
-      const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
-      const fgFiles = fg === coverage ? result.files : fg ? map(fg).files : new Map<string, LineCounts>();
       for (const [path, lines] of result.files) {
         const fgLines = fgFiles.get(path);
         const foreground = fgLines !== undefined && [...fgLines.values()].some((c) => c > 0);
         this.#addFile(pending, path, agent.kind, lines, delta.startedAt, foreground);
       }
-      const fns = mapFunctions(
-        { coverage, source, ...(sourceMap ? { sourceMap } : {}) },
-        result.files,
-        this.#ctx,
-        result.unknown,
-      );
       for (const fn of fns) this.#addFunction(pending, phase, agent.kind, fn);
     }
 

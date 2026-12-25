@@ -96,6 +96,23 @@ describe('Next.js build output (D-173, D-174)', () => {
     expect(sourcesSent(sent)).toEqual([]);
   });
 
+  it('sends the script info again when the same code runs as a new script, but its source once', () => {
+    const module = { url: 'webpack-internal:///(api-node)/./pages/api/x.ts', length: 10, sourceMapURL: '' };
+    const sent = run([
+      { ...module, hash: 'same' },
+      { ...module, hash: 'same' },
+    ]);
+    expect(scriptsSent(sent)).toEqual([
+      { hash: 'same', unmapped: undefined },
+      { hash: 'same', unmapped: undefined },
+    ]);
+    expect(sent.flatMap((m) => (m.type === 'scripts' ? m.scripts.map((s) => s.scriptId) : []))).toEqual([
+      '0',
+      '1',
+    ]);
+    expect(sourcesSent(sent)).toEqual(['same']);
+  });
+
   it('keeps a workspace script with no map comment as it was', () => {
     const sent = run([{ url: url(root, 'server.js'), hash: 'plain', length: 10, sourceMapURL: '' }]);
     expect(scriptsSent(sent)).toEqual([{ hash: 'plain', unmapped: undefined }]);

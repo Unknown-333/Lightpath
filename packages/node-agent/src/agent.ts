@@ -4,6 +4,7 @@ import type {
   IngestMessage,
   RequestInfo,
   ScriptCoverage,
+  ScriptInfo,
   SharedWork,
   UnmappedReason,
 } from '@lightpath-dev/protocol';
@@ -45,7 +46,10 @@ export interface ServerResponseLike {
  */
 export class Agent {
   readonly #inFlight = new Map<ServerRequestLike, InFlight>();
-  readonly #sentHashes = new Set<string>();
+  /** Script ids already handled, sent or not. */
+  readonly #sentIds = new Set<string>();
+  /** By hash: the script info sent for that code, or undefined when it was not sent. */
+  readonly #sentInfo = new Map<string, Omit<ScriptInfo, 'scriptId'> | undefined>();
   readonly #session: InspectorSession;
   readonly #config: AgentConfig;
   readonly #send: (m: IngestMessage) => void;
@@ -187,13 +191,22 @@ export class Agent {
   /** Sends script info and source the first time a workspace script shows up (ADR 0006). */
   #pushSources(coverage: ScriptCoverage[]): void {
     for (const { scriptId } of coverage) {
+      if (this.#sentIds.has(scriptId)) continue;
       const script = this.#session.scripts.get(scriptId);
-      if (!script || this.#sentHashes.has(script.hash)) continue;
+      if (!script) continue;
+      this.#sentIds.add(scriptId);
+      // D-173: the same code run again as a new script (Next re-runs a route's webpack modules
+      // on later requests) needs only its script info; the daemon keeps sources by hash.
+      if (this.#sentInfo.has(script.hash)) {
+        const known = this.#sentInfo.get(script.hash);
+        if (known) this.#send({ type: 'scripts', scripts: [{ ...known, scriptId }] });
+        continue;
+      }
       // A module webpack's `eval` devtools ran is the bundle's own code (D-172); #keep already
       // dropped `node_modules` ones.
       const evalModule = webpackModule(script.url) !== undefined;
       if (!evalModule && !this.#inWorkspace(script.url)) continue;
-      this.#sentHashes.add(script.hash);
+      this.#sentInfo.set(script.hash, undefined);
       const inWorkspace = (u: string) => this.#inWorkspace(u);
       const map = script.sourceMapURL.startsWith('data:')
         ? withWebpackFiles(
@@ -212,9 +225,10 @@ export class Agent {
         if (kind === 'none') continue;
         if (kind === 'outside') unmapped = 'map-sources-outside-roots';
       }
-      const info = { scriptId, url: script.url, hash: script.hash, length: script.length };
+      const base = { url: script.url, hash: script.hash, length: script.length };
       if (unmapped) {
-        this.#send({ type: 'scripts', scripts: [{ ...info, unmapped }] });
+        this.#sentInfo.set(script.hash, { ...base, unmapped });
+        this.#send({ type: 'scripts', scripts: [{ ...base, scriptId, unmapped }] });
         continue;
       }
       let source: string;
@@ -223,20 +237,11 @@ export class Agent {
       } catch {
         continue;
       }
-      this.#send({
-        type: 'scripts',
-        scripts: [
-          {
-            scriptId,
-            url: script.url,
-            hash: script.hash,
-            length: script.length,
-            // Inline maps as V8 reported them (webpack sources found on disk, D-172); external
-            // .map files read once, as data: URLs.
-            ...(sourceMapURL ? { sourceMapURL } : {}),
-          },
-        ],
-      });
+      // Inline maps as V8 reported them (webpack sources found on disk, D-172); external .map
+      // files read once, as data: URLs.
+      const info = { ...base, ...(sourceMapURL ? { sourceMapURL } : {}) };
+      this.#sentInfo.set(script.hash, info);
+      this.#send({ type: 'scripts', scripts: [{ ...info, scriptId }] });
       this.#send({ type: 'source', scriptId, hash: script.hash, url: script.url, source });
     }
   }
