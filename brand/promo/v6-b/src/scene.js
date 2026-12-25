@@ -1,0 +1,332 @@
+// One continuous take, laid out as a single world: the page, the request, the code, the end card.
+// The wide cut lays them left to right, the tall cut top to bottom. The light runs real routes
+// through that world, and the camera is a spring that follows it. Everything here is geometry
+// and time; the drawing is in the .jsx files.
+import { CRUISE, clamp, LAND, lerp, LINEAR, MOVE, Route, ramp, schedule, springTrack } from './motion.js';
+
+export const FPS = 60;
+export const LENGTH = 29.5;
+
+// The beats, in seconds (README.md has the shot list).
+export const T = {
+  line1: [0.3, 2.85],
+  pointerIn: [0.25, 1.35],
+  press: 1.45,
+  paid: 1.95,
+  toast: [2.0, 4.4],
+  born: 2.6,
+  line2: [3.15, 5.45],
+  L14: 5.9,
+  L15: 6.6,
+  arc: [6.85, 8.3],
+  label: 9.0,
+  toFix: 15.0,
+  insert: [15.8, 16.15],
+  type: [16.25, 17.35],
+  wide: 17.8,
+  reset: [17.95, 18.5],
+  rowReset: 18.3,
+  pointer2: [18.25, 18.85],
+  press2: 18.95,
+  paid2: 19.25,
+  toast2: [19.3, 21.6],
+  born2: 19.1,
+  L14b: 20.25,
+  L28b: 21.85,
+  L47b: 22.45,
+  card: 23.95,
+  tick: [23.95, 24.6],
+  end: 25.1,
+  fadeApp: [25.2, 25.9],
+  dot: 25.95,
+  draw: [25.95, 26.75],
+  wordmark: 26.7,
+  tagline: 27.0,
+  install: 27.25,
+  repo: 27.5,
+};
+
+export const LINE_H = 48;
+
+function layout(shape) {
+  if (shape === 'wide') {
+    const app = { x: 0, y: 0, w: 1500, h: 880, bar: 48, side: 260, wide: true };
+    Object.assign(app, {
+      main: [316, 1444],
+      cards: { y: 196, h: 148, w: 360, xs: [316, 700, 1084], fig: 40 },
+      head: 380,
+      rows: { y: 416, h: 92 },
+      button: { w: 152, h: 46, right: 1444 },
+      toast: { x: 880, y: 832 },
+    });
+    const rowC = app.rows.y + app.rows.h / 2;
+    const req = { x: 1590, y: rowC - 28, size: 28 };
+    const code = { x: 2330, w: 1300, title: 58, pad: 18, lane: 34, nums: 112, text: 136, arcX: 2195, font: 26 };
+    code.y = rowC - code.title - code.pad - LINE_H / 2;
+    const frame = { W: 1920, H: 1080 };
+    const words = { y: 78, size: 46 };
+    const end = { x: 750, y: 440, lockW: 640 };
+    return { shape, app, req, code, frame, words, end, rowC };
+  }
+  // the tall page is narrower, so the camera can hold it closer and its rows read on a phone
+  const app = { x: 100, y: 0, w: 800, h: 980, bar: 48, side: 0, wide: false };
+  Object.assign(app, {
+    main: [36, 764],
+    cards: { y: 196, h: 156, w: 232, xs: [36, 284, 532], fig: 30 },
+    head: 392,
+    rows: { y: 424, h: 108 },
+    button: { w: 136, h: 46, right: 764 },
+    toast: { x: 400, y: 925 },
+  });
+  const rowC = app.rows.y + app.rows.h / 2;
+  const code = { x: 110, w: 780, title: 58, pad: 18, lane: 44, nums: 94, text: 110, arcX: 118, font: 28 };
+  code.y = 1230;
+  const req = { x: code.x + code.lane + 34, y: 1142, size: 26 };
+  const frame = { W: 1080, H: 1920 };
+  const words = { y: 300, size: 52 };
+  const end = { x: 500, y: 560, lockW: 700 };
+  return { shape, app, req, code, frame, words, end, rowC };
+}
+
+/** World y of code line n (14-28 getSummary, 38-47 markPaid; the fold row sits between). */
+export function lineY(L, n, inserted = 1) {
+  const top = L.code.y + L.code.title + L.code.pad + LINE_H / 2;
+  if (n <= 28) return top + (n - 14) * LINE_H;
+  const mp = top + 16 * LINE_H; // 15 lines, then the fold row
+  if (n <= 44) return mp + (n - 38) * LINE_H;
+  // lines after the fix line move down as it opens
+  return mp + (n - 38 - (1 - inserted)) * LINE_H;
+}
+
+function routes(L) {
+  const { app, code, rowC } = L;
+  const lane = code.x + code.lane;
+  const btnR = app.x + app.button.right;
+  const y14 = lineY(L, 14);
+  const y15 = lineY(L, 15);
+  const y28 = lineY(L, 28);
+  const y38 = lineY(L, 38);
+  const y47 = lineY(L, 47);
+  const toPanel = (r) => {
+    if (L.shape === 'wide') {
+      r.line(app.x + app.w, rowC).mark('appEdge');
+      r.line(L.req.x - 20, rowC).mark('reqStart');
+      r.line(lane - 16, rowC).mark('reqEnd');
+      r.corner(lane, y14 + 16, true).mark('L14');
+    } else {
+      r.corner(btnR + 64, rowC + 40, true);
+      r.line(btnR + 64, app.h + 20).mark('appEdge');
+      r.cubic(btnR + 64, app.h + 120, lane, app.h + 40, lane, L.req.y - 50).mark('reqStart');
+      r.line(lane, L.req.y + 40).mark('reqEnd');
+      r.line(lane, y14).mark('L14');
+    }
+    return r;
+  };
+  // run 1: the planted bug. 14, 15, then the early return jumps to 28.
+  const r1 = toPanel(new Route(btnR, rowC).mark('start'));
+  if (L.shape === 'wide') r1.line(lane, y15).mark('L15');
+  else r1.line(lane, y15).mark('L15');
+  const bow = L.code.arcX;
+  r1.cubic(bow - (lane - bow) * 0.2, y15 + 30, bow - (lane - bow) * 0.2, y28 - 30, lane, y28).mark('L28');
+  r1.done();
+
+  // run 2: after the fix, every line, then back to the Outstanding card.
+  const r2 = toPanel(new Route(btnR, rowC).mark('start'));
+  r2.line(lane, y28).mark('L28');
+  r2.line(lane, y38).mark('L38');
+  r2.line(lane, y47).mark('L47');
+  const card = app.cards;
+  let cardPt;
+  if (L.shape === 'wide') {
+    cardPt = [app.x + card.xs[0] + 274, card.y + card.h];
+    r2.cubic(lane, y47 + 260, 1300, y47 + 120, 1000, 1150);
+    r2.cubic(800, 1000, cardPt[0], 760, cardPt[0], 560);
+    r2.line(cardPt[0], cardPt[1]).mark('card');
+  } else {
+    cardPt = [app.x + card.xs[0], card.y + card.h / 2];
+    r2.cubic(lane, y47 + 180, -60, y47 + 160, -60, y47 - 200);
+    r2.line(-60, card.y + card.h / 2 + 60);
+    r2.corner(cardPt[0], cardPt[1], false).mark('card');
+  }
+  r2.done();
+  return { r1, r2, lane, cardPt };
+}
+
+/** The Lightpath mark's centre line, in lockup units (brand/logo/svg/lightpath-mark-colour.svg × 5.781). */
+export const MARK = {
+  dot: [11.563, 11.563],
+  pinkTo: 40.469,
+  stem: 57.813,
+  bend: [23.125, 69.375],
+  barTo: 58.391,
+  sq: [57.813, 57.813, 23.125],
+  width: 11.563,
+};
+
+function fit(L, [x0, y0, x1, y1], { margin = 0.9, top = 0, bottom = 0 } = {}) {
+  const { W, H } = L.frame;
+  const z = Math.min((W * margin) / (x1 - x0), ((H - top - bottom) * margin) / (y1 - y0));
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z, sy: top + (H - top - bottom) / 2 };
+}
+
+function build(shape) {
+  const L = layout(shape);
+  const R = routes(L);
+  const { r1, r2 } = R;
+  const run1 = schedule(r1, [
+    [T.born + 0.15, 'start'],
+    [T.L14, 'L14', CRUISE],
+    [T.L15, 'L15', MOVE],
+    [T.arc[0], 'L15', LINEAR],
+    [T.arc[1], 'L28', MOVE],
+  ]);
+  const run2 = schedule(r2, [
+    [T.born2 + 0.1, 'start'],
+    [T.L14b, 'L14', CRUISE],
+    [T.L28b, 'L28', LINEAR],
+    [T.L47b, 'L47', LINEAR],
+    [T.card, 'card', MOVE],
+  ]);
+
+  // When the light reaches each line: lit (it ran) or passed over (it did not).
+  const lane = R.lane;
+  const events = { run1: {}, run2: {} };
+  const scan = (run, out, litSet, skipFrom) => {
+    for (let t = run.t0; t <= run.t1 + 0.01; t += 1 / 480) {
+      const s = run.s(t);
+      const [x, y] = run.route.point(s);
+      for (const n of [...range(14, 28), ...range(38, 47)]) {
+        if (out[n]) continue;
+        if (Math.abs(y - lineY(L, n)) > LINE_H / 2 || y < lineY(L, n) - 1) continue;
+        if (litSet.has(n) && x >= lane - 2) out[n] = { lit: t };
+        else if (!litSet.has(n) && skipFrom !== undefined && s >= skipFrom) out[n] = { skip: t };
+      }
+    }
+  };
+  scan(run1, events.run1, new Set([14, 15, 28]), r1.at.L15 + 1);
+  scan(run2, events.run2, new Set([...range(14, 28), ...range(38, 47)]));
+
+  const { W, H } = L.frame;
+  const wide = shape === 'wide';
+  const appShot = wide
+    ? { x: L.app.x + L.app.w / 2, y: L.app.h / 2, z: 0.98, sy: 600 }
+    : { x: L.app.x + L.app.w / 2, y: L.app.h / 2, z: 1.2, sy: 978 };
+  const block = [
+    L.code.arcX - 40,
+    L.code.y - 30,
+    wide ? L.code.x + 1000 : L.code.x + L.code.w,
+    lineY(L, 28) + 50,
+  ];
+  const hero = fit(L, block, { margin: wide ? 0.82 : 0.98, top: wide ? 0 : 230, bottom: wide ? 0 : 345 });
+  const fixAt = fit(
+    L,
+    [L.code.x - 20, lineY(L, 38) - 40, wide ? L.code.x + 1150 : L.code.x + L.code.w, lineY(L, 47) + 40],
+    {
+      margin: wide ? 0.92 : 1.0,
+      top: wide ? 0 : 230,
+      bottom: wide ? 0 : 345,
+    },
+  );
+  const whole = fit(L, [-60, -60, wide ? L.code.x + L.code.w + 40 : 1060, lineY(L, 47) + 120], {
+    margin: 0.96,
+  });
+  const card = L.app.cards;
+  const cardShot = wide
+    ? { x: L.app.x + card.xs[0] + card.w / 2 + 120, y: card.y + card.h / 2 + 40, z: 1.6, sy: H / 2 }
+    : { x: L.app.x + card.xs[0] + card.w * 1.05, y: card.y + card.h / 2 + 30, z: 1.75, sy: H / 2 };
+  const endShot = { x: L.end.x, y: L.end.y, z: 1.0, sy: H / 2 };
+  const codeOff = wide ? 470 : L.code.w / 2 - L.code.lane;
+  const follow = (run, t, look, z, sy, off = 0) => {
+    const [x, y] = run.head(Math.min(t + look, run.t1));
+    return { x: x + off, y, z, sy };
+  };
+  const text = (t) => (t < T.line2[1] ? (wide ? 600 : 1000) : H / 2);
+  const target = (t) => {
+    if (t < T.born) {
+      const k = ramp(t, 0.8, 1.6, MOVE);
+      return { ...appShot, x: appShot.x + (wide ? 24 : 8) * k, z: appShot.z * (1 + 0.015 * k) };
+    }
+    if (t < T.L14 - 0.4) {
+      const k = ramp(t, T.born, T.L14 - 0.4, MOVE);
+      const f = follow(run1, t, 0.45, lerp(appShot.z, wide ? 1.18 : 1.3, k), lerp(appShot.sy, text(t), k));
+      // ease from the page to the head, then lean ahead toward the code
+      return { ...f, x: lerp(appShot.x, f.x + codeOff * ramp(t, T.born + 1.5, T.L14 - 0.4, MOVE), k), y: lerp(appShot.y, f.y, k) };
+    }
+    if (t < T.arc[1] + 0.2) return follow(run1, t, 0.3, wide ? 1.3 : 1.5, text(t), codeOff);
+    if (t < T.toFix) {
+      const k = ramp(t, T.arc[1] + 0.2, T.toFix, LINEAR);
+      return { ...hero, z: hero.z * lerp(1.06, 0.96, LAND(k)), sy: text(t) };
+    }
+    if (t < T.wide) return { ...fixAt };
+    if (t < T.born2 + 0.3) return { ...whole };
+    if (t < T.L14b) {
+      const k = ramp(t, T.born2 + 0.3, T.L14b, MOVE);
+      const z = Math.exp(lerp(Math.log(whole.z), Math.log(hero.z * 0.96), k));
+      return { x: lerp(whole.x, hero.x, k), y: lerp(whole.y, hero.y, k), z, sy: H / 2 };
+    }
+    // the gap fills in the hero's own frame, so before and after are the same picture
+    if (t < T.L28b - 0.1) return { ...hero, z: hero.z * 0.96 };
+    if (t < T.L47b) return follow(run2, t, 0.25, wide ? 1.05 : 1.3, H / 2, codeOff);
+    if (t < T.card) {
+      const k = ramp(t, T.L47b, T.card, MOVE);
+      const z = Math.exp(lerp(Math.log(wide ? 1.05 : 1.3), Math.log(cardShot.z), k)) * (1 - 0.45 * Math.sin(Math.PI * k));
+      const f = follow(run2, t, 0.4, z, H / 2);
+      return { ...f, x: lerp(f.x, cardShot.x, ramp(t, T.card - 0.6, T.card, MOVE)), y: lerp(f.y, cardShot.y, ramp(t, T.card - 0.6, T.card, MOVE)) };
+    }
+    if (t < T.end) return cardShot;
+    // close on the mark while the light draws it, then back to the whole card
+    const lock = lockupPlace(L);
+    const markShot = { x: lock.x + 46 * lock.k, y: lock.y + 46 * lock.k, z: wide ? 2.4 : 2.6, sy: H / 2 };
+    if (t < T.wordmark - 0.1) return markShot;
+    return endShot;
+  };
+  const cam = springTrack(target, LENGTH + 0.5, { response: 0.62, zoomResponse: 0.8 });
+
+  // the end: the light leaves the card and draws the mark
+  const lock = lockupPlace(L);
+  const r3 = new Route(...R.cardPt).mark('start');
+  const dotW = [lock.x + MARK.dot[0] * lock.k, lock.y + MARK.dot[1] * lock.k];
+  const [cx, cy] = R.cardPt;
+  r3.cubic(cx + 160, cy - 140, dotW[0] - 200, dotW[1] - 160, dotW[0], dotW[1]).mark('dot');
+  r3.done();
+  const run3 = schedule(r3, [
+    [T.end, 'start'],
+    [T.dot, 'dot', MOVE],
+  ]);
+  return { L, R, run1, run2, run3, events, cam, lock, hero, W, H };
+}
+
+export function lockupPlace(L) {
+  const k = L.end.lockW / 519.463;
+  const h = 98.669 * k;
+  return { k, w: L.end.lockW, h, x: L.end.x - L.end.lockW / 2, y: L.end.y - (L.shape === 'wide' ? 185 : 230) };
+}
+
+function range(a, b) {
+  const out = [];
+  for (let i = a; i <= b; i++) out.push(i);
+  return out;
+}
+
+const cache = {};
+export const scene = (shape) => {
+  cache[shape] ??= build(shape);
+  return cache[shape];
+};
+
+/** How lit, and how dim, line n is at time t. */
+export function lineState(S, n, t) {
+  const e1 = S.events.run1[n];
+  const e2 = S.events.run2[n];
+  const reset = ramp(t, T.reset[0], T.reset[1], MOVE);
+  const lit1 = e1?.lit !== undefined ? ramp(t, e1.lit, e1.lit + 0.35) : 0;
+  const skip1 = e1?.skip !== undefined ? ramp(t, e1.skip, e1.skip + 0.6, MOVE) : 0;
+  const lit2 = e2?.lit !== undefined ? ramp(t, e2.lit, e2.lit + 0.35) : 0;
+  const lit = Math.max(lit1 * (1 - reset), lit2);
+  const dim = skip1 * (1 - reset) * (1 - lit2);
+  // the moment of the light passing, for a short flare on the line number
+  const flash = [e1?.lit, e2?.lit]
+    .filter((v) => v !== undefined)
+    .reduce((m, v) => Math.max(m, clamp(1 - Math.abs(t - v - 0.05) / 0.25)), 0);
+  return { lit, dim, flash, wipe: Math.max(lit1 * (1 - reset), lit2) };
+}
