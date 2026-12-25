@@ -38,6 +38,9 @@ Only packages whose published files changed get 0.1.8 (D-107, D-181): `core` (fr
 - `lightpath --help` no longer reads as if `--no-browser` and `--no-open` were on by default (D-184).
 - `lightpath init` prints its `npx installing ...` line only when npx is really installing (D-184).
 - `lightpath open last` opens the last click or key press, not a background poll that ran after it (D-184).
+- `run_action` with `within` no longer counts matches in other rows. Before, `button "Mark as paid"` within an already paid row answered `3 elements match`, all in other rows, and with only one other unpaid row it clicked that row's button. Now a row with no such element answers `not_found`, says the row has none and how many are outside it, and lists the targets that are in that row (D-185).
+- `ambiguous` answers show each match's row text with spaces between cells (`OC Oakline Coffee billing@oakline.co INV-2042 ...`), cut at a word at 80 characters (D-185).
+- Every sign-in hint and restart line names an `npx @lightpath-dev/cli` command: `npx @lightpath-dev/cli login <page>`, `npx @lightpath-dev/cli init --profile` and `restart Lightpath: npx @lightpath-dev/cli dev -- <your dev command>` (D-185).
 - A trace whose id happened to contain a word like `key` could hide part of its header: `Trace t_58547skeyyax: [redacted] Mark as paid`. Trace ids now never hold a word redaction treats as secret, and redaction never reads a `Trace t_<id>:` header as a secret's name (D-183).
 
 ### Benchmark

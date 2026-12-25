@@ -55,7 +55,7 @@ New in 0.1.8:
 
 New in 0.1.6:
 
-- [Sign in once](https://github.com/Unknown-333/Lightpath/blob/main/docs/sign-in.md) with `lightpath login`; `run_action`'s sign-in hint names the command.
+- [Sign in once](https://github.com/Unknown-333/Lightpath/blob/main/docs/sign-in.md) with `lightpath login`; `run_action`'s sign-in hint names `npx @lightpath-dev/cli login`.
 - [`follow` on `run_action`](https://github.com/Unknown-333/Lightpath/blob/main/docs/follow-requests.md): later requests to one path, like a job's progress polls, join the click's trace.
 - [`lightpath open`](https://github.com/Unknown-333/Lightpath/blob/main/docs/html-trace.md): one trace as one HTML page you can send to someone.
 - [`@lightpath-dev/playwright`](https://github.com/Unknown-333/Lightpath/blob/main/docs/playwright-test.md): each Playwright Test report shows the code its clicks ran.

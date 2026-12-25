@@ -141,7 +141,7 @@ Options on `run_action`, new in 0.1.1:
 | `includeCode` | Adds the code of the lines that ran, with not-run lines folded. Off by default, because it makes answers about 4-6 times longer ([D-145](decisions.md), [D-146](decisions.md)) |
 | `follow`      | New in 0.1.6: later requests whose path contains this text, like a job's polls, join the trace ([docs](docs/follow-requests.md), [D-164](decisions.md))                        |
 
-When a target isn't found, the answer names the closest buttons and links on the page, and says when the page is a sign-in form ([D-139](decisions.md)). On a sign-in form it also names `lightpath login`, so a person can sign in once ([below](#apps-behind-a-sign-in-page)). Code in any answer is redacted the same way as everything else: keys and tokens written in your source come back as `[redacted]`.
+When a target isn't found, the answer names the closest buttons and links on the page, and says when the page is a sign-in form ([D-139](decisions.md)). On a sign-in form it also names `npx @lightpath-dev/cli login`, so a person can sign in once ([below](#apps-behind-a-sign-in-page)). Code in any answer is redacted the same way as everything else: keys and tokens written in your source come back as `[redacted]`.
 
 ## Set up your agent
 
