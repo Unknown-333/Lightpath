@@ -10,6 +10,7 @@ import { login } from './login.js';
 import { serverToolNames, warmNpx } from './mcp-probe.js';
 import { openTrace } from './open.js';
 import { profileCommand, profileDir, projectDirOf } from './profile.js';
+import { tryDemo } from './try.js';
 
 /** This package's version, read from package.json (one folder up from both src/ and dist/). */
 export const VERSION = (
@@ -169,6 +170,14 @@ export async function main(argv: string[]): Promise<number> {
     .action((trace: string | undefined, options: Record<string, unknown>) => {
       const root = (options.root as string | undefined) ?? process.cwd();
       result = openTrace({ cwd: root, trace, open: !argv.includes('--no-open'), version: VERSION });
+    });
+
+  cli
+    .command('try', 'Trace a click in a bundled demo app with a planted bug (nothing to install)')
+    .option('--no-open', "Don't open the trace page; only print its path")
+    .example('lightpath try')
+    .action(() => {
+      result = tryDemo({ open: !argv.includes('--no-open'), version: VERSION });
     });
 
   cli.help();
