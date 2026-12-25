@@ -8,7 +8,7 @@ Needs Node.js 22.12 or newer, as before.
 
 ### Packages
 
-Only packages whose published files changed get 0.1.8 (D-107, D-181): `node-agent`, `mcp`, `browser` and `cli`, plus the new `@lightpath-dev/api-test` at 0.1.8 (D-180). Publish in this order: `node-agent`, `mcp`, `api-test`, `browser`, then `cli`. `protocol`, `daemon` and `playwright` stay at 0.1.6 and `core` at 0.1.2: no file under them changed since `v0.1.6`. There is no 0.1.7: this release follows 0.1.6.
+Only packages whose published files changed get 0.1.8 (D-107, D-181): `core` (from 0.1.2), `node-agent`, `mcp`, `browser` and `cli`, plus the new `@lightpath-dev/api-test` at 0.1.8 (D-180). Publish in this order: `core`, `node-agent`, `mcp`, `api-test`, `browser`, then `cli`. `protocol`, `daemon` and `playwright` stay at 0.1.6: no file under them changed since `v0.1.6`. There is no 0.1.7: this release follows 0.1.6.
 
 ### Added
 
@@ -20,10 +20,13 @@ Only packages whose published files changed get 0.1.8 (D-107, D-181): `node-agen
 
 - `run_action`: a plain-text `fill` target, such as `password`, now finds the field by its label or placeholder, among fields you can type in. Before, it could also match the label text and a "Forgot your password?" link and answer `ambiguous`. Click targets and `css=` or `<role> "<name>"` targets are unchanged (D-169).
 - On a sign-in page, an `ambiguous` answer now ends with the same sign-in hint a `not_found` answer has. A plain-text target that looks like CSS, such as `input[type=email]`, gets `Did you mean css=input[type=email]?` when that selector matches one element (D-169).
+- A function that resumed after an `await` now reads `checkout 21-25 resumed after await, not run after resuming: 21-22`, and adds `(only part of a line ran)` when every line is listed. It used to read `resumed not run: ...`, as if it never ran. The lines reported are the same (D-183).
+- A browser phase with no file to list, such as one whose code is all in an inline `<script>` or a dependency, is left out of the trace summary instead of printing an empty title. Backend phases keep their titles (D-183).
 
 ### Fixed
 
 - The sign-in hint's ready-made call for a form with no submit button now presses Enter. It used to click the last field instead (D-169).
+- A trace whose id happened to contain a word like `key` could hide part of its header: `Trace t_58547skeyyax: [redacted] Mark as paid`. Trace ids now never hold a word redaction treats as secret, and redaction never reads a `Trace t_<id>:` header as a secret's name (D-183).
 
 ### Benchmark
 
