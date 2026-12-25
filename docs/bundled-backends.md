@@ -23,22 +23,22 @@ in `fastify/server.ts` and `shared/checkout.ts`, and no `dist/` file may show up
 Measured on Windows (Node 24.13) on 2026-12-24 with the order request of `scripts/e2e-api.mjs`. "CI"
 means the case runs in `pnpm e2e:api` on all three systems.
 
-| Input                                                                | Result                                                                                      | CI  |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --- |
-| esbuild, external `.map`                                             | same lines as type stripping                                                                 | yes |
-| esbuild, minified, inline map, no `sourcesContent`, `--enable-source-maps` | same lines                                                                              | yes |
-| esbuild, inline map (alone)                                          | same lines                                                                                  | no  |
-| esbuild, `sourcesContent: false` (alone)                             | same lines                                                                                  | no  |
-| esbuild, `packages: 'external'` (only your files bundled)            | same lines                                                                                  | no  |
-| webpack, `devtool: 'source-map'`                                     | same lines                                                                                  | yes |
-| webpack, run from a parent folder (the repo root)                    | same lines, under `examples/backends/...` (was wrong before D-172, see below)               | yes |
-| webpack, `inline-source-map`                                         | same lines                                                                                  | no  |
-| webpack, `nosources-source-map`                                      | same lines                                                                                  | no  |
-| webpack, `eval-source-map`                                           | same lines                                                                                  | no  |
-| webpack, `cheap-module-source-map`                                   | one line differs: see "Cheap maps"                                                          | no  |
-| webpack, `eval-cheap-module-source-map`                              | the same one line differs; the rest match (was "no workspace code ran" before D-172)        | yes |
-| webpack, `eval` (webpack's default for `mode: 'development'`)        | no lines: the modules have no map, so they are hidden as `no-source-map` (D-087)             | no  |
-| webpack, `mode: 'production'` (minified by Terser, `source-map`)     | code lines match; the brace-only line `});` that closes the handler is not shown             | no  |
+| Input                                                                      | Result                                                                               | CI  |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --- |
+| esbuild, external `.map`                                                   | same lines as type stripping                                                         | yes |
+| esbuild, minified, inline map, no `sourcesContent`, `--enable-source-maps` | same lines                                                                           | yes |
+| esbuild, inline map (alone)                                                | same lines                                                                           | no  |
+| esbuild, `sourcesContent: false` (alone)                                   | same lines                                                                           | no  |
+| esbuild, `packages: 'external'` (only your files bundled)                  | same lines                                                                           | no  |
+| webpack, `devtool: 'source-map'`                                           | same lines                                                                           | yes |
+| webpack, run from a parent folder (the repo root)                          | same lines, under `examples/backends/...` (was wrong before D-172, see below)        | yes |
+| webpack, `inline-source-map`                                               | same lines                                                                           | no  |
+| webpack, `nosources-source-map`                                            | same lines                                                                           | no  |
+| webpack, `eval-source-map`                                                 | same lines                                                                           | no  |
+| webpack, `cheap-module-source-map`                                         | one line differs: see "Cheap maps"                                                   | no  |
+| webpack, `eval-cheap-module-source-map`                                    | the same one line differs; the rest match (was "no workspace code ran" before D-172) | yes |
+| webpack, `eval` (webpack's default for `mode: 'development'`)              | no lines: the modules have no map, so they are hidden as `no-source-map` (D-087)     | no  |
+| webpack, `mode: 'production'` (minified by Terser, `source-map`)           | code lines match; the brace-only line `});` that closes the handler is not shown     | no  |
 
 ## Fixed by D-172
 
