@@ -331,7 +331,7 @@ describe('trace answers through the MCP server (D-145)', () => {
     };
     expect(res.isError).toBe(true);
     expect(res.content[0]?.text).toBe(
-      'get_trace did nothing: "nope" is not a trace id like "t_abc123def456". list_traces shows them.',
+      'get_trace did nothing: "nope" is not a trace id like "t_abc123def456", or "last". list_traces shows them.',
     );
     const diff = (await client.callTool({
       name: 'diff_traces',
