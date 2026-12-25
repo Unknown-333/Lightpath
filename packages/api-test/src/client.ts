@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { newRequestTraceId } from '@lightpath-dev/mcp';
 import { TRACE_HEADER, type Trace } from '@lightpath-dev/protocol';
 import { type RequestRecord, report, requestText, type TestLike, testText } from './report.js';
 
@@ -37,14 +37,6 @@ export function serial<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn, fn);
   queue = run.catch(() => {});
   return run;
-}
-
-/** `t_` + 12 random base36 characters, the TraceId format (packages/protocol/src/model.ts). */
-export function newTraceId(): string {
-  const alphabet = '0123456789abcdefghijklmnopqrstuvwxyz';
-  let id = 't_';
-  for (const b of randomBytes(12)) id += alphabet[b % 36];
-  return id;
 }
 
 /** Statuses whose response can't have a body (the Fetch standard's null body status). */
@@ -118,7 +110,7 @@ export class ApiClient {
       return res;
     }
     return serial(async () => {
-      const id = newTraceId();
+      const id = newRequestTraceId();
       headers.set(TRACE_HEADER, id);
       const watch = source.listen(id);
       let res: Response;
