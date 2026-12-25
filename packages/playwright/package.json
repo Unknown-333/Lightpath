@@ -1,6 +1,6 @@
 {
   "name": "@lightpath-dev/playwright",
-  "version": "0.1.6",
+  "version": "0.1.8",
   "description": "Playwright Test fixture for Lightpath: each test's report shows the browser and server code its clicks ran",
   "keywords": [
     "playwright",

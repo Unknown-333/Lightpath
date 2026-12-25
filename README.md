@@ -42,6 +42,8 @@ Lightpath is an MCP server for React + Node apps: your agent clicks a button in 
 
 See it first, with nothing to set up: `npx @lightpath-dev/cli try` runs a small demo app with a planted bug and shows the trace your agent would read ([docs/try.md](docs/try.md)).
 
+Next.js apps work too, under `next dev`: [docs/nextjs.md](docs/nextjs.md).
+
 ```sh
 npx @lightpath-dev/cli init --agent claude-code   # or: cursor, vscode, kiro, other
 npx @lightpath-dev/cli doctor
@@ -115,7 +117,7 @@ after the response [browser]
 
 Each function that ran is listed with its lines, how often it was called, and the lines inside it that did **not** run. Here `getSummary` ran, but lines 16-27, where the totals are summed, didn't: it returned a cached copy. That's the bug, and the agent said so in its answer.
 
-0.1.2 fixed lines that showed as run when they didn't: untaken `else if` and `switch` branches, and the untaken arm of a multi-line ternary or `&&`. When a call throws, V8 has no count for the lines after it, so the trace marks them unknown and names the line that threw. pnpm accuracy checks every line of small Node and React apps against results written by hand ([D-149](decisions.md), [D-153](decisions.md)).
+0.1.2 fixed lines that showed as run when they didn't: untaken `else if` and `switch` branches, and the untaken arm of a multi-line ternary or `&&`. When a call throws, V8 has no count for the lines after it. When the throw is a `throw` in your code, the trace marks them unknown and names the line that threw ([limits](docs/nextjs.md#limits)). pnpm accuracy checks every line of small Node and React apps against results written by hand ([D-149](decisions.md), [D-153](decisions.md)).
 
 Every answer is at most 16,000 characters (about 4,000 tokens). When a trace is bigger, the least-used files are left out and the last line says how to see them with `get_trace` ([D-109](decisions.md), checked in `pnpm e2e`).
 
@@ -299,7 +301,9 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/PROTOCOL.md](docs/PROT
 - Chromium browsers only (Chrome or Edge): precise coverage is a DevTools Protocol feature.
 - Node backends. A Python agent is a preview and isn't joined into click traces yet.
 - `run_action` does click, Enter and Space, with fields filled first. Not hover, drag, file upload, dialogs, popups or iframes ([docs/design/agent-loop.md](docs/design/agent-loop.md), section 15).
-- Not traced yet: WebSocket messages (socket.io), Web Workers, Next.js server components, worker threads.
+- Next.js 16.5.x under `next dev` is traced, not `next build && next start` ([docs/nextjs.md](docs/nextjs.md)).
+- Not traced yet: WebSocket messages (socket.io), Web Workers, worker threads.
+- Lines can show as run after a call that threw when Lightpath finds no `throw` to follow: a runtime or library error in a call that isn't awaited, a `throw` inside a callback, or a function called under another name ([docs/nextjs.md](docs/nextjs.md#limits)).
 - Overlapping requests in one process can't be told apart; their traces say "overlapped". When a timer the request didn't start fires during it, the trace says "other async work ran during this request"; its lines may be in the trace ([docs/shared-isolate.md](docs/shared-isolate.md), [D-167](decisions.md)).
 - In very large apps (over about 3,000 React components in dev mode), clicks are traced from the mouse release, so `pointerdown` and `mousedown` handlers are left out.
 - webpack needs source maps in development (`devtool: 'eval-cheap-module-source-map'`); Lightpath says so when they're missing. Vite needs nothing.

@@ -48,6 +48,7 @@ Without an agent, `npx @lightpath-dev/cli dev -- npm run dev` opens your app and
 
 New in 0.1.8:
 
+- [Next.js](https://github.com/Unknown-333/Lightpath/blob/main/docs/nextjs.md) 16.5.x under `next dev`: browser and server lines of a click, in your own files. Lines can still show as run after a throw with no `throw` in your code to follow ([limits](https://github.com/Unknown-333/Lightpath/blob/main/docs/nextjs.md#limits)).
 - [`lightpath try`](https://github.com/Unknown-333/Lightpath/blob/main/docs/try.md): a demo app inside the CLI, one click, one trace, nothing to set up.
 - [`@lightpath-dev/api-test`](https://github.com/Unknown-333/Lightpath/blob/main/docs/api-test.md): in `node --test` or Vitest API tests, each test shows the server code its requests ran.
 - [Bundled Node backends](https://github.com/Unknown-333/Lightpath/blob/main/docs/bundled-backends.md): webpack bundles run from a parent folder, and webpack's `eval` modules, now show your files.

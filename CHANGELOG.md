@@ -8,10 +8,13 @@ Needs Node.js 22.12 or newer, as before.
 
 ### Packages
 
-Only packages whose published files changed get 0.1.8 (D-107, D-181): `core` (from 0.1.2), `node-agent`, `mcp`, `browser` and `cli`, plus the new `@lightpath-dev/api-test` at 0.1.8 (D-180). Publish in this order: `core`, `node-agent`, `mcp`, `api-test`, `browser`, then `cli`. `protocol`, `daemon` and `playwright` stay at 0.1.6: no file under them changed since `v0.1.6`. There is no 0.1.7: this release follows 0.1.6.
+Only packages whose published files changed get 0.1.8 (D-107, D-181). This time that is all of them: `protocol`, `core` (from 0.1.2), `node-agent`, `daemon`, `mcp`, `playwright`, `browser` and `cli`, plus the new `@lightpath-dev/api-test` (D-180). Publish in this order: `protocol`, `core`, `node-agent`, `daemon`, `mcp`, `playwright`, `api-test`, `browser`, then `cli`. There is no 0.1.7: this release follows 0.1.6.
 
 ### Added
 
+- Next.js (16.5.x, `next dev`, Turbopack or `--webpack`): `run_action` traces the browser lines a click ran and the server lines of its requests (route handlers, server actions, Pages API routes, middleware and `runtime = 'edge'` routes), mapped to your own `.ts` and `.tsx` files. `init` and `doctor` know a Next.js app ([docs/nextjs.md](docs/nextjs.md), D-173 to D-178).
+- A file that ran but can't be mapped to your files is named `[unmapped source] <path> (<reason>)`, never shown as your code (D-174).
+- A trace says which limits apply to it: modules a request loaded for the first time, and a request Lightpath held while it read the page (D-179).
 - `lightpath try` runs a small invoices app that ships inside the CLI, with one bug planted on purpose, clicks **Mark as paid** the way an agent would, and prints the trace an agent would read (`getSummary 14-28 ×1 not run: 16-27`). Then it opens the same trace as a `lightpath open` page. Nothing to install or set up besides Node.js and Chrome or Edge; everything stays on 127.0.0.1, and the temporary copy is deleted afterwards ([docs/try.md](docs/try.md), D-171).
 - New package `@lightpath-dev/api-test`: in `node --test` or Vitest API tests, each test gets the trace of the requests it sent (route, status, server files, lines that ran and lines that did not). Requests are sent one at a time so each trace is that request's own, which makes a suite slower; `LIGHTPATH_API_TEST=0` turns it off. `vitest` 3.2 or newer is an optional peer dependency ([docs/api-test.md](docs/api-test.md), D-180).
 - Bundled Node backends: when a webpack bundle runs from a parent folder (a monorepo), traces now name your real files instead of paths that don't exist, and webpack's `eval` devtools (such as `eval-cheap-module-source-map`) show lines instead of "no workspace code ran". esbuild and webpack bundles are now tested in CI. Limits, such as one line per mapping with cheap maps: [docs/bundled-backends.md](docs/bundled-backends.md) (D-172).
@@ -25,6 +28,8 @@ Only packages whose published files changed get 0.1.8 (D-107, D-181): `core` (fr
 
 ### Fixed
 
+- Lines after a call that threw out of its caller could show as run. They are now `unknown` when the throw is a `throw` statement in your code, in Node and browser code alike. Known limit: a runtime or library error in a call that isn't awaited, a `throw` inside a callback, or a function called under another name can still show the lines after the call as run; an awaited call that rejects is exact (D-179, [docs/nextjs.md](docs/nextjs.md#limits)).
+- `.lightpath/daemon.json` is written whole and then renamed into place, so a reader never sees half a file. Right after an auto-start, `run_action` tries again for up to 10 s when the button is not yet ready to press (D-186).
 - The sign-in hint's ready-made call for a form with no submit button now presses Enter. It used to click the last field instead (D-169).
 - `run_action` right after another tool had auto-started `lightpath dev` (for example `list_traces` first) answered `no_browser` with advice to restart. It now waits for the browser and the first render, as the call that started it does, up to the 60 s start wait (D-182).
 - On Windows, `.lightpath/daemon.json` was left behind after every agent session, so the next `doctor` said "stale". The auto-start now asks `lightpath dev` to stop and waits up to 8 s before it ends the process tree, and `lightpath dev` deletes its discovery file on every exit, also on Ctrl+C or a closed terminal (D-182).

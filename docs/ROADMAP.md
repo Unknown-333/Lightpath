@@ -4,6 +4,7 @@
 
 ## Shipped in 0.1.8
 
+- Next.js 16.5.x under `next dev`: traces name your own files for browser code, route handlers, server actions, Pages API routes, middleware and edge routes, and say which limits apply ([Next.js](nextjs.md)).
 - `lightpath try`: one command runs a small demo app with a planted bug and shows the trace an agent would read ([try](try.md)).
 - `@lightpath-dev/api-test`: in `node --test` or Vitest API tests, each test shows the server code its requests ran, one request at a time ([API tests](api-test.md)).
 - Bundled Node backends: webpack bundles run from a parent folder, and webpack's `eval` modules, show your files; esbuild and webpack bundles are tested in CI ([bundled backends](bundled-backends.md)).
@@ -24,9 +25,7 @@
 
 ## Being built now
 
-Not released yet. It lands as its own pull request.
-
-- Next.js support: `lightpath dev` with `next dev`, with traces that name your own files and say which Next.js code isn't traced ([pull request #102](https://github.com/Unknown-333/Lightpath/pull/102)).
+Nothing is in progress after 0.1.8.
 
 ## Does it help an agent?
 
