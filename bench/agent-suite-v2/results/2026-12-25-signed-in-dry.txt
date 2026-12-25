@@ -1,0 +1,63 @@
+2026-12-25T02:47:21.065Z packing Lightpath 8366d7e12c55 into C:\Users\user\lightpath-trials\goal\s2-dry\_cache\lightpath-8366d7e12c55
+2026-12-25T02:47:32.729Z dry run of run.mjs --suite v2 --signed-in, bug v01; tested commit 8366d7e12c550578fce54c08dc3a90a250eed196; no agent, no kiro-cli
+2026-12-25T02:47:32.730Z --- with
+2026-12-25T02:48:20.425Z PASS with: lightpath.config.json has "profile": true
+2026-12-25T02:48:50.680Z signed in as dev@tududi.test: landed /today, welcome passed
+2026-12-25T02:48:52.096Z with: signedInStart {"ok":true,"by":"harness (D-170): signInPage() in the saved profile, before the agent","account":"dev@tududi.test","landed":"/today","welcome":"passed","currentUser":"dev@tududi.test","dbReset":true,"browserSignedIn":true,"profileDir":"C:\\Users\\user\\AppData\\Local\\lightpath\\profiles\\v01-with-dry-7d6e7003ff1d594d","profileBrowser":"chrome","profileCleared":false,"sessionSecret":"TUDUDI_SESSION_SECRET pinned for this trial (value not kept)","appReadyMs":24098,"ms":30254}
+2026-12-25T02:48:52.096Z PASS with: the harness signed in as dev@tududi.test
+2026-12-25T02:48:52.096Z PASS with: browserSignedIn is true
+2026-12-25T02:48:52.114Z with: database at the agent's start {"sessions":1,"signedInSessions":1,"user":{"name":null,"surname":null,"email":"dev@tududi.test","appearance":"light","language":"en","timezone":"UTC","first_day_of_week":1,"avatar_image":null,"telegram_chat_id":null,"task_summary_enabled":0,"task_summary_frequency":"daily","task_summary_last_run":null,"task_summary_next_run":null,"telegram_allowed_users":null,"task_intelligence_enabled":1,"auto_suggest_next_actions_enabled":0,"pomodoro_enabled":1,"productivity_assistant_enabled":1,"next_task_suggestion_enabled":1,"today_settings":"{\"showMetrics\":false,\"showSuggestions\":false,\"showDueToday\":true,\"showCompleted\":true,\"showProgressBar\":true,\"showDailyQuote\":true}","sidebar_settings":"{\"pinnedViewsOrder\":[],\"visibleSections\":{\"upcomingTasks\":true,\"assignedToMe\":true,\"everyone\":true}}","ui_settings":"{\"project\":{\"details\":{\"showMetrics\":true}}}","notification_preferences":"{\"dueTasks\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"overdueTasks\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"dueProjects\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"overdueProjects\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"deferUntil\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"taskAssigned\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"habitReminders\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"comments\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false}}","keyboard_shortcuts":null,"email_verified":1,"ai_provider":"openai","openai_api_key":null,"ollama_base_url":"http://localhost:11434","ollama_model":"llama3","eisenhower_enabled":0,"features":"{\"ai_assistant_enabled\":false,\"pomodoro_enabled\":false,\"eisenhower_enabled\":false,\"kanban_enabled\":false,\"habits_enabled\":true,\"calendar_enabled\":false}","ai_daily_brief":null,"ai_daily_brief_date":null,"ai_profile":null,"ai_api_key":null,"ai_base_url":null,"ai_model":null,"created_by_user_id":null,"account_id":null,"email_canonical":"dev@tududi.test","onboarding_starter":"empty","apprise_url":null,"apprise_key":null,"apprise_tags":null}}
+2026-12-25T02:48:52.114Z PASS with: the saved profile is there for lightpath dev
+2026-12-25T02:49:08.004Z with: lightpath dev watching after 15889 ms
+2026-12-25T02:49:08.144Z with: backend {"backendUrl":"http://localhost:3412/api/version","upAtReady":true,"waitedMs":26,"reloaded":false}
+2026-12-25T02:49:08.787Z with: run_action probe ->
+run_action did not record a trace: not_found. No element matches link "lightpath dry-run probe".
+Closest targets on the page:
+  link "Plan your day"
+  link "tududi"
+  textbox "Search tasks, projects, notes..."
+  button "Projects"
+  button "Notifications"
+  button "Expand Sidebar"
+  button "Assigned to me"
+  heading "You haven't planned today yet"
+  img "tududi"
+  button "Inbox"
+2026-12-25T02:49:08.787Z PASS with: the probe target is on no page (not_found, nothing clicked)
+2026-12-25T02:49:08.787Z PASS with: no sign-in hint, so the page lightpath dev opened is not the sign-in form
+2026-12-25T02:49:08.787Z PASS with: the closest links are not the sign-in page's
+2026-12-25T02:49:08.795Z with: list_traces ->
+t_tnhhystpa92x  2026-12-25T02:49:08.548Z  GET /api/daily-plan/candidates  (16 files)
+t_fiosktikk0rk  2026-12-25T02:49:08.418Z  GET /api/areas  (8 files)
+t_devr95ivjjxs  2026-12-25T02:49:08.417Z  GET /api/projects  (30 files)
+t_ighdi7ljqc2y  2026-12-25T02:49:08.468Z  GET /api/daily-plan  (21 files)
+t_49onluinpprq  2026-12-25T02:49:08.416Z  GET /api/profile  (4 files)
+t_si1f8dth32bm  2026-12-25T02:49:08.415Z  GET /api/profile  (2 files)
+t_bfvkep9tdvgv  2026-12-25T02:49:08.414Z  GET /api/notifications/unread-count  (4 files)
+t_50ehb8c44ykc  2026-12-25T02:49:08.412Z  GET /api/inbox  (34 files)
+t_i7x5yslsqi1c  2026-12-25T02:49:08.354Z  GET /api/billing  (15 files)
+t_5mjj3tzuctcu  2026-12-25T02:49:08.173Z  GET /api/current_user  (10 files)
+t_65bjtt3u6xr7  2026-12-25T02:49:08.175Z  GET /api/feature-flags  (14 files)
+t_lzw2wieuewsc  2026-12-25T02:49:08.140Z  GET /api/version  (10 files)
+t_m52gg7tdtra9  2026-12-25T02:49:08.103Z  GET /api/version  (10 files)
+2026-12-25T02:49:08.795Z PASS with: the probe recorded no trace
+2026-12-25T02:49:08.796Z PASS with: the page lightpath dev opened loaded the signed-in user's inbox
+2026-12-25T02:49:09.557Z with: lightpath profile clear -> exit 0, left false, lock null: [35mlightpath[39m deleted the saved browser profile C:\Users\user\AppData\Local\lightpath\profiles\v01-with-dry-7d6e7003ff1d594d
+2026-12-25T02:49:09.557Z PASS with: no profile folder or lock left after the trial
+2026-12-25T02:49:09.558Z --- without
+2026-12-25T02:50:36.905Z signed in as dev@tududi.test: landed /today, welcome passed
+2026-12-25T02:50:39.873Z without: signedInStart {"ok":true,"by":"harness (D-170): signInPage() in the saved profile, before the agent","account":"dev@tududi.test","landed":"/today","welcome":"passed","currentUser":"dev@tududi.test","dbReset":true,"browserSignedIn":false,"profileDir":"C:\\Users\\user\\AppData\\Local\\lightpath\\profiles\\v01-without-dry-33f0f6489d8cc5c0","profileBrowser":"chrome","profileCleared":true,"sessionSecret":"TUDUDI_SESSION_SECRET pinned for this trial (value not kept)","appReadyMs":23543,"ms":31816}
+2026-12-25T02:50:39.873Z PASS without: the harness signed in as dev@tududi.test
+2026-12-25T02:50:39.873Z PASS without: browserSignedIn is false
+2026-12-25T02:50:39.893Z without: database at the agent's start {"sessions":1,"signedInSessions":1,"user":{"name":null,"surname":null,"email":"dev@tududi.test","appearance":"light","language":"en","timezone":"UTC","first_day_of_week":1,"avatar_image":null,"telegram_chat_id":null,"task_summary_enabled":0,"task_summary_frequency":"daily","task_summary_last_run":null,"task_summary_next_run":null,"telegram_allowed_users":null,"task_intelligence_enabled":1,"auto_suggest_next_actions_enabled":0,"pomodoro_enabled":1,"productivity_assistant_enabled":1,"next_task_suggestion_enabled":1,"today_settings":"{\"showMetrics\":false,\"showSuggestions\":false,\"showDueToday\":true,\"showCompleted\":true,\"showProgressBar\":true,\"showDailyQuote\":true}","sidebar_settings":"{\"pinnedViewsOrder\":[],\"visibleSections\":{\"upcomingTasks\":true,\"assignedToMe\":true,\"everyone\":true}}","ui_settings":"{\"project\":{\"details\":{\"showMetrics\":true}}}","notification_preferences":"{\"dueTasks\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"overdueTasks\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"dueProjects\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"overdueProjects\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"deferUntil\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"taskAssigned\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"habitReminders\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false},\"comments\":{\"inApp\":true,\"email\":false,\"push\":false,\"telegram\":false}}","keyboard_shortcuts":null,"email_verified":1,"ai_provider":"openai","openai_api_key":null,"ollama_base_url":"http://localhost:11434","ollama_model":"llama3","eisenhower_enabled":0,"features":"{\"ai_assistant_enabled\":false,\"pomodoro_enabled\":false,\"eisenhower_enabled\":false,\"kanban_enabled\":false,\"habits_enabled\":true,\"calendar_enabled\":false}","ai_daily_brief":null,"ai_daily_brief_date":null,"ai_profile":null,"ai_api_key":null,"ai_base_url":null,"ai_model":null,"created_by_user_id":null,"account_id":null,"email_canonical":"dev@tududi.test","onboarding_starter":"empty","apprise_url":null,"apprise_key":null,"apprise_tags":null}}
+2026-12-25T02:50:39.893Z PASS without: the agent file has no MCP server, so no browser
+2026-12-25T02:50:39.894Z PASS without: its profile was cleared right after the sign-in
+2026-12-25T02:50:52.298Z without: a fresh profile lands on /login, current user null
+2026-12-25T02:50:52.298Z PASS control: a browser on a fresh profile lands on the sign-in page
+2026-12-25T02:50:53.461Z without: lightpath profile clear -> exit 0, left false, lock null: [35mlightpath[39m no saved browser profile for this project (C:\Users\user\AppData\Local\lightpath\profiles\v01-without-dry-33f0f6489d8cc5c0)
+2026-12-25T02:50:53.461Z PASS without: no profile folder or lock left after the trial
+2026-12-25T02:50:53.462Z PASS with and without start on the same database state (the session and the user row)
+2026-12-25T02:50:53.462Z PASS one signed-in session at the agent start
+2026-12-25T02:50:53.489Z PASS the password is in none of the 6 files written ()
+2026-12-25T02:50:53.562Z PASS no results file changed
+2026-12-25T02:50:53.562Z SIGNED-IN DRY RUN PASSED
