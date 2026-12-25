@@ -1,3 +1,4 @@
+export { AutoStarter, DEV_LOG } from './autostart.js';
 export { fit, fitText, MAX_CHARS } from './budget.js';
 export { diffFunctions } from './diff.js';
 export {
