@@ -49,7 +49,9 @@ describe('discovery file (D-186)', () => {
     // write creates the file empty first and fills it after.
     const file = join(root, DISCOVERY_FILE);
     const stop = join(root, 'stop');
-    const reader = spawn(process.execPath, ['-e', READER, file, stop], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const reader = spawn(process.execPath, ['-e', READER, file, stop], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
     let out = '';
     reader.stdout.on('data', (d: Buffer) => {
       out += d.toString();
@@ -59,7 +61,10 @@ describe('discovery file (D-186)', () => {
     for (let i = 0; i < 300; i++) await writeDiscovery(root, info(1000 + i));
     await writeFile(stop, '');
     await exited;
-    const { reads, partial } = JSON.parse(out.split('\n')[1] as string) as { reads: number; partial: string[] };
+    const { reads, partial } = JSON.parse(out.split('\n')[1] as string) as {
+      reads: number;
+      partial: string[];
+    };
     expect(reads).toBeGreaterThan(0);
     expect(partial).toEqual([]);
     expect(await readDiscovery(root)).toMatchObject({ port: 1299 });
