@@ -100,9 +100,12 @@ describe('startApp', () => {
 
     const annotations: [string, string | undefined][] = [];
     const task = { name: 'vitest test', meta: {} as Record<string, unknown> };
-    await app
-      .for({ task, annotate: async (m: string, type?: string) => annotations.push([m, type]) })
-      .get('/price');
+    // Vitest 5's context is a function with properties.
+    const ctx = Object.assign(() => {}, {
+      task,
+      annotate: async (m: string, type?: string) => annotations.push([m, type]),
+    });
+    await app.for(ctx).get('/price');
     expect(annotations[0]?.[1]).toBe('lightpath');
     expect(task.meta.lightpath).toMatchObject({
       requests: [

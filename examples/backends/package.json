@@ -20,6 +20,7 @@
     "@babel/core": "8.1.0",
     "@babel/preset-typescript": "8.1.5",
     "@lightpath-dev/api-test": "workspace:*",
+    "@types/express": "5.0.6",
     "babel-loader": "10.1.1",
     "esbuild": "0.28.2",
     "webpack": "5.112.2"

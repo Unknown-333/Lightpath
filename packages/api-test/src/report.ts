@@ -73,12 +73,16 @@ export function fileName(name: string): string {
   return `${safe || 'test'}.txt`;
 }
 
+/** Vitest's test context is a function with properties, so both kinds of value count. */
+const isContext = (t: TestLike): t is Exclude<TestLike, string | undefined> =>
+  (typeof t === 'object' || typeof t === 'function') && t !== null;
+
 export function isVitest(t: TestLike): t is VitestContextLike {
-  return typeof t === 'object' && t !== null && 'task' in t && typeof t.task === 'object';
+  return isContext(t) && 'task' in t && typeof t.task === 'object' && t.task !== null;
 }
 
 export function isNodeTest(t: TestLike): t is NodeTestContextLike {
-  return typeof t === 'object' && t !== null && 'diagnostic' in t && typeof t.diagnostic === 'function';
+  return isContext(t) && 'diagnostic' in t && typeof t.diagnostic === 'function';
 }
 
 export function testName(t: TestLike): string | undefined {

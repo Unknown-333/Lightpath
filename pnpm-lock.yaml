@@ -266,6 +266,9 @@ importers:
       '@lightpath-dev/api-test':
         specifier: workspace:*
         version: link:../../packages/api-test
+      '@types/express':
+        specifier: 5.0.6
+        version: 5.0.6
       babel-loader:
         specifier: 10.1.1
         version: 10.1.1(@babel/core@8.1.0)(webpack@5.112.2(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.32))

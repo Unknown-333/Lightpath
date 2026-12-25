@@ -16,31 +16,31 @@ export interface StartOptions {
   /** The app's base URL; `startApp` waits until it answers. Paths in requests resolve against it. */
   url: string;
   /** Where the command runs, and the workspace root unless `roots` is set. Default: the working folder. */
-  cwd?: string;
+  cwd?: string | undefined;
   /** Added to this process's environment for the app. */
-  env?: NodeJS.ProcessEnv;
+  env?: NodeJS.ProcessEnv | undefined;
   /** Workspace roots whose files traces show. Default: `cwd`. */
-  roots?: string[];
+  roots?: string[] | undefined;
   /** Globs for workspace files to leave out of traces, as `ignore` in lightpath.config.json. */
-  ignore?: string[];
+  ignore?: string[] | undefined;
   /** Write each test's traces to `<traceDir>/<test name>.txt`. */
-  traceDir?: string;
+  traceDir?: string | undefined;
   /** `false`: start the app without Lightpath (as `LIGHTPATH_API_TEST=0`). */
-  trace?: boolean;
+  trace?: boolean | undefined;
   /** How long to wait for `url` to answer. Default 30 s. */
-  startTimeoutMs?: number;
+  startTimeoutMs?: number | undefined;
   /** How long to wait for a request's trace after its response. Default 1,500 ms. */
-  traceWaitMs?: number;
+  traceWaitMs?: number | undefined;
 }
 
 export interface ConnectOptions {
   /** The app's base URL. Paths in requests resolve against it. */
   url: string;
   /** Where to start looking for `.lightpath/daemon.json`, walking up. Default: the working folder. */
-  from?: string;
-  traceDir?: string;
-  trace?: boolean;
-  traceWaitMs?: number;
+  from?: string | undefined;
+  traceDir?: string | undefined;
+  trace?: boolean | undefined;
+  traceWaitMs?: number | undefined;
 }
 
 export interface TracedApp {
