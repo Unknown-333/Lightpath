@@ -88,7 +88,9 @@ A read-only plan review (item it_53f7f809, on main 341cdb6) read the code agains
 ## Measured so far (Turbopack, one scratch run, Windows, Node 24.13, next 16.5.3)
 
 - Two processes load the agent: the parent CLI (`next/dist/bin/next dev`) and the forked child (`next/dist/server/lib/start-server.js`). Server actions (`POST /`), the App Router route handler (`GET /api/total`) and the Pages API route (`GET /api/legacy`) all ran in the child, with the trace header intact. The parent sent only a hello. Add the parent to `DEFAULT_SKIP`.
-- The `--require` from `packages/cli/src/env.ts` reached the child. Not yet tested: a path with a space, a user `--inspect`, webpack mode.
+- The `--require` from `packages/cli/src/env.ts` reached the child, also from a path with a space and next to a user `--inspect` (Next moved the child's inspector to the next port).
+- `--webpack`: user modules run as eval'd `webpack-internal:///(rsc)/./app/...`, `(action-browser)`, `(ssr)` and `(api-node)` scripts with inline maps whose sources are absolute paths. Since D-172 and D-173 the route handler and the Pages API route show exact lines and not-run lines through `run_request`. Next's own `.next/dev/server/**` files have no map (one is 9.7 MB) and are left out (D-173).
+- Turbopack after D-173 to D-175: user chunks are named `[unmapped source] ... (no-source-map)`, because `newTraceMap` in core can't read index maps yet (P2, H3).
 - Turbopack server code runs as `file://` chunks under `.next/dev/server/chunks/` with inline `data:` index maps (`sections`, 1 to 137 sections). The largest inline map was about 2.1 MB as a data URL (a Next `node_modules` chunk). User code sits in small `[root-of-the-server]__*.js` and `_*._.js` chunks.
 - Coverage `take`: 14 to 67 ms per request in the child.
 - Not yet read: the `sources` inside the sections (expected `turbopack:///[project]/...`).
