@@ -28,11 +28,13 @@ Only packages whose published files changed get 0.1.8 (D-107, D-181). This time 
 
 ### Fixed
 
+- Windows: daemon.json no longer stays after a Next.js agent session when the browser is slow to close. (D-187)
+- Windows: starting Lightpath no longer fails with EPERM while another program reads daemon.json. (D-187)
 - Lines after a call that threw out of its caller could show as run. They are now `unknown` when the throw is a `throw` statement in your code, in Node and browser code alike. Known limit: a runtime or library error in a call that isn't awaited, a `throw` inside a callback, or a function called under another name can still show the lines after the call as run; an awaited call that rejects is exact (D-179, [docs/nextjs.md](docs/nextjs.md#limits)).
 - `.lightpath/daemon.json` is written whole and then renamed into place, so a reader never sees half a file. Right after an auto-start, `run_action` tries again for up to 10 s when the button is not yet ready to press (D-186).
 - The sign-in hint's ready-made call for a form with no submit button now presses Enter. It used to click the last field instead (D-169).
 - `run_action` right after another tool had auto-started `lightpath dev` (for example `list_traces` first) answered `no_browser` with advice to restart. It now waits for the browser and the first render, as the call that started it does, up to the 60 s start wait (D-182).
-- On Windows, `.lightpath/daemon.json` was left behind after every agent session, so the next `doctor` said "stale". The auto-start now asks `lightpath dev` to stop and waits up to 8 s before it ends the process tree, and `lightpath dev` deletes its discovery file on every exit, also on Ctrl+C or a closed terminal (D-182). Known issue: a Next.js app session can still leave the file behind; `doctor` then prints the command that deletes it.
+- On Windows, `.lightpath/daemon.json` was left behind after every agent session, so the next `doctor` said "stale". The auto-start now asks `lightpath dev` to stop and waits up to 8 s before it ends the process tree, and `lightpath dev` deletes its discovery file on every exit, also on Ctrl+C or a closed terminal (D-182).
 - `lightpath dev --url notaurl` crashed with a stack trace; it now prints one line and exits 1. A dev command that fails to start or exits with an error now gets one Lightpath line with the command, its exit code and what to check (D-182).
 - `lightpath dev --debug` watched the daemon's own URL instead of the app's (D-182).
 - `run_action` with a `timeoutMs` outside 500 to 30,000 now gets a plain sentence with the allowed range instead of the daemon's raw error (D-182).
