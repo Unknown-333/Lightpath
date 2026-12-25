@@ -16,8 +16,12 @@
  * (`sourceMapProblem`).
  */
 
-/** Largest map fetched, the same cap as the Node agent's MAX_MAP_BYTES. */
-export const MAX_MAP_BYTES = 3 * 1024 * 1024;
+/**
+ * Largest map fetched. Above the Node agent's 3 MiB because the collector hands maps to the daemon
+ * in the same process (no ingest body limit), and Next 16.5.3's own dev-tools chunk has a 3.04 MiB
+ * map (measured): under a 3 MiB cap it would show as `map-over-cap` in every trace it ran in.
+ */
+export const MAX_MAP_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 5000;
 const WINDOWS_ABSOLUTE = /^[a-zA-Z]:[\\/]/;
 
