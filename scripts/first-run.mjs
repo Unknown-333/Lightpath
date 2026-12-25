@@ -20,6 +20,7 @@
 // --pack tests this checkout instead of npm (CI on a pull request): it packs every published
 // package here (run `pnpm build` first), installs the tarballs in the app without saving them, and
 // uses @lightpath-dev/cli@<this version>, which npx then finds in the app instead of downloading.
+// --try then runs `lightpath try --no-open` (D-171) from the same install and checks its trace.
 
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -89,6 +90,7 @@ const result = {
 const t0 = Date.now();
 const secs = (ms) => Math.round(ms / 100) / 10;
 
+let lastOutput = '';
 /** One shell command, as a user types it in a terminal in the app folder. */
 function step(name, command) {
   console.log(`\n=== STEP ${name}: ${command}`);
@@ -96,6 +98,7 @@ function step(name, command) {
   const r = spawnSync(command, { cwd: app, env, shell: true, encoding: 'utf8', timeout: 900_000 });
   const s = secs(Date.now() - start);
   const output = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+  lastOutput = output;
   process.stdout.write(output);
   console.log(`=== STEP ${name} took ${s} s, exit ${r.status ?? r.signal ?? r.error?.message}`);
   result.steps.push({ name, command, seconds: s, exit: r.status, output: output.slice(-4000) });
@@ -160,6 +163,40 @@ if (ports.length > 0) {
       : `STILL LISTENING: ${busy.join(', ')}`,
   );
   ok = ok && busy.length === 0;
+}
+
+if (flag('try')) {
+  // `lightpath try` (D-171): the bundled demo with its planted bug, no page opened.
+  const exited = step('try (the bundled demo)', `npx ${spec} try --no-open`);
+  // picocolors colours output on GitHub Actions even through a pipe.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: removing ANSI colour codes is the point.
+  const text = lastOutput.replace(/\u001b\[[0-9;]*m/g, '');
+  const copy = / in (\S+lightpath-try-\w+) with Lightpath/.exec(text)?.[1];
+  const appUrl = /^page: (http:\/\/127\.0\.0\.1:\d+)\//m.exec(text)?.[1];
+  const page = /^The same trace as a page, with the code: (.+\.html)$/m.exec(text)?.[1]?.trim();
+  const checks = [
+    [exited, 'lightpath try exits 0'],
+    [
+      /^ {4}getSummary 14-28 ×1 not run: 16-27$/m.test(text),
+      'the trace has "getSummary 14-28 ×1 not run: 16-27"',
+    ],
+    [/^ {2}src\/InvoiceTable\.tsx$/m.test(text), 'browser lines are mapped to src/InvoiceTable.tsx'],
+    [text.includes('This bug is planted for the demo.'), 'it says the bug is planted'],
+    [
+      text.includes('npx @lightpath-dev/cli init --agent <yours>'),
+      'it prints the next step for your own app',
+    ],
+    [
+      Boolean(page && existsSync(page) && readFileSync(page, 'utf8').includes('server/services/ledger.ts')),
+      `the lightpath open page is kept (${page})`,
+    ],
+    [Boolean(copy) && !existsSync(copy), `the demo copy is deleted (${copy})`],
+    [Boolean(appUrl) && !(await listening(Number(new URL(appUrl).port))), `the demo app stopped (${appUrl})`],
+  ];
+  for (const [pass, what] of checks) console.log(`${pass ? 'PASS' : 'FAIL'} try: ${what}`);
+  const passed = checks.every(([pass]) => pass);
+  result.steps.at(-1).ok = passed;
+  ok = ok && passed;
 }
 
 result.totalSeconds = secs(Date.now() - t0);
