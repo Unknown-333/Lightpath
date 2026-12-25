@@ -2,14 +2,20 @@
 // A lens opens on the Outstanding card and shows the code under the stuck number, lit where it
 // ran and dark where it did not (the code layer). Every frame is a function of time, so any frame
 // renders alone.
-import { AbsoluteFill, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
-import story from './story.json';
+import {
+  AbsoluteFill,
+  continueRender,
+  delayRender,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
 import { layout } from './layout.js';
 import {
   AMBER,
   AMBER_SOFT,
   BRAND_SOFT,
-  DUSK,
+  clamp,
   GLIDE,
   GREEN,
   GREEN_SOFT,
@@ -17,8 +23,8 @@ import {
   INDIGO_TINT,
   keys,
   LAND,
-  lerp,
   LINE,
+  lerp,
   MONO,
   MUTED,
   PANEL,
@@ -30,8 +36,8 @@ import {
   RED_SOFT,
   ramp,
   SANS,
-  clamp,
 } from './look.js';
+import story from './story.json';
 import { T } from './timeline.js';
 
 // IBM Plex (SIL OFL), loaded before frame 0 so text measures right.
@@ -140,7 +146,15 @@ function Pill({ x, y, w, h, status, fs, opacity = 1 }) {
   return (
     <g opacity={opacity}>
       <rect x={x} y={y} width={w} height={h} rx={h / 2} fill={bg} />
-      <text x={x + w / 2} y={y + h / 2 + fs * 0.36} textAnchor="middle" fontFamily={SANS} fontWeight={600} fontSize={fs} fill={fg}>
+      <text
+        x={x + w / 2}
+        y={y + h / 2 + fs * 0.36}
+        textAnchor="middle"
+        fontFamily={SANS}
+        fontWeight={600}
+        fontSize={fs}
+        fill={fg}
+      >
         {label}
       </text>
     </g>
@@ -206,8 +220,7 @@ function Page({ L, t }) {
   const tall = L.shape === 'tall';
   // Kestrel Labs: Overdue -> Paid on the first click; open again after the restart with the fix;
   // Paid again on the second click
-  const paidP =
-    t < T.rowReset ? ramp(t, T.flip1, T.flip1 + 0.4) : ramp(t, T.flip2, T.flip2 + 0.4);
+  const paidP = t < T.rowReset ? ramp(t, T.flip1, T.flip1 + 0.4) : ramp(t, T.flip2, T.flip2 + 0.4);
   const press = (t0) => {
     const k = t - t0;
     return k < 0 || k > 0.32 ? 0 : Math.sin((k / 0.32) * Math.PI);
@@ -215,17 +228,40 @@ function Page({ L, t }) {
   const pr = Math.max(press(T.click1), press(T.click2));
   const fig = story.after.text;
   const rollP = ramp(t, T.roll[0], T.roll[1], (q) => q);
-  const toastP = Math.min(ramp(t, T.toastIn, T.toastIn + 0.4), 1 - ramp(t, T.toastOut, T.toastOut + 0.4, GLIDE));
-  const toast2 = Math.min(ramp(t, T.flip2 + 0.2, T.flip2 + 0.6), 1 - ramp(t, T.outro[0] - 0.4, T.outro[0], GLIDE));
+  const toastP = Math.min(
+    ramp(t, T.toastIn, T.toastIn + 0.4),
+    1 - ramp(t, T.toastOut, T.toastOut + 0.4, GLIDE),
+  );
+  const toast2 = Math.min(
+    ramp(t, T.flip2 + 0.2, T.flip2 + 0.6),
+    1 - ramp(t, T.outro[0] - 0.4, T.outro[0], GLIDE),
+  );
   const toastAll = Math.max(toastP, toast2);
-  const main = win.x + L.side;
   const labelFs = card.label;
   return (
     <g>
       <rect x={-4000} y={-4000} width={9000} height={9000} fill={STAGE} />
       {/* soft shadow, two layers: a wide ambient one and a tight contact one */}
-      <rect x={win.x} y={win.y + 30} width={win.w} height={win.h} rx={win.r} fill={INDIGO} opacity={0.09} filter="url(#shadowWide)" />
-      <rect x={win.x} y={win.y + 3} width={win.w} height={win.h} rx={win.r} fill={INDIGO} opacity={0.08} filter="url(#shadowTight)" />
+      <rect
+        x={win.x}
+        y={win.y + 30}
+        width={win.w}
+        height={win.h}
+        rx={win.r}
+        fill={INDIGO}
+        opacity={0.09}
+        filter="url(#shadowWide)"
+      />
+      <rect
+        x={win.x}
+        y={win.y + 3}
+        width={win.w}
+        height={win.h}
+        rx={win.r}
+        fill={INDIGO}
+        opacity={0.08}
+        filter="url(#shadowTight)"
+      />
       <clipPath id="win">
         <rect x={win.x} y={win.y} width={win.w} height={win.h} rx={win.r} />
       </clipPath>
@@ -233,33 +269,88 @@ function Page({ L, t }) {
         <rect x={win.x} y={win.y} width={win.w} height={win.h} fill={PAPER} />
         {/* window bar */}
         <rect x={win.x} y={win.y} width={win.w} height={win.bar} fill={PANEL} />
-        <line x1={win.x} x2={win.x + win.w} y1={win.y + win.bar} y2={win.y + win.bar} stroke={LINE} strokeWidth={1.5} />
+        <line
+          x1={win.x}
+          x2={win.x + win.w}
+          y1={win.y + win.bar}
+          y2={win.y + win.bar}
+          stroke={LINE}
+          strokeWidth={1.5}
+        />
         {[0, 1, 2].map((i) => (
-          <circle key={i} cx={win.x + 26 + i * 22} cy={win.y + win.bar / 2} r={6} fill={INDIGO_TINT} opacity={0.45} />
+          <circle
+            key={i}
+            cx={win.x + 26 + i * 22}
+            cy={win.y + win.bar / 2}
+            r={6}
+            fill={INDIGO_TINT}
+            opacity={0.45}
+          />
         ))}
-        <Txt x={win.x + win.w / 2} y={win.y + win.bar / 2 + 5} fs={tall ? 16 : 14} fill={MUTED} font={MONO} anchor="middle" text="localhost:5174" />
+        <Txt
+          x={win.x + win.w / 2}
+          y={win.y + win.bar / 2 + 5}
+          fs={tall ? 16 : 14}
+          fill={MUTED}
+          font={MONO}
+          anchor="middle"
+          text="localhost:5174"
+        />
         {/* sidebar */}
         {L.side > 0 ? (
           <g>
             <rect x={win.x} y={win.y + win.bar} width={L.side} height={win.h} fill={INDIGO} />
             <rect x={win.x + 28} y={win.y + win.bar + 30} width={34} height={34} rx={9} fill={PINK} />
-            <Txt x={win.x + 45} y={win.y + win.bar + 53} fs={18} fill={PLUM} weight={600} anchor="middle" text="H" />
+            <Txt
+              x={win.x + 45}
+              y={win.y + win.bar + 53}
+              fs={18}
+              fill={PLUM}
+              weight={600}
+              anchor="middle"
+              text="H"
+            />
             <Txt x={win.x + 76} y={win.y + win.bar + 54} fs={20} fill={PAPER} weight={600} text="Harbor" />
             {['Overview', 'Invoices', 'Clients', 'Reports'].map((n, i) => {
               const y = win.y + win.bar + 110 + i * 48;
               const on = n === 'Invoices';
               return (
                 <g key={n}>
-                  {on ? <rect x={win.x + 16} y={y - 28} width={L.side - 32} height={42} rx={9} fill={PINK} opacity={0.18} /> : null}
+                  {on ? (
+                    <rect
+                      x={win.x + 16}
+                      y={y - 28}
+                      width={L.side - 32}
+                      height={42}
+                      rx={9}
+                      fill={PINK}
+                      opacity={0.18}
+                    />
+                  ) : null}
                   {on ? <rect x={win.x + 16} y={y - 28} width={3} height={42} fill={PINK} /> : null}
-                  <Txt x={win.x + 34} y={y} fs={16} fill={on ? PAPER : INDIGO_TINT} weight={on ? 600 : 400} text={n} />
+                  <Txt
+                    x={win.x + 34}
+                    y={y}
+                    fs={16}
+                    fill={on ? PAPER : INDIGO_TINT}
+                    weight={on ? 600 : 400}
+                    text={n}
+                  />
                 </g>
               );
             })}
           </g>
         ) : null}
         {/* head */}
-        <Txt x={L.cx0} y={L.title.y} fs={L.title.fs} fill={INDIGO} weight={600} spacing={-0.6} text="Invoices" />
+        <Txt
+          x={L.cx0}
+          y={L.title.y}
+          fs={L.title.fs}
+          fill={INDIGO}
+          weight={600}
+          spacing={-0.6}
+          text="Invoices"
+        />
         <Txt x={L.cx0} y={L.title.y + L.title.sub * 2} fs={L.title.sub} fill={MUTED} text="November 2026" />
         {/* cards */}
         {[
@@ -271,13 +362,52 @@ function Page({ L, t }) {
           const p = clamp(rollP * 1.15 - i * 0.08);
           return (
             <g key={name}>
-              <rect x={x} y={card.y} width={card.w} height={card.h} rx={16} fill={PANEL} stroke={LINE} strokeWidth={1.5} />
-              <Txt x={x + card.padX} y={card.y + card.h * 0.27} fs={labelFs} fill={MUTED} weight={600} spacing={1.2} text={name.toUpperCase()} />
-              <Roll x={x + card.padX} y={card.y + card.h * 0.64} from={value} to={next} p={p} fs={card.fig} fill={color} />
+              <rect
+                x={x}
+                y={card.y}
+                width={card.w}
+                height={card.h}
+                rx={16}
+                fill={PANEL}
+                stroke={LINE}
+                strokeWidth={1.5}
+              />
+              <Txt
+                x={x + card.padX}
+                y={card.y + card.h * 0.27}
+                fs={labelFs}
+                fill={MUTED}
+                weight={600}
+                spacing={1.2}
+                text={name.toUpperCase()}
+              />
+              <Roll
+                x={x + card.padX}
+                y={card.y + card.h * 0.64}
+                from={value}
+                to={next}
+                p={p}
+                fs={card.fig}
+                fill={color}
+              />
               {nextHint ? (
                 <g>
-                  <Txt x={x + card.padX} y={card.y + card.h * 0.86} fs={card.hint} fill={MUTED} opacity={1 - p} text={hint} />
-                  <Txt x={x + card.padX} y={card.y + card.h * 0.86} fs={card.hint} fill={MUTED} opacity={p} text={nextHint} />
+                  <Txt
+                    x={x + card.padX}
+                    y={card.y + card.h * 0.86}
+                    fs={card.hint}
+                    fill={MUTED}
+                    opacity={1 - p}
+                    text={hint}
+                  />
+                  <Txt
+                    x={x + card.padX}
+                    y={card.y + card.h * 0.86}
+                    fs={card.hint}
+                    fill={MUTED}
+                    opacity={p}
+                    text={nextHint}
+                  />
                 </g>
               ) : (
                 <Txt x={x + card.padX} y={card.y + card.h * 0.86} fs={card.hint} fill={MUTED} text={hint} />
@@ -286,17 +416,43 @@ function Page({ L, t }) {
           );
         })}
         {/* the table */}
-        <rect x={L.cx0} y={panel.y} width={L.cx1 - L.cx0} height={2000} rx={16} fill={PANEL} stroke={LINE} strokeWidth={1.5} />
+        <rect
+          x={L.cx0}
+          y={panel.y}
+          width={L.cx1 - L.cx0}
+          height={2000}
+          rx={16}
+          fill={PANEL}
+          stroke={LINE}
+          strokeWidth={1.5}
+        />
         {['All', 'Open', 'Overdue', 'Paid', 'Draft'].map((n, i) => {
           const fs = tall ? 20 : 15;
           const w = n.length * fs * 0.56 + fs * 1.6;
-          const x = L.cx0 + 20 + [0, 1, 2, 3, 4].slice(0, i).reduce((a, j) => a + (['All', 'Open', 'Overdue', 'Paid', 'Draft'][j].length * fs * 0.56 + fs * 1.6) + 8, 0);
+          const x =
+            L.cx0 +
+            20 +
+            [0, 1, 2, 3, 4]
+              .slice(0, i)
+              .reduce(
+                (a, j) =>
+                  a + (['All', 'Open', 'Overdue', 'Paid', 'Draft'][j].length * fs * 0.56 + fs * 1.6) + 8,
+                0,
+              );
           const y = panel.y + (tall ? 30 : 22);
           const on = i === 0;
           return (
             <g key={n}>
               {on ? <rect x={x} y={y} width={w} height={fs * 2.1} rx={fs * 1.05} fill={INDIGO} /> : null}
-              <Txt x={x + w / 2} y={y + fs * 1.42} fs={fs} fill={on ? PAPER : MUTED} weight={600} anchor="middle" text={n} />
+              <Txt
+                x={x + w / 2}
+                y={y + fs * 1.42}
+                fs={fs}
+                fill={on ? PAPER : MUTED}
+                weight={600}
+                anchor="middle"
+                text={n}
+              />
             </g>
           );
         })}
@@ -328,34 +484,143 @@ function Page({ L, t }) {
           const pillFs = tall ? 16 : 13;
           return (
             <g key={r.id}>
-              <line x1={L.cx0} x2={L.cx1} y1={y + panel.rowH} y2={y + panel.rowH} stroke={LINE} strokeWidth={1.2} />
-              <circle cx={cols.avatar} cy={mid} r={cols.avatarR} fill={i % 3 === 1 ? PINK_TINT : INDIGO_TINT} />
-              <Txt x={cols.avatar} y={mid + cols.avatarR * 0.36} fs={cols.avatarR * 0.8} fill={PLUM} weight={600} anchor="middle" text={r.initials} />
+              <line
+                x1={L.cx0}
+                x2={L.cx1}
+                y1={y + panel.rowH}
+                y2={y + panel.rowH}
+                stroke={LINE}
+                strokeWidth={1.2}
+              />
+              <circle
+                cx={cols.avatar}
+                cy={mid}
+                r={cols.avatarR}
+                fill={i % 3 === 1 ? PINK_TINT : INDIGO_TINT}
+              />
+              <Txt
+                x={cols.avatar}
+                y={mid + cols.avatarR * 0.36}
+                fs={cols.avatarR * 0.8}
+                fill={PLUM}
+                weight={600}
+                anchor="middle"
+                text={r.initials}
+              />
               <Txt x={cols.name} y={mid - 3} fs={cols.nameFs} fill={INDIGO} weight={600} text={r.client} />
-              <Txt x={cols.name} y={mid + cols.contactFs + 3} fs={cols.contactFs} fill={MUTED} text={r.contact} />
-              {cols.invoice ? <Txt x={cols.invoice} y={mid + 5} fs={15} fill={MUTED} font={MONO} text={r.id} /> : null}
-              {cols.due ? <Txt x={cols.due} y={mid + 5} fs={16} fill={r.status === 'overdue' && p < 0.5 ? RED : INDIGO} text={r.due} /> : null}
-              <Txt x={cols.amount} y={mid + 6} fs={cols.amountFs} fill={INDIGO} anchor="end" text={r.amount} />
+              <Txt
+                x={cols.name}
+                y={mid + cols.contactFs + 3}
+                fs={cols.contactFs}
+                fill={MUTED}
+                text={r.contact}
+              />
+              {cols.invoice ? (
+                <Txt x={cols.invoice} y={mid + 5} fs={15} fill={MUTED} font={MONO} text={r.id} />
+              ) : null}
+              {cols.due ? (
+                <Txt
+                  x={cols.due}
+                  y={mid + 5}
+                  fs={16}
+                  fill={r.status === 'overdue' && p < 0.5 ? RED : INDIGO}
+                  text={r.due}
+                />
+              ) : null}
+              <Txt
+                x={cols.amount}
+                y={mid + 6}
+                fs={cols.amountFs}
+                fill={INDIGO}
+                anchor="end"
+                text={r.amount}
+              />
               {kestrel ? (
                 <g>
-                  <Pill x={cols.pill} y={mid - pillH / 2} w={cols.pillW} h={pillH} status="overdue" fs={pillFs} opacity={1 - p} />
-                  <Pill x={cols.pill} y={mid - pillH / 2} w={cols.pillW} h={pillH} status="paid" fs={pillFs} opacity={p} />
+                  <Pill
+                    x={cols.pill}
+                    y={mid - pillH / 2}
+                    w={cols.pillW}
+                    h={pillH}
+                    status="overdue"
+                    fs={pillFs}
+                    opacity={1 - p}
+                  />
+                  <Pill
+                    x={cols.pill}
+                    y={mid - pillH / 2}
+                    w={cols.pillW}
+                    h={pillH}
+                    status="paid"
+                    fs={pillFs}
+                    opacity={p}
+                  />
                 </g>
               ) : (
-                <Pill x={cols.pill} y={mid - pillH / 2} w={cols.pillW} h={pillH} status={r.status} fs={pillFs} />
+                <Pill
+                  x={cols.pill}
+                  y={mid - pillH / 2}
+                  w={cols.pillW}
+                  h={pillH}
+                  status={r.status}
+                  fs={pillFs}
+                />
               )}
               {kestrel ? (
                 <g>
-                  <g opacity={1 - p} transform={`translate(${btn.x + btn.w / 2} ${btn.y + btn.h / 2}) scale(${1 - 0.04 * pr}) translate(${-btn.x - btn.w / 2} ${-btn.y - btn.h / 2})`}>
-                    <rect x={btn.x} y={btn.y} width={btn.w} height={btn.h} rx={btn.h / 2} fill={mix(INDIGO, PLUM, pr)} />
-                    <Txt x={btn.x + btn.w / 2} y={btn.y + btn.h / 2 + L.button.fs * 0.36} fs={L.button.fs} fill={PAPER} weight={600} anchor="middle" text="Mark as paid" />
+                  <g
+                    opacity={1 - p}
+                    transform={`translate(${btn.x + btn.w / 2} ${btn.y + btn.h / 2}) scale(${1 - 0.04 * pr}) translate(${-btn.x - btn.w / 2} ${-btn.y - btn.h / 2})`}
+                  >
+                    <rect
+                      x={btn.x}
+                      y={btn.y}
+                      width={btn.w}
+                      height={btn.h}
+                      rx={btn.h / 2}
+                      fill={mix(INDIGO, PLUM, pr)}
+                    />
+                    <Txt
+                      x={btn.x + btn.w / 2}
+                      y={btn.y + btn.h / 2 + L.button.fs * 0.36}
+                      fs={L.button.fs}
+                      fill={PAPER}
+                      weight={600}
+                      anchor="middle"
+                      text="Mark as paid"
+                    />
                   </g>
-                  <Txt x={L.cx1 - 20} y={mid + 6} fs={tall ? 18 : 15} fill={MUTED} anchor="end" opacity={p} text={story.paidToday} />
+                  <Txt
+                    x={L.cx1 - 20}
+                    y={mid + 6}
+                    fs={tall ? 18 : 15}
+                    fill={MUTED}
+                    anchor="end"
+                    opacity={p}
+                    text={story.paidToday}
+                  />
                 </g>
               ) : r.status === 'open' || r.status === 'overdue' ? (
                 <g>
-                  <rect x={L.cx1 - 20 - L.button.w} y={y + (panel.rowH - L.button.h) / 2} width={L.button.w} height={L.button.h} rx={L.button.h / 2} fill={PANEL} stroke={INDIGO_TINT} strokeWidth={1.5} />
-                  <Txt x={L.cx1 - 20 - L.button.w / 2} y={y + panel.rowH / 2 + L.button.fs * 0.36} fs={L.button.fs} fill={INDIGO} weight={600} anchor="middle" text="Mark as paid" />
+                  <rect
+                    x={L.cx1 - 20 - L.button.w}
+                    y={y + (panel.rowH - L.button.h) / 2}
+                    width={L.button.w}
+                    height={L.button.h}
+                    rx={L.button.h / 2}
+                    fill={PANEL}
+                    stroke={INDIGO_TINT}
+                    strokeWidth={1.5}
+                  />
+                  <Txt
+                    x={L.cx1 - 20 - L.button.w / 2}
+                    y={y + panel.rowH / 2 + L.button.fs * 0.36}
+                    fs={L.button.fs}
+                    fill={INDIGO}
+                    weight={600}
+                    anchor="middle"
+                    text="Mark as paid"
+                  />
                 </g>
               ) : r.paid ? (
                 <Txt x={L.cx1 - 20} y={mid + 6} fs={tall ? 18 : 15} fill={MUTED} anchor="end" text={r.paid} />
@@ -375,9 +640,26 @@ function Page({ L, t }) {
             const y = tall ? 1560 : 982;
             return (
               <g>
-                <rect x={x} y={y + 8} width={w} height={h} rx={10} fill={INDIGO} opacity={0.18} filter="url(#shadowTight)" />
+                <rect
+                  x={x}
+                  y={y + 8}
+                  width={w}
+                  height={h}
+                  rx={10}
+                  fill={INDIGO}
+                  opacity={0.18}
+                  filter="url(#shadowTight)"
+                />
                 <rect x={x} y={y} width={w} height={h} rx={10} fill={INDIGO} />
-                <Txt x={x + w / 2} y={y + h / 2 + fs * 0.36} fs={fs} fill={PAPER} weight={600} anchor="middle" text={story.toast} />
+                <Txt
+                  x={x + w / 2}
+                  y={y + h / 2 + fs * 0.36}
+                  fs={fs}
+                  fill={PAPER}
+                  weight={600}
+                  anchor="middle"
+                  text={story.toast}
+                />
               </g>
             );
           })()}
@@ -432,12 +714,36 @@ function Code({ L, t }) {
       <g key={n}>
         {lit > 0 ? (
           <g>
-            <rect x={bandX} y={y - code.fs * 1.02} width={bandW} height={code.lh} fill={PINK} opacity={0.2 * lit} filter="url(#glow)" />
-            <rect x={bandX} y={y - code.fs * 1.02} width={bandW} height={code.lh} fill={PINK} opacity={0.15 * lit} />
+            <rect
+              x={bandX}
+              y={y - code.fs * 1.02}
+              width={bandW}
+              height={code.lh}
+              fill={PINK}
+              opacity={0.2 * lit}
+              filter="url(#glow)"
+            />
+            <rect
+              x={bandX}
+              y={y - code.fs * 1.02}
+              width={bandW}
+              height={code.lh}
+              fill={PINK}
+              opacity={0.15 * lit}
+            />
             <rect x={bandX} y={y - code.fs * 1.02} width={5} height={code.lh} fill={PINK} opacity={lit} />
           </g>
         ) : null}
-        <Txt x={code.numRight} y={y} fs={code.fs} fill={lit > 0.5 ? PINK_TINT : INDIGO_TINT} font={MONO} anchor="end" opacity={lerp(lerp(0.6, 0.3, dark), 1, lit)} text={String(shown)} />
+        <Txt
+          x={code.numRight}
+          y={y}
+          fs={code.fs}
+          fill={lit > 0.5 ? PINK_TINT : INDIGO_TINT}
+          font={MONO}
+          anchor="end"
+          opacity={lerp(lerp(0.6, 0.3, dark), 1, lit)}
+          text={String(shown)}
+        />
         <Txt x={code.x} y={y} fs={code.fs} fill={ink} font={MONO} opacity={op} text={l} />
       </g>,
     );
@@ -449,10 +755,32 @@ function Code({ L, t }) {
     const { lit } = lineState(20, t); // lights with the second trace (markPaid 38-47 x1)
     rows.push(
       <g key="fix">
-        <rect x={bandX} y={y - code.fs * 1.02} width={bandW} height={code.lh} fill={INDIGO_TINT} opacity={0.14 * (1 - lit)} />
-        <Txt x={code.numRight} y={y} fs={code.fs} fill={PINK_TINT} font={MONO} anchor="end" text={String(story.code.fixAt)} />
+        <rect
+          x={bandX}
+          y={y - code.fs * 1.02}
+          width={bandW}
+          height={code.lh}
+          fill={INDIGO_TINT}
+          opacity={0.14 * (1 - lit)}
+        />
+        <Txt
+          x={code.numRight}
+          y={y}
+          fs={code.fs}
+          fill={PINK_TINT}
+          font={MONO}
+          anchor="end"
+          text={String(story.code.fixAt)}
+        />
         <Txt x={code.x} y={y} fs={code.fs} fill={PAPER} font={MONO} text={fix.slice(0, nChars)} />
-        <rect x={L.charX(nChars) + 2} y={y - code.fs * 0.82} width={3} height={code.fs * 1.05} fill={PINK} opacity={caret} />
+        <rect
+          x={L.charX(nChars) + 2}
+          y={y - code.fs * 0.82}
+          width={3}
+          height={code.fs * 1.05}
+          fill={PINK}
+          opacity={caret}
+        />
       </g>,
     );
   }
@@ -468,21 +796,49 @@ function Code({ L, t }) {
   const l1 = ramp(t, T.label1, T.label1 + 0.8) * (1 - ramp(t, T.traceOff[0], T.traceOff[1]));
   const l2 = ramp(t, T.label2, T.label2 + 0.8) * (1 - ramp(t, T.outro[0] - 0.6, T.outro[0]));
   const tall = L.shape === 'tall';
-  const lab1 = tall ? { x: code.x, y: L.lineY(29) + 6, fs: code.fs * 0.8 } : { x: L.charX(33), y: L.lineY(26), fs: code.fs };
+  const lab1 = tall
+    ? { x: code.x, y: L.lineY(29) + 6, fs: code.fs * 0.8 }
+    : { x: L.charX(33), y: L.lineY(26), fs: code.fs };
   const nr = story.trace.two.nowRuns.replace(/^server\/services\/ledger\.ts /, '');
-  const lab2 = tall ? { x: L.charX(4), y: L.lineY(25), fs: 32 } : { x: L.charX(6), y: L.lineY(25), fs: code.fs };
+  const lab2 = tall
+    ? { x: L.charX(4), y: L.lineY(25), fs: 32 }
+    : { x: L.charX(6), y: L.lineY(25), fs: code.fs };
   return (
     <g>
       <rect x={-4000} y={-4000} width={9000} height={9000} fill={PLUM} opacity={0.9} />
       {/* the stuck number, a little clearer than the rest of the faded page */}
-      <Txt x={L.cardX(0) + L.card.padX} y={L.card.y + L.card.h * 0.64} fs={L.card.fig} fill={PAPER} weight={600} opacity={0.16 * (1 - ramp(t, T.traceOff[0], T.traceOff[1]))} text={story.summary.outstanding} />
+      <Txt
+        x={L.cardX(0) + L.card.padX}
+        y={L.card.y + L.card.h * 0.64}
+        fs={L.card.fig}
+        fill={PAPER}
+        weight={600}
+        opacity={0.16 * (1 - ramp(t, T.traceOff[0], T.traceOff[1]))}
+        text={story.summary.outstanding}
+      />
       {rows}
       {skipP > 0 ? (
-        <path d={d} fill="none" stroke={PINK} strokeWidth={3.5} strokeLinecap="round" strokeDasharray={`${len * skipP} ${len}`} opacity={0.95} />
+        <path
+          d={d}
+          fill="none"
+          stroke={PINK}
+          strokeWidth={3.5}
+          strokeLinecap="round"
+          strokeDasharray={`${len * skipP} ${len}`}
+          opacity={0.95}
+        />
       ) : null}
       {l1 > 0 ? (
         <g opacity={l1} transform={`translate(${(1 - l1) * -10} 0)`}>
-          <Txt x={lab1.x} y={lab1.y} fs={lab1.fs} fill={PINK_TINT} font={MONO} weight={600} text={story.trace.one.getSummary} />
+          <Txt
+            x={lab1.x}
+            y={lab1.y}
+            fs={lab1.fs}
+            fill={PINK_TINT}
+            font={MONO}
+            weight={600}
+            text={story.trace.one.getSummary}
+          />
         </g>
       ) : null}
       {l2 > 0 ? (
@@ -534,8 +890,20 @@ function Pointer({ L, t, z }) {
   const k = press >= 0 && press < 0.3 ? 1 - 0.12 * Math.sin((press / 0.3) * Math.PI) : 1;
   return (
     <g opacity={o} transform={`translate(${xy[0]} ${xy[1]}) scale(${s * k})`}>
-      <path d="M0 0 L0 26 L6.5 20 L11 30 L15 28.2 L10.6 18.6 L19 18.6 Z" fill={INDIGO} opacity={0.22} transform="translate(1.5 3)" filter="url(#ptrShadow)" />
-      <path d="M0 0 L0 26 L6.5 20 L11 30 L15 28.2 L10.6 18.6 L19 18.6 Z" fill={PLUM} stroke={PAPER} strokeWidth={1.6} strokeLinejoin="round" />
+      <path
+        d="M0 0 L0 26 L6.5 20 L11 30 L15 28.2 L10.6 18.6 L19 18.6 Z"
+        fill={INDIGO}
+        opacity={0.22}
+        transform="translate(1.5 3)"
+        filter="url(#ptrShadow)"
+      />
+      <path
+        d="M0 0 L0 26 L6.5 20 L11 30 L15 28.2 L10.6 18.6 L19 18.6 Z"
+        fill={PLUM}
+        stroke={PAPER}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+      />
     </g>
   );
 }
@@ -552,10 +920,28 @@ function Words({ L, t }) {
   return (
     <g>
       <g opacity={a} transform={`translate(0 ${(1 - a) * 12})`}>
-        <Txt x={W / 2} y={w.y1} fs={w.fs} fill={INDIGO} weight={600} anchor="middle" spacing={-w.fs * 0.02} text="Playwright shows your agent the page." />
+        <Txt
+          x={W / 2}
+          y={w.y1}
+          fs={w.fs}
+          fill={INDIGO}
+          weight={600}
+          anchor="middle"
+          spacing={-w.fs * 0.02}
+          text="Playwright shows your agent the page."
+        />
       </g>
       <g opacity={b} transform={`translate(0 ${(1 - b) * 12})`}>
-        <text x={W / 2} y={w.y2} fontFamily={SANS} fontWeight={600} fontSize={w.fs} textAnchor="middle" letterSpacing={-w.fs * 0.02} fill={INDIGO}>
+        <text
+          x={W / 2}
+          y={w.y2}
+          fontFamily={SANS}
+          fontWeight={600}
+          fontSize={w.fs}
+          textAnchor="middle"
+          letterSpacing={-w.fs * 0.02}
+          fill={INDIGO}
+        >
           Lightpath shows it <tspan fill={PINK}>the code that ran.</tspan>
         </text>
       </g>
@@ -575,37 +961,59 @@ function End({ L, t }) {
   const fsCmd = tall ? 30 : 32;
   const cmdW = story.install.length * fsCmd * 0.6 + fsCmd * 2;
   const cmdH = fsCmd * 2.3;
-  const items = [
-    [
-      0,
-      <g dangerouslySetInnerHTML={{ __html: story.lockup.svg }} transform={`translate(${W / 2 - lw / 2} ${cy - lh}) scale(${lw / story.lockup.w})`} />,
-    ],
-    [
-      0.25,
-      <Txt x={W / 2} y={cy + (tall ? 110 : 92)} fs={tall ? 36 : 32} fill={MUTED} anchor="middle" text="No changes to your app." />,
-    ],
-    [
-      0.5,
-      <g>
-        <rect x={W / 2 - cmdW / 2} y={cy + (tall ? 170 : 140)} width={cmdW} height={cmdH} rx={14} fill={INDIGO} />
-        <Txt x={W / 2} y={cy + (tall ? 170 : 140) + cmdH / 2 + fsCmd * 0.36} fs={fsCmd} fill={PAPER} font={MONO} anchor="middle" text={story.install} />
-      </g>,
-    ],
-    [
-      0.7,
-      <Txt x={W / 2} y={cy + (tall ? 170 : 140) + cmdH + (tall ? 70 : 62)} fs={tall ? 28 : 26} fill={INDIGO} font={MONO} anchor="middle" text={story.repo} />,
-    ],
-  ];
+  const rise = (d) => {
+    const q = p(d);
+    return { opacity: q, transform: `translate(0 ${(1 - q) * 16})` };
+  };
   return (
     <g>
-      {items.map(([d, el], i) => {
-        const q = p(d);
-        return (
-          <g key={i} opacity={q} transform={`translate(0 ${(1 - q) * 16})`}>
-            {el}
-          </g>
-        );
-      })}
+      <g {...rise(0)}>
+        <g
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: the brand's own logo file, read at build time
+          dangerouslySetInnerHTML={{ __html: story.lockup.svg }}
+          transform={`translate(${W / 2 - lw / 2} ${cy - lh}) scale(${lw / story.lockup.w})`}
+        />
+      </g>
+      <g {...rise(0.25)}>
+        <Txt
+          x={W / 2}
+          y={cy + (tall ? 110 : 92)}
+          fs={tall ? 36 : 32}
+          fill={MUTED}
+          anchor="middle"
+          text="No changes to your app."
+        />
+      </g>
+      <g {...rise(0.5)}>
+        <rect
+          x={W / 2 - cmdW / 2}
+          y={cy + (tall ? 170 : 140)}
+          width={cmdW}
+          height={cmdH}
+          rx={14}
+          fill={INDIGO}
+        />
+        <Txt
+          x={W / 2}
+          y={cy + (tall ? 170 : 140) + cmdH / 2 + fsCmd * 0.36}
+          fs={fsCmd}
+          fill={PAPER}
+          font={MONO}
+          anchor="middle"
+          text={story.install}
+        />
+      </g>
+      <g {...rise(0.7)}>
+        <Txt
+          x={W / 2}
+          y={cy + (tall ? 170 : 140) + cmdH + (tall ? 70 : 62)}
+          fs={tall ? 28 : 26}
+          fill={INDIGO}
+          font={MONO}
+          anchor="middle"
+          text={story.repo}
+        />
+      </g>
     </g>
   );
 }
@@ -626,6 +1034,7 @@ export function Film({ shape }) {
   return (
     <AbsoluteFill style={{ background: STAGE }}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: 'absolute', inset: 0 }}>
+        <title>Lightpath promo v6, concept C</title>
         <defs>
           <filter id="shadowWide" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation={36} />
@@ -650,7 +1059,10 @@ export function Film({ shape }) {
             <circle cx={lx} cy={ly} r={Math.max(0, r)} fill="url(#lensFill)" />
           </mask>
         </defs>
-        <g opacity={1 - out} transform={`translate(${W / 2} ${H / 2}) scale(${1 - 0.02 * out}) translate(${-W / 2} ${-H / 2})`}>
+        <g
+          opacity={1 - out}
+          transform={`translate(${W / 2} ${H / 2}) scale(${1 - 0.02 * out}) translate(${-W / 2} ${-H / 2})`}
+        >
           <g transform={camT}>
             <Page L={L} t={t} />
             {r > 0.5 ? (
@@ -660,8 +1072,25 @@ export function Film({ shape }) {
             ) : null}
             {r > 0.5 && r < 2000 ? (
               <g>
-                <circle cx={lx} cy={ly} r={r} fill="none" stroke={PINK} strokeWidth={14 / cam.z} opacity={0.32} filter="url(#rimGlow)" />
-                <circle cx={lx} cy={ly} r={r} fill="none" stroke={PINK} strokeWidth={2.5 / cam.z} opacity={0.9} />
+                <circle
+                  cx={lx}
+                  cy={ly}
+                  r={r}
+                  fill="none"
+                  stroke={PINK}
+                  strokeWidth={14 / cam.z}
+                  opacity={0.32}
+                  filter="url(#rimGlow)"
+                />
+                <circle
+                  cx={lx}
+                  cy={ly}
+                  r={r}
+                  fill="none"
+                  stroke={PINK}
+                  strokeWidth={2.5 / cam.z}
+                  opacity={0.9}
+                />
               </g>
             ) : null}
             <Pointer L={L} t={t} z={cam.z} />

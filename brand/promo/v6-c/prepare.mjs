@@ -43,7 +43,9 @@ const initials = (name) =>
 function invoices() {
   const src = read(join(repo, 'examples/invoices/server/data.ts'));
   const out = [];
-  for (const m of src.matchAll(/\{\s*id: '([^']+)',\s*client: '([^']+)',\s*contact: '([^']+)',\s*issued: '([^']+)',\s*due: '([^']+)',\s*amountCents: ([\d_]+),\s*status: '([^']+)',(?:\s*paidAt: '([^']+)',)?/g)) {
+  for (const m of src.matchAll(
+    /\{\s*id: '([^']+)',\s*client: '([^']+)',\s*contact: '([^']+)',\s*issued: '([^']+)',\s*due: '([^']+)',\s*amountCents: ([\d_]+),\s*status: '([^']+)',(?:\s*paidAt: '([^']+)',)?/g,
+  )) {
     const [, id, client, contact, , due, amount, status, paidAt] = m;
     const cents = Number(amount.replace(/_/g, ''));
     out.push({
@@ -113,19 +115,30 @@ function traces() {
   const node = m1.slice(m1.findIndex((l) => /^POST \/api\/invoices\/INV-2041\/pay /.test(l)));
   const one = {
     action: line(m1, /^action: click button "Mark as paid" within "Kestrel Labs"/, '1-run_action.txt'),
-    request: line(m1, /^request: POST \/api\/invoices\/INV-2041\/pay /, '1-run_action.txt').replace(/^request: /, ''),
+    request: line(m1, /^request: POST \/api\/invoices\/INV-2041\/pay /, '1-run_action.txt').replace(
+      /^request: /,
+      '',
+    ),
     getSummary: line(node, /^ {4}getSummary 14-28 \S+1 not run: 16-27$/, '1-run_action.txt').trim(),
     markPaid: line(node, /^ {4}markPaid 38-46 \S+1$/, '1-run_action.txt').trim(),
   };
   // The compare after the fix. The lead's re-capture on Kestrel Labs (V6_REAL) wins when it exists.
   const v6 = process.env.V6_REAL;
   const cmpFile =
-    v6 && existsSync(join(v6, '2-compare.txt')) ? join(v6, '2-compare.txt') : join(repo, 'brand/promo/real/2-compare.txt');
+    v6 && existsSync(join(v6, '2-compare.txt'))
+      ? join(v6, '2-compare.txt')
+      : join(repo, 'brand/promo/real/2-compare.txt');
   const m2 = read(cmpFile).split('\n');
   const diff = m2.slice(m2.findLastIndex((l) => /^Trace t_[a-z0-9]{12} \(button: Mark as paid\) /.test(l)));
   const two = {
-    from: cmpFile.startsWith(repo) ? cmpFile.slice(repo.length + 1).replace(/\\/g, '/') : 'V6_REAL/2-compare.txt',
-    nowRuns: line(diff, /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/, '2-compare.txt').trim(),
+    from: cmpFile.startsWith(repo)
+      ? cmpFile.slice(repo.length + 1).replace(/\\/g, '/')
+      : 'V6_REAL/2-compare.txt',
+    nowRuns: line(
+      diff,
+      /^ {2}server\/services\/ledger\.ts getSummary: now runs 16-27$/,
+      '2-compare.txt',
+    ).trim(),
     getSummary: line(m2, /^ {4}getSummary 14-28 \S+1$/, '2-compare.txt').trim(),
   };
   return { one, two };
@@ -143,7 +156,9 @@ function afterFix(after) {
     const text = meta?.screenshots?.['2-fixed']?.text;
     if (typeof text === 'string' && /^\$[\d,]+\.\d\d$/.test(text)) {
       if (text !== after.outstanding)
-        throw new Error(`V6_REAL capture says ${text}, the seed data says ${after.outstanding}: check the capture`);
+        throw new Error(
+          `V6_REAL capture says ${text}, the seed data says ${after.outstanding}: check the capture`,
+        );
       return { ...after, text, todo: false, from: 'V6_REAL/capture.json' };
     }
   }
@@ -194,7 +209,8 @@ export function prepare() {
     repo: 'github.com/Unknown-333/Lightpath',
   };
   const meta = JSON.parse(read(join(repo, 'brand/promo/real/capture.json')));
-  if (!meta.date.startsWith('2026-12-24')) throw new Error('capture.json: the capture date changed; fix paidToday');
+  if (!meta.date.startsWith('2026-12-24'))
+    throw new Error('capture.json: the capture date changed; fix paidToday');
   writeFileSync(join(here, 'src/story.json'), `${JSON.stringify(story, null, 2)}\n`);
   return story;
 }

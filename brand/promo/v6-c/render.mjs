@@ -65,9 +65,7 @@ const comp = (id) => selectComposition({ serveUrl, id, inputProps: { shape: id }
 if (values.stills || values.at) {
   const dir = values.out ?? join(here, 'out', values.stills ? 'stills' : 'peek');
   mkdirSync(dir, { recursive: true });
-  const list = values.stills
-    ? STILLS
-    : values.at.split(',').map((s) => [`at-${s}`, Number(s)]);
+  const list = values.stills ? STILLS : values.at.split(',').map((s) => [`at-${s}`, Number(s)]);
   const shapes = values.stills ? ['wide', 'tall'] : [values.shape];
   for (const shape of shapes) {
     const composition = await comp(shape);
@@ -108,5 +106,7 @@ if (values.draft) {
     },
     ...opts,
   });
-  console.log(`\n${file}: ${(statSync(file).size / 1048576).toFixed(2)} MB in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  console.log(
+    `\n${file}: ${(statSync(file).size / 1048576).toFixed(2)} MB in ${((Date.now() - t0) / 1000).toFixed(0)} s`,
+  );
 }
