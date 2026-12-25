@@ -50,6 +50,10 @@ export const NEXT_CASES = [
   { id: 'next-unmapped', request: '/api/vendor', unmapped: 'vendor/legacy.cjs' },
   // Never warmed: the request compiles the route and evaluates lib/cold.ts (its top level is in the marks).
   { id: 'next-cold-module', request: '/api/cold', cold: true },
+  // Never warmed, with an await: the code before the await runs while the route compiles (D-179).
+  { id: 'next-cold-await', request: '/api/cold-await', cold: true },
+  // lib/boom.ts throws and nothing catches it (500): line 12 after the call is unknown (D-179).
+  { id: 'next-throw', request: '/api/boom?n=5', unknown: { path: 'app/api/boom/route.ts', lines: [12] } },
   { id: 'next-client-handler', click: 'button "Add one"' },
   { id: 'next-server-action', click: 'button "Save note"' },
   {
@@ -65,6 +69,9 @@ export function readNextScenarios() {
   const files = [
     'lib/branches.ts',
     'lib/cold.ts',
+    'lib/boom.ts',
+    'app/api/boom/route.ts',
+    'app/api/cold-await/route.ts',
     'app/api/handler/route.ts',
     'app/api/edge/route.ts',
     'app/api/slow/route.ts',
@@ -232,6 +239,24 @@ export function checkNext(variant, c, scenarios, trace, answer) {
     const named = answer.split('\n').some((l) => l.includes(c.unmapped) && l.includes('[unmapped source]'));
     if (!named)
       out.push(mismatch(c.id, 'unmapped', `${c.unmapped} [unmapped source] in the answer`, 'not named'));
+  }
+  // D-179: lines after a call that threw out of the function are unknown, never run or not run.
+  if (c.unknown && trace) {
+    const listed = (trace.functions ?? []).flatMap((f) =>
+      f.path === c.unknown.path ? (f.unknown ?? []).flatMap((u) => u.lines) : [],
+    );
+    const missing = c.unknown.lines.filter((l) => !listed.includes(l));
+    if (missing.length)
+      out.push(
+        mismatch(
+          c.id,
+          'unknown',
+          `unknown: ${c.unknown.lines.join(', ')}`,
+          listed.join(', ') || 'none',
+          c.unknown.path,
+          missing[0],
+        ),
+      );
   }
   for (const text of c.say ?? []) {
     if (answer.includes(text)) continue;

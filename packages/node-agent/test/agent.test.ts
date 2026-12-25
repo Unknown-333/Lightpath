@@ -113,6 +113,36 @@ describe('Next.js build output (D-173, D-174)', () => {
     expect(sourcesSent(sent)).toEqual(['same']);
   });
 
+  it('reads no coverage for an untagged request that ends inside a traced one (D-179)', () => {
+    let takes = 0;
+    const session = {
+      scripts: new Map(),
+      take: () => {
+        takes++;
+        return [];
+      },
+      source: () => '',
+      functionUrl: () => undefined,
+    } as unknown as InspectorSession;
+    const sent: IngestMessage[] = [];
+    const agent = new Agent(
+      session,
+      { url: 'http://127.0.0.1:1', token: 't', roots: [normalizeRoot(root)], debug: false },
+      (m) => sent.push(m),
+      'file:///lightpath/agent/dist/agent.js',
+    );
+    const traced = { method: 'GET', url: '/api/cold', headers: { 'x-lightpath-trace': 't_abc123def456' } };
+    const hmr = { method: 'GET', url: '/_next/static/webpack/a.hot-update.json', headers: {} };
+    agent.onRequestStart(traced); // take 1: the background read before it
+    agent.onRequestStart(hmr);
+    agent.onResponseFinish(hmr, { statusCode: 200 }); // no take
+    expect(takes).toBe(1);
+    agent.onResponseFinish(traced, { statusCode: 200 }); // take 2
+    expect(takes).toBe(2);
+    const deltas = sent.flatMap((m) => (m.type === 'delta' && m.phase === 'action' ? [m] : []));
+    expect(deltas.map((d) => [d.request?.path, d.overlappedUntagged])).toEqual([['/api/cold', 1]]);
+  });
+
   it('lists the workspace scripts first parsed during the request (D-179)', () => {
     const sent = run([
       { url: url(root, 'old.js'), hash: 'old', length: 10, sourceMapURL: '' },

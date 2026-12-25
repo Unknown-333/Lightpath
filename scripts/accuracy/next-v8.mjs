@@ -339,7 +339,12 @@ for (const variant of variants) {
     await takeAll(trigger, n++);
     for (const c of NEXT_CASES.filter((x) => x.request)) {
       const before = new Set(readdirSync(join(dir, 'cov')));
-      await fetch(`${next.base}${c.request}`).then((r) => r.text());
+      // One retry: on a slow machine next dev sometimes resets the first connection (ECONNRESET).
+      const get = () => fetch(`${next.base}${c.request}`).then((r) => r.text());
+      await get().catch(async () => {
+        await sleep(500);
+        return get();
+      });
       await takeAll(trigger, n++);
       const fresh = readdirSync(join(dir, 'cov')).filter((f) => !before.has(f));
       const counts = new Map();
@@ -349,7 +354,11 @@ for (const variant of variants) {
         for (const [path, lines] of one.counts) counts.set(path, mergeMax(counts.get(path), lines));
         scripts.push(...one.scripts.map((s) => ({ ...s, file: f })));
       }
-      const diffs = compareMarks(c.id, counts);
+      // D-179: V8 has no counter after a call that threw, so it counts the caller's next line as
+      // run. Those lines are the case's `unknown` ones, which Lightpath shows as unknown.
+      const diffs = compareMarks(c.id, counts).filter(
+        (d) => !(c.unknown?.path === d.path && c.unknown.lines.includes(d.line)),
+      );
       // Edge runtime code runs in Next's `vm` sandbox with no file or map in Node's cache, so V8's
       // coverage can't place it either; the case is a stated limit (README section 4, `edge`).
       if (!c.limit) disagreements += diffs.length;

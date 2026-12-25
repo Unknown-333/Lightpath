@@ -24,6 +24,8 @@ interface InFlight {
   startedAt: number;
   request: RequestInfo;
   overlapped: Set<string>;
+  /** D-179: requests with no trace header that ended while this one ran; their lines are in its read. */
+  untagged?: number;
   /** D-167: every async id below this one was made before the request started. */
   watermark: number;
   /** Timer callbacks made before the request that ran inside it, by function. */
@@ -107,6 +109,17 @@ export class Agent {
     const entry = this.#inFlight.get(req);
     if (!entry) return;
     this.#inFlight.delete(req);
+    // D-179 (R2): a request with no trace header (next dev's HMR files, a poll) that ends while a
+    // traced one runs takes no coverage: a read here would move the traced request's lines so far,
+    // such as the code before its first await, into this one, and the traced request would show
+    // them as not run. They stay for the traced request's own read, which says it overlapped.
+    if (!entry.traceId) {
+      const traced = [...this.#inFlight.values()].filter((e) => e.traceId);
+      if (traced.length > 0) {
+        for (const e of traced) e.untagged = (e.untagged ?? 0) + 1;
+        return;
+      }
+    }
     const coverage = this.#session.take();
     entry.request.status = res.statusCode;
     this.#emit('action', coverage, entry.startedAt, entry);
@@ -191,6 +204,7 @@ export class Agent {
       ...(entry?.traceId ? { traceId: entry.traceId } : {}),
       ...(entry ? { request: entry.request } : {}),
       ...(overlapped ? { overlapped } : {}),
+      ...(entry?.untagged ? { overlappedUntagged: entry.untagged } : {}),
       ...(shared ? { shared } : {}),
       ...(loaded.length ? { loaded } : {}),
     });

@@ -5,7 +5,13 @@ import { LineIndex } from './line-index.js';
 import { type LineCounts, rangesToLines } from './lines.js';
 import { type ResolveContext, resolveFile, webpackModulePath } from './resolve.js';
 import { mapToOriginal, originalLocation } from './sourcemap.js';
-import { applyUnknown, findThrowRegions, rangeStarts, type ThrowRegion } from './throws.js';
+import {
+  applyUnknown,
+  callerThrowRegions,
+  findThrowRegions,
+  rangeStarts,
+  type ThrowRegion,
+} from './throws.js';
 
 export interface ScriptInput {
   coverage: ScriptCoverage;
@@ -15,6 +21,8 @@ export interface ScriptInput {
   sourceMap?: SectionedSourceMapInput;
   /** URL the source map was loaded from, used to resolve relative `sources`. */
   sourceMapUrl?: string;
+  /** D-179: names of functions whose throw left them, found in other scripts of the same delta. */
+  throwers?: ReadonlySet<string>;
 }
 
 /** Workspace-relative path → line → the line it threw on or after (D-153). */
@@ -68,7 +76,11 @@ export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult
 
   const index = new LineIndex(input.source);
   const known = flattenRanges(input.coverage.functions);
-  const regions = findThrowRegions(known, input.source, index.mask);
+  const regions = [
+    ...findThrowRegions(known, input.source, index.mask),
+    // D-179: calls to a function whose throw left it, in a caller with no try around the call.
+    ...callerThrowRegions(input.coverage.functions, known, input.source, index.mask, input.throwers).regions,
+  ];
   const starts = regions.length > 0 ? flattenRanges(rangeStarts(input.coverage.functions)) : [];
   const segments = regions.length > 0 ? applyUnknown(known, regions, starts) : known;
 

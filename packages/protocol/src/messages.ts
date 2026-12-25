@@ -39,6 +39,11 @@ export const DeltaMessage = z.object({
   startedAt: epochMs,
   endedAt: epochMs,
   overlapped: z.array(TraceId).optional(),
+  /**
+   * D-179: requests with no trace header that ended while this one ran. Their lines are in this
+   * delta (the agent read none for them). Optional for older agents.
+   */
+  overlappedUntagged: z.number().int().positive().optional(),
   shared: SharedWork.optional(),
   /** D-179: ids of workspace scripts first parsed during this request. Optional for older agents. */
   loaded: z.array(z.string()).optional(),

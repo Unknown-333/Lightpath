@@ -21,3 +21,4 @@ export {
   webpackModulePath,
 } from './resolve.js';
 export { decodeDataUrlSourceMap, mapToOriginal, type OriginalCounts, originalLocation } from './sourcemap.js';
+export { deltaThrowers } from './throws.js';

@@ -1,5 +1,6 @@
 import {
   decodeDataUrlSourceMap,
+  deltaThrowers,
   type LineCounts,
   mapFunctions,
   mapScript,
@@ -259,6 +260,20 @@ export class Correlator {
     // D-179: the workspace files of scripts first loaded during this request.
     const loadedIds = new Set(delta.loaded ?? []);
     const loaded: string[] = [];
+    // D-179: functions whose throw left them, across this delta's scripts (a lib function that
+    // threw out of a route handler in another module).
+    let throwers: Set<string> | undefined;
+    try {
+      throwers = deltaThrowers(
+        delta.coverage.flatMap((c) => {
+          const info = agent.scripts.get(c.scriptId);
+          const source = info && !info.unmapped ? this.#sources.get(info.hash) : undefined;
+          return source === undefined ? [] : [{ coverage: c, source }];
+        }),
+      );
+    } catch {
+      throwers = undefined;
+    }
 
     for (const coverage of delta.coverage) {
       const info = agent.scripts.get(coverage.scriptId);
@@ -283,7 +298,15 @@ export class Correlator {
         continue;
       }
       const map = (c: typeof coverage) =>
-        mapScript({ coverage: c, source, ...(sourceMap ? { sourceMap } : {}) }, this.#ctx);
+        mapScript(
+          {
+            coverage: c,
+            source,
+            ...(sourceMap ? { sourceMap } : {}),
+            ...(throwers?.size ? { throwers } : {}),
+          },
+          this.#ctx,
+        );
       let result: ReturnType<typeof map>;
       let fgFiles: Map<string, LineCounts>;
       let fns: ReturnType<typeof mapFunctions>;
@@ -326,7 +349,7 @@ export class Correlator {
         path: delta.request.path,
         ...(delta.request.status !== undefined ? { status: delta.request.status } : {}),
         durationMs: Math.max(0, delta.endedAt - delta.startedAt),
-        overlapped: (delta.overlapped?.length ?? 0) > 0,
+        overlapped: (delta.overlapped?.length ?? 0) > 0 || (delta.overlappedUntagged ?? 0) > 0,
         ...(followUp ? { follow: true } : {}),
         ...(delta.shared ? { shared: delta.shared } : {}),
         ...(loaded.length ? { loaded } : {}),
