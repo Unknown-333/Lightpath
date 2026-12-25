@@ -1,6 +1,6 @@
-# Suite v2, Step 6: draft rule for a retest from a signed-in start
+# Suite v2, Step 6: rule for a retest from a signed-in start
 
-Status: **draft, NOT approved.** The owner approves rules (round-9 rule: no benchmark run before he approves the decision rule). No Step 6 run has started, and none starts before he approves this file as written or changed. Anything changed after his approval goes in "Changes after approval" at the end, with its date and reason.
+Status: **approved by the owner 2026-12-25 09:05 NPT ("move forward with step 6"), cap 20 test credits.** He approved this file as drafted. Anything changed after his approval goes in "Changes after approval" at the end, with its date and reason.
 
 ## What it tests
 
@@ -47,4 +47,7 @@ How to read it, written now: 9 runs per arm can't show that Lightpath helps. If 
 
 ## Changes after approval
 
-(none: not approved)
+- 2026-12-25, before the first run: tested build is main `83fc495` (holds D-169 `ddfd64d` and D-170 `7253c96`; branch `bench/step6-results` starts there). `run.mjs` packs `packages/` from this commit for every `with` run.
+- 2026-12-25, before the first run: agent binary is kiro-cli 2.37.0 (`kiro-cli --version` → `kiro-cli 2.37.0`; `kiro-cli.exe` SHA-256 starts `4096F26424F15031`), the same 2.37.0 build Step 5 used. Node v24.13.0, Windows.
+- Nothing else in the rule changed.
+- 2026-12-25, after the runs (a fact, not a change): `run.mjs` packs from the worktree's HEAD, so `with` lines name `f20f54a` (5 runs) or `b49ab83` (4 runs, after a raw-lines checkpoint commit). Both change only `bench/`; `git diff 83fc495 b49ab83 -- packages` is empty.
