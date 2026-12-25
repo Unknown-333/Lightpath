@@ -6,7 +6,9 @@ first, and its target isn't on the page. Lightpath has two ways past it:
 1. **The agent signs in itself**, with `run_action` and `fill` (D-139). When a target isn't found
    on a page with a visible password field, the answer says the page is a sign-in form and gives a
    ready `run_action` call built from the form's own fields, with `<email>` and `<password>` in
-   place of the values. This needs the agent to have the account's values.
+   place of the values. This needs the agent to have the account's values. An `ambiguous` answer on
+   that page has the same hint, and a `fill` target in plain text (`email`, `password`) finds the
+   field by its label or placeholder, not a "Forgot your password?" link (D-169).
 2. **A person signs in once**, and Lightpath keeps the sign-in between runs (D-158, D-163). That
    same answer ends with the command for it:
 
