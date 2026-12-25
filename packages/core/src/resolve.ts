@@ -8,11 +8,23 @@ export interface ResolveContext {
   devServers?: readonly { origin: string; root: string }[];
   /** Globs from `lightpath.config.json`, matched against workspace-relative paths (see ignore.ts). */
   ignore?: readonly string[];
+  /**
+   * Whether a resolved absolute path is a file on disk. When set, a path that is not one is
+   * dropped as `no-source-map` instead of shown (D-177). Unset in pure tests.
+   */
+  exists?: (absolute: string) => boolean;
 }
 
 export type Resolved =
   | { kind: 'workspace'; path: string; absolute: string }
-  | { kind: 'dropped'; reason: DropReason };
+  | {
+      kind: 'dropped';
+      reason: DropReason;
+      /** Workspace-relative path, for a drop inside the roots that is not the user's file (D-177). */
+      path?: string;
+      /** Next.js build output (`.next/`, `/_next/`). */
+      generated?: true;
+    };
 
 const INTERNAL_MARKERS = [
   '/@vite/',
@@ -28,17 +40,25 @@ const INTERNAL_MARKERS = [
  * Pure string logic so it runs in the daemon, the extension, and tests alike.
  */
 export function resolveFile(url: string, ctx: ResolveContext): Resolved {
-  if (url === '' || url.startsWith('node:') || url.startsWith('data:') || url.startsWith('evalmachine')) {
+  if (
+    url === '' ||
+    url.startsWith('node:') ||
+    url.startsWith('data:') ||
+    url.startsWith('evalmachine') ||
+    // React's stand-ins for server stack frames in the browser (`about://React/Server/...`, D-177).
+    url.startsWith('about:')
+  ) {
     return { kind: 'dropped', reason: 'internal' };
   }
   if (INTERNAL_MARKERS.some((m) => url.includes(m))) {
     return { kind: 'dropped', reason: 'internal' };
   }
-  const webpack = webpackModulePath(url);
+  const base = ctx.devServers?.[0]?.root ?? ctx.workspaceRoots[0];
+  const project = turbopackProjectPath(url);
+  const webpack = project ?? webpackModulePath(url);
   if (webpack !== undefined) {
     if (webpack === 'internal') return { kind: 'dropped', reason: 'internal' };
     if (webpack === 'node_modules') return { kind: 'dropped', reason: 'node_modules' };
-    const base = ctx.devServers?.[0]?.root ?? ctx.workspaceRoots[0];
     if (base === undefined) return { kind: 'dropped', reason: 'outside-workspace' };
     return inWorkspace(joinPath(normalizePath(base), webpack), ctx);
   }
@@ -46,17 +66,34 @@ export function resolveFile(url: string, ctx: ResolveContext): Resolved {
 
   const absolute = toAbsolutePath(url, ctx);
   if (absolute === undefined) return { kind: 'dropped', reason: 'outside-workspace' };
-  return inWorkspace(absolute, ctx);
+  // Next.js serves its build output under `<basePath>/_next/`: generated code, never a user file.
+  const generated = /^https?:\/\//.test(url) && /\/_next\//.test(new URL(url).pathname);
+  return inWorkspace(absolute, ctx, generated);
 }
 
-function inWorkspace(absolute: string, ctx: ResolveContext): Resolved {
+/**
+ * The workspace path, or a drop, for a resolved absolute path. Next.js build output (`.next/`,
+ * `/_next/` URLs) and, when the context can check the disk, files that don't exist are dropped as
+ * `no-source-map`, with their path: lines are never shown under a path that is not the user's own
+ * file (D-177).
+ */
+function inWorkspace(absolute: string, ctx: ResolveContext, generated = false): Resolved {
   for (const root of ctx.workspaceRoots) {
     const rel = relativeTo(normalizePath(root), absolute);
     if (rel === undefined) continue;
+    // `.next-internal/` is Turbopack's virtual folder for Next's loaders (the server actions loader).
+    if (generated || /(^|\/)\.next(-internal)?\//.test(rel)) {
+      // Turbopack names some modules with a label after the path, `actions.mjs (server actions
+      // loader)`: the label isn't part of the file's path.
+      const path = rel.replace(/ \([^()/]*\)$/, '');
+      return { kind: 'dropped', reason: 'no-source-map', path, generated: true };
+    }
     if (ctx.ignore?.length && ignoreMatcher(ctx.ignore)(rel)) return { kind: 'dropped', reason: 'ignored' };
+    if (ctx.exists && !ctx.exists(absolute)) return { kind: 'dropped', reason: 'no-source-map', path: rel };
     return { kind: 'workspace', path: rel, absolute };
   }
-  return { kind: 'dropped', reason: 'outside-workspace' };
+  // A `/_next/` URL of an origin with no known root: still generated, never a user file.
+  return { kind: 'dropped', reason: generated ? 'no-source-map' : 'outside-workspace' };
 }
 
 const matchers = new WeakMap<readonly string[], (path: string) => boolean>();
@@ -76,15 +113,40 @@ function ignoreMatcher(patterns: readonly string[]): (path: string) => boolean {
  * `webpack://<name>/./src/a.tsx?33d7` (source map sources, and module URLs with the `eval` devtool)
  * and `webpack-internal:///./src/a.tsx` (module URLs with the `eval-*-source-map` devtools).
  * Loader chains (`css-loader!./src/a.css`) keep the last request. Webpack's own runtime is internal.
+ * Next.js puts a layer before the request (`webpack-internal:///(app-pages-browser)/./app/page.tsx`);
+ * the layer is removed, but a route group folder like `app/(shop)/` is kept (D-177). Next's own
+ * prebuilt bundles (`webpack://next/...`, `webpack-internal://nextjs/...`) are internal.
  * Returns undefined for any other URL.
  */
 export function webpackModulePath(url: string): string | 'internal' | 'node_modules' | undefined {
-  const match = /^webpack(?:-internal)?:\/\/[^/]*\/(.*)$/.exec(url);
+  const match = /^webpack(?:-internal)?:\/\/([^/]*)\/(.*)$/.exec(url);
   if (!match) return undefined;
-  const request = (match[1] ?? '').split('!').pop()?.split(/[?#]/)[0] ?? '';
+  if (match[1] === 'next' || match[1] === 'nextjs') return 'internal';
+  const request = (match[2] ?? '').split('!').pop()?.split(/[?#]/)[0]?.replace(NEXT_LAYER, '') ?? '';
   if (/(^|[/\\])node_modules[/\\]/.test(request)) return 'node_modules';
   if (request === '' || /^(webpack\/|\(webpack\)|external )/.test(request)) return 'internal';
   return request;
+}
+
+/**
+ * Next.js 16.5.3's webpack layers (WEBPACK_LAYERS_NAMES in next/dist/lib/constants.js). Only these
+ * are removed, so a route group such as `(shop)` stays part of the path.
+ */
+const NEXT_LAYER =
+  /^\((?:shared|rsc|ssr|action-browser|api-node|api-edge|middleware|instrument|edge-asset|app-pages-browser|pages-dir-browser|pages-dir-edge|pages-dir-node)\)\//;
+
+/**
+ * Module path inside a Turbopack URL: `turbopack:///[project]/app/page.tsx` is relative to the
+ * project root. Turbopack's own runtime (`[turbopack]`) and any other `turbopack://` source are
+ * internal. Returns undefined for any other URL.
+ */
+export function turbopackProjectPath(url: string): string | 'internal' | 'node_modules' | undefined {
+  if (!url.startsWith('turbopack://')) return undefined;
+  const match = /^turbopack:\/\/\/?\[project\]\/(.*)$/.exec(url);
+  if (!match) return 'internal';
+  const path = decodeURIComponent(match[1]?.split(/[?#]/)[0] ?? '');
+  if (/(^|[/\\])node_modules[/\\]/.test(path)) return 'node_modules';
+  return path === '' ? 'internal' : path;
 }
 
 /** Joins a relative or absolute module path onto an absolute base, resolving `.` and `..`. */

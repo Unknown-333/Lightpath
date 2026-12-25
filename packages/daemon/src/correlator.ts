@@ -1,5 +1,6 @@
 import {
   decodeDataUrlSourceMap,
+  deltaThrowers,
   type LineCounts,
   mapFunctions,
   mapScript,
@@ -19,11 +20,14 @@ import {
   type IngestMessage,
   type LinesIngest,
   MAX_TRACE_PROBLEMS,
+  MAX_UNMAPPED,
   type ProblemMessage,
   type ScriptInfo,
   type Trace,
   type TraceId,
   type TracePhase,
+  type UnmappedReason,
+  type UnmappedSource,
 } from '@lightpath-dev/protocol';
 import type { Store } from './store.js';
 
@@ -240,7 +244,9 @@ export class Correlator {
     // the request has its index.
     let phase: OpenPhase | undefined;
     if (delta.beforeRequest) {
-      phase = { kind: 'before-request', at: delta.endedAt, leaving: delta.beforeRequest };
+      const { heldMs, ...leaving } = delta.beforeRequest;
+      phase = { kind: 'before-request', at: delta.endedAt, leaving };
+      if (heldMs !== undefined) pending.trace.held = { ...leaving, ms: Math.round(heldMs) };
       pending.phases.push(phase);
     } else if (!delta.request) {
       phase = this.#closingPhase(pending, delta.endedAt);
@@ -251,10 +257,32 @@ export class Correlator {
     // D-164: a follow-up's lines are what run_action asked for, so the periodic rule (D-083) never
     // marks them background, even for a poll that also runs while idle.
     const followUp = delta.request !== undefined && this.#isFollowUp(pending, delta.startedAt);
+    // D-179: the workspace files of scripts first loaded during this request.
+    const loadedIds = new Set(delta.loaded ?? []);
+    const loaded: string[] = [];
+    // D-179: functions whose throw left them, across this delta's scripts (a lib function that
+    // threw out of a route handler in another module).
+    let throwers: Set<string> | undefined;
+    try {
+      throwers = deltaThrowers(
+        delta.coverage.flatMap((c) => {
+          const info = agent.scripts.get(c.scriptId);
+          const source = info && !info.unmapped ? this.#sources.get(info.hash) : undefined;
+          return source === undefined ? [] : [{ coverage: c, source }];
+        }),
+      );
+    } catch {
+      throwers = undefined;
+    }
 
     for (const coverage of delta.coverage) {
       const info = agent.scripts.get(coverage.scriptId);
       const source = info ? this.#sources.get(info.hash) : undefined;
+      if (info?.unmapped) {
+        // D-174: the agent named this script instead of sending code that can't be mapped.
+        this.#unmapped(pending, coverage.url, info.unmapped);
+        continue;
+      }
       if (source === undefined) {
         // Without the exact source V8 ran, offsets can't be turned into lines.
         const r = resolveFile(coverage.url, this.#ctx);
@@ -266,27 +294,50 @@ export class Correlator {
         sourceMap = info?.sourceMapURL ? decodeDataUrlSourceMap(info.sourceMapURL) : undefined;
       } catch {
         this.#drop(pending, 'no-source-map');
+        this.#unmapped(pending, coverage.url, 'no-source-map');
         continue;
       }
       const map = (c: typeof coverage) =>
-        mapScript({ coverage: c, source, ...(sourceMap ? { sourceMap } : {}) }, this.#ctx);
-      const result = map(coverage);
+        mapScript(
+          {
+            coverage: c,
+            source,
+            ...(sourceMap ? { sourceMap } : {}),
+            ...(throwers?.size ? { throwers } : {}),
+          },
+          this.#ctx,
+        );
+      let result: ReturnType<typeof map>;
+      let fgFiles: Map<string, LineCounts>;
+      let fns: ReturnType<typeof mapFunctions>;
+      try {
+        result = map(coverage);
+        // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
+        // happened to fire during the action) is marked background so clients can tone it down.
+        const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
+        fgFiles = fg === coverage ? result.files : fg ? map(fg).files : new Map<string, LineCounts>();
+        fns = mapFunctions(
+          { coverage, source, ...(sourceMap ? { sourceMap } : {}) },
+          result.files,
+          this.#ctx,
+          result.unknown,
+        );
+      } catch {
+        // D-174: a map the mapper can't read costs this script, never the rest of the trace.
+        this.#drop(pending, 'no-source-map');
+        this.#unmapped(pending, coverage.url, 'no-source-map');
+        continue;
+      }
       for (const [reason, n] of result.dropped) this.#drop(pending, reason, n);
-      // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
-      // happened to fire during the action) is marked background so clients can tone it down.
-      const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
-      const fgFiles = fg === coverage ? result.files : fg ? map(fg).files : new Map<string, LineCounts>();
+      // D-174, D-177: core names the workspace scripts and sources it couldn't map.
+      for (const u of result.unmapped) this.#addUnmapped(pending, u);
       for (const [path, lines] of result.files) {
         const fgLines = fgFiles.get(path);
         const foreground = fgLines !== undefined && [...fgLines.values()].some((c) => c > 0);
         this.#addFile(pending, path, agent.kind, lines, delta.startedAt, foreground);
+        if (loadedIds.has(coverage.scriptId) && loaded.length < 10 && !loaded.includes(path))
+          loaded.push(path);
       }
-      const fns = mapFunctions(
-        { coverage, source, ...(sourceMap ? { sourceMap } : {}) },
-        result.files,
-        this.#ctx,
-        result.unknown,
-      );
       for (const fn of fns) this.#addFunction(pending, phase, agent.kind, fn);
     }
 
@@ -298,9 +349,10 @@ export class Correlator {
         path: delta.request.path,
         ...(delta.request.status !== undefined ? { status: delta.request.status } : {}),
         durationMs: Math.max(0, delta.endedAt - delta.startedAt),
-        overlapped: (delta.overlapped?.length ?? 0) > 0,
+        overlapped: (delta.overlapped?.length ?? 0) > 0 || (delta.overlappedUntagged ?? 0) > 0,
         ...(followUp ? { follow: true } : {}),
         ...(delta.shared ? { shared: delta.shared } : {}),
+        ...(loaded.length ? { loaded } : {}),
       });
     }
     // A browser trace ends only with traceEnd, after the frontend's own delta. Backend deltas
@@ -551,6 +603,20 @@ export class Correlator {
 
   #drop(p: PendingTrace, reason: DropReason, n = 1): void {
     p.dropped.set(reason, (p.dropped.get(reason) ?? 0) + n);
+  }
+
+  /** D-174: names a script that ran but can't be mapped, when it is a workspace file. */
+  #unmapped(p: PendingTrace, url: string, reason: UnmappedReason): void {
+    const r = resolveFile(url, this.#ctx);
+    // Build output (`.next/`) resolves as dropped but keeps its path inside the roots (D-177).
+    const path = r.path;
+    if (path !== undefined) this.#addUnmapped(p, { path, reason });
+  }
+
+  #addUnmapped(p: PendingTrace, u: UnmappedSource): void {
+    p.trace.unmapped ??= [];
+    const list = p.trace.unmapped;
+    if (list.length < MAX_UNMAPPED && !list.some((x) => x.path === u.path)) list.push({ ...u });
   }
 
   #publish(p: PendingTrace): void {

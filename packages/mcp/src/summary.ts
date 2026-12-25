@@ -106,7 +106,38 @@ export function problemLines(trace: Trace): string[] {
   if (follow) out.push(follow);
   const shared = sharedLine(trace);
   if (shared) out.push(shared);
+  const held = heldLine(trace);
+  if (held) out.push(held);
+  out.push(...loadedLines(trace));
   return out;
+}
+
+/**
+ * D-179: a request that compiled a route or loaded a module for the first time ran that module's
+ * top level (imports, constants, declarations) inside its window, so those lines are in the trace.
+ * One line per request, at most 3 requests.
+ */
+export function loadedLines(trace: Trace): string[] {
+  return trace.requests
+    .filter((r) => r.loaded?.length)
+    .slice(0, 3)
+    .map(
+      (r) =>
+        `limit (cold): ${r.method} ${r.path} loaded ${r.loaded?.join(', ')} while it ran; their top-level lines (imports, constants, declarations) count as run in this trace`,
+    );
+}
+
+/**
+ * D-179: the click's first request waited for Lightpath's coverage read (D-116). Other requests of
+ * the click went on meanwhile, so they may not have run at the same time as without Lightpath, and
+ * are then not marked overlapped. Uses the `limit (<code>):` form scripts/accuracy checks.
+ */
+export function heldLine(trace: Trace): string | undefined {
+  const h = trace.held;
+  if (!h) return undefined;
+  return redact(
+    `limit (overlap): ${h.method} ${h.path.split('?')[0]} was held ${h.ms.toLocaleString('en-US')} ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath`,
+  );
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
@@ -173,6 +204,22 @@ export function timeoutLine(trace: Trace): string | undefined {
     ? `with ${n} request${n === 1 ? '' : 's'} still in flight: ${names.join(', ')}`
     : 'while the page was still loading';
   return `timeout: the trace closed at ${t.afterMs} ms ${what}. Lines marked "not run" may only be not run yet.`;
+}
+
+/** Unmapped scripts named in an answer; the rest are counted (D-174). */
+export const MAX_UNMAPPED_LINES = 10;
+
+/**
+ * D-174: one line per workspace script that ran but can't be mapped to the user's files, so its
+ * lines are not shown: `[unmapped source] dist/server.js (no-source-map)`. At most
+ * MAX_UNMAPPED_LINES, then `[unmapped source] and N more`.
+ */
+export function unmappedLines(trace: Trace): string[] {
+  const list = trace.unmapped ?? [];
+  const lines = list.slice(0, MAX_UNMAPPED_LINES).map((u) => `[unmapped source] ${u.path} (${u.reason})`);
+  if (list.length > MAX_UNMAPPED_LINES)
+    lines.push(`[unmapped source] and ${list.length - MAX_UNMAPPED_LINES} more`);
+  return lines;
 }
 
 /**
@@ -274,7 +321,8 @@ export function summarizeTrace(
   if (trace.requests.length > MAX_REQUEST_LINES)
     header.push(`+${trace.requests.length - MAX_REQUEST_LINES} more requests`);
   header.push(...problemLines(trace));
-  if (trace.files.length === 0) header.push('no workspace code ran');
+  if (trace.files.length === 0)
+    header.push(trace.unmapped?.length ? 'no mapped workspace code ran' : 'no workspace code ran');
   header.push('');
 
   const fileOf = new Map(trace.files.map((f) => [f.path, f]));
@@ -372,7 +420,10 @@ export function summarizeTrace(
   };
 
   const hidden = trace.dropped.filter((d) => d.count > 0);
-  const footer = hidden.length ? [`hidden: ${hidden.map((d) => `${d.count} ${d.reason}`).join(', ')}`] : [];
+  const footer = [
+    ...(hidden.length ? [`hidden: ${hidden.map((d) => `${d.count} ${d.reason}`).join(', ')}`] : []),
+    ...unmappedLines(trace),
+  ];
   const rank = (path: string) => {
     const f = fileOf.get(path);
     return { background: Boolean(f?.background), hits: f ? f.lines.reduce((n, l) => n + l.count, 0) : 0 };

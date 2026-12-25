@@ -186,6 +186,61 @@ describe('summarizeTrace (design section 6.1)', () => {
     expect(Number(top)).toBe(2000 - kept - 1);
   });
 
+  it('names unmapped scripts, at most 10, and stays under the cap (D-174)', () => {
+    expect(summarizeTrace(checkout)).not.toContain('[unmapped source]');
+    const one = summarizeTrace({
+      ...checkout,
+      unmapped: [{ path: 'dist/server.js', reason: 'no-source-map' }],
+    }).split('\n');
+    expect(one).toContain('[unmapped source] dist/server.js (no-source-map)');
+    const unmapped = Array.from({ length: 150 }, (_, i) => ({
+      path: `.next/dev/server/chunks/${String(i).padStart(3, '0')}${'x'.repeat(80)}.js`,
+      reason: 'map-over-cap' as const,
+    }));
+    const lines = summarizeTrace({ ...checkout, unmapped }).split('\n');
+    const named = lines.filter((l) => l.startsWith('[unmapped source] .next/'));
+    expect(named).toHaveLength(10);
+    expect(named[0]).toBe(`[unmapped source] ${unmapped[0]?.path} (map-over-cap)`);
+    expect(lines).toContain('[unmapped source] and 140 more');
+    // With 2,000 files the list still fits: the files are cut, never the unmapped lines.
+    const files: Trace['files'] = Array.from({ length: 2000 }, (_, i) => ({
+      path: `src/f${i}/component.tsx`,
+      collector: 'browser' as const,
+      lines: [{ line: 1, count: 1 }],
+      firstSeenAt: i,
+    }));
+    const big = summarizeTrace({ ...checkout, files, functions: [], phases: [], requests: [], unmapped });
+    expect(big.length).toBeLessThanOrEqual(MAX_CHARS);
+    expect(big).toContain('[unmapped source] and 140 more');
+    expect(summarizeTrace({ ...checkout, files: [], functions: [], unmapped })).toContain(
+      'no mapped workspace code ran',
+    );
+  });
+
+  it('says which files a request loaded for the first time (D-179)', () => {
+    const [r] = checkout.requests;
+    if (!r) throw new Error('bad fixture');
+    expect(summarizeTrace(checkout)).not.toContain('limit (cold):');
+    const text = summarizeTrace({
+      ...checkout,
+      requests: [{ ...r, loaded: ['lib/cold.ts', 'app/api/cold/route.ts'] }],
+    });
+    expect(text.split('\n')).toContain(
+      `limit (cold): ${r.method} ${r.path} loaded lib/cold.ts, app/api/cold/route.ts while it ran; their top-level lines (imports, constants, declarations) count as run in this trace`,
+    );
+  });
+
+  it('says when the first request was held for the coverage read (D-179)', () => {
+    expect(summarizeTrace(checkout)).not.toContain('limit (overlap):');
+    const lines = summarizeTrace({
+      ...checkout,
+      held: { method: 'GET', path: '/api/slow?token=x', ms: 1560 },
+    }).split('\n');
+    expect(lines.filter((l) => l.startsWith('limit (overlap):'))).toEqual([
+      "limit (overlap): GET /api/slow was held 1,560 ms while Lightpath read the page's coverage; the click's other requests may not have run at the same time as they would without Lightpath",
+    ]);
+  });
+
   it('keeps any tool text under the cap with a cut line (fitText)', () => {
     const long = Array.from({ length: 3000 }, (_, i) => `line ${i} ${'x'.repeat(20)}`).join('\n');
     const out = fitText(long, MAX_CHARS, 't_abc123def456');

@@ -4,9 +4,11 @@
 import http from 'node:http';
 import { doubleAll, loadCart, quote } from './src/async.ts';
 import { badge, clamp, displayName, fall, grade, ifElse, ifThen, label, price } from './src/branches.ts';
+import { level1 } from './src/chain/a1.ts';
 import { checkQty, lookup, nameOf, parseAge, parseCount } from './src/interrupts.ts';
 import { fact, firstNegative, invoice, nonEmpty, shout, sumTo, total } from './src/loops.ts';
 import { slowA, slowB } from './src/overlap.ts';
+import { nameCollide, nsCall, promiseCatch, thenReject } from './src/throws.ts';
 
 const scenarios: Record<string, () => unknown> = {
   'if-then': () => ifThen(5),
@@ -33,6 +35,11 @@ const scenarios: Record<string, () => unknown> = {
   'await-sequence': () => loadCart('7'),
   'await-reject': () => quote('gone'),
   'promise-all': () => doubleAll([1, 2, 3]),
+  'throw-chain': () => level1(5),
+  'promise-catch': () => promiseCatch(''),
+  'then-reject': () => thenReject('gone'),
+  'name-collide': () => nameCollide(),
+  'namespace-call': () => nsCall('toolong'),
   'overlap-a': () => slowA(),
   'overlap-b': () => slowB(),
 };

@@ -8,6 +8,17 @@ import { registerUrl } from '@lightpath-dev/node-agent';
 import { DISCOVERY_FILE } from '@lightpath-dev/protocol';
 import pc from 'picocolors';
 import { CONFIG_FILE, ConfigError, loadConfig } from './config.js';
+import {
+  detectNext,
+  NEXT_TESTED,
+  type NextApp,
+  nextBasePath,
+  nextBundler,
+  nextDevArgs,
+  nextUrl,
+  type PackageJson,
+  parseVersion,
+} from './detect.js';
 import { nodeVersionProblem } from './env.js';
 import {
   AGENT_SETUP,
@@ -19,6 +30,8 @@ import {
   INIT_AGENTS,
   mcpCommand,
   PACKAGE,
+  type PackageManager,
+  packageManager,
   parseJson,
   SERVER_NAME,
 } from './init.js';
@@ -90,6 +103,7 @@ export async function doctor(cwd: string, configFile?: string): Promise<number> 
       },
     },
     profileCheck(cwd, configFile),
+    ...(await nextChecks(cwd, configFile)),
     {
       name: 'Daemon for this workspace',
       run: async () => {
@@ -466,5 +480,288 @@ export function profileCheck(
       }
       return { ok: true, detail };
     },
+  };
+}
+
+type CheckResult = Awaited<ReturnType<Check['run']>>;
+
+export interface NextCheckOptions {
+  /** The shell's environment; tests pass their own. */
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  /** This CLI's node-agent register file; tests pass their own. */
+  agentPath?: string;
+}
+
+/**
+ * D-178: on a Next.js app, what can stop `lightpath dev` from tracing it, each failure with the
+ * command that fixes it. No checks for a folder that isn't a Next.js app.
+ */
+export async function nextChecks(
+  cwd: string,
+  configFile?: string,
+  options: NextCheckOptions = {},
+): Promise<Check[]> {
+  const raw = await readFile(join(cwd, 'package.json'), 'utf8').catch(() => undefined);
+  const pkg = raw === undefined ? undefined : parseJson(raw);
+  if (typeof pkg !== 'object' || pkg === null || Array.isArray(pkg)) return [];
+  const next = detectNext(cwd, pkg as PackageJson);
+  if (!next) return [];
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const pm = packageManager(cwd);
+  const agentPath = options.agentPath ?? fileURLToPath(registerUrl);
+  return [
+    { name: 'Next.js version', run: async () => nextVersionResult(next, pm) },
+    {
+      name: 'Next.js dev command',
+      run: async () => nextDevResult(cwd, configFile, pkg as PackageJson, next, env, platform),
+    },
+    { name: 'NODE_OPTIONS', run: async () => nodeOptionsResult(env.NODE_OPTIONS, agentPath, platform) },
+    ...(nextBasePath(cwd, next)
+      ? [
+          {
+            name: 'Next.js basePath',
+            run: async () => basePathResult(cwd, configFile, pkg as PackageJson, next),
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * D-178: under a basePath, next dev prints the bare origin, a 404 page, so `url` in the config must
+ * hold the path. Only called when next.config sets one.
+ */
+async function basePathResult(
+  cwd: string,
+  configFile: string | undefined,
+  pkg: PackageJson,
+  next: NextApp,
+): Promise<CheckResult> {
+  const basePath = nextBasePath(cwd, next) ?? '';
+  const url = await loadConfig(cwd, configFile).then(
+    (l) => l?.config.url,
+    () => undefined,
+  );
+  const want = nextUrl(next, pkg, basePath);
+  const path = url ? new URL(url).pathname.replace(/\/+$/, '') : undefined;
+  if (path === basePath || path?.startsWith(`${basePath}/`))
+    return { ok: true, detail: `${basePath}; url is ${url}` };
+  return {
+    ok: false,
+    detail: `next.config sets basePath ${basePath}, but ${url ? `"url" is ${url}` : `${CONFIG_FILE} has no "url"`}, so Lightpath would open a 404 page. Fix: set "url" in ${CONFIG_FILE} to: ${want}`,
+  };
+}
+
+function nextVersionResult(next: NextApp, pm: PackageManager): CheckResult {
+  if (!next.installed) {
+    return {
+      ok: false,
+      detail: `next ${next.declared} is in package.json but isn't installed here. Run: ${pm} install`,
+    };
+  }
+  const routers = next.routers.length ? `; ${next.routers.join(', ')}` : '';
+  const v = parseVersion(next.installed);
+  if (v && v[0] === NEXT_TESTED.major && v[1] === NEXT_TESTED.minor) {
+    return { ok: true, detail: `next ${next.installed} (tested: ${NEXT_TESTED.label})${routers}` };
+  }
+  const add = pm === 'npm' ? 'npm install' : `${pm} add`;
+  return {
+    ok: true,
+    warn: true,
+    detail: `next ${next.installed} isn't tested: Lightpath's Next.js tests run on ${NEXT_TESTED.label} only. To use the tested version: ${add} next@${NEXT_TESTED.pin}`,
+  };
+}
+
+async function nextDevResult(
+  cwd: string,
+  configFile: string | undefined,
+  pkg: PackageJson,
+  next: NextApp,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): Promise<CheckResult> {
+  // What `lightpath dev` runs: the config's "command" (a package.json script, or next dev
+  // itself), else the script init would write.
+  const command = await loadConfig(cwd, configFile).then(
+    (l) => l?.config.command,
+    () => undefined,
+  );
+  const shown = (Array.isArray(command) ? command.join(' ') : command)?.trim();
+  let script: string | undefined;
+  let line: string | undefined;
+  if (shown) {
+    const name = /^(?:(?:npm|pnpm|bun)\s+run|yarn(?:\s+run)?)\s+(\S+)$/.exec(shown)?.[1];
+    const body = name === undefined ? undefined : pkg.scripts?.[name];
+    if (name !== undefined && typeof body === 'string') {
+      script = name;
+      line = body;
+    } else if (nextDevArgs(shown)) {
+      line = shown;
+    } else {
+      return {
+        ok: true,
+        detail: `"command" in ${CONFIG_FILE} is ${shown}, which doesn't run next dev directly; not checked`,
+      };
+    }
+  } else {
+    script = next.devScript ?? 'dev';
+    const body = pkg.scripts?.[script];
+    if (typeof body !== 'string') {
+      return {
+        ok: true,
+        detail: `no script runs next dev, and ${CONFIG_FILE} has no "command"; lightpath init --agent <agent> writes one`,
+      };
+    }
+    line = body;
+  }
+  const label = script === undefined ? `"command"` : `"${script}"`;
+  const args = nextDevArgs(line);
+  if (!args)
+    return { ok: true, detail: `${label} is ${line}, which doesn't run next dev directly; not checked` };
+
+  const fix = (to: string) =>
+    script === undefined
+      ? `set "command" in ${CONFIG_FILE} to: ${to}`
+      : /["$%`]/.test(to)
+        ? `set "${script}" in package.json to: ${to}`
+        : `npm pkg set "scripts.${script}=${to}"`;
+  const version = parseVersion(next.installed ?? next.declared.replace(/^[^\d]*/, ''));
+  const shownVersion = next.installed ?? next.declared;
+  const problems: string[] = [];
+  const turbo = args.includes('--turbo') || args.includes('--turbopack');
+  const webpack = args.includes('--webpack') || args.includes('--custom-webpack');
+  if (version) {
+    const [major, minor, patch] = version;
+    if (major >= 16 && turbo && webpack) {
+      problems.push(
+        `next dev exits with "Multiple bundler flags set". For Turbopack: ${fix(dropFlags(line, ['--webpack', '--custom-webpack']))}. For webpack: ${fix(dropFlags(line, ['--turbo', '--turbopack']))}`,
+      );
+    } else if (major >= 16 && webpack && env.TURBOPACK) {
+      problems.push(
+        `TURBOPACK=${env.TURBOPACK} is set in this shell, so next dev --webpack exits with "Multiple bundler flags set". Run: ${envCommand('TURBOPACK', '', platform)}`,
+      );
+    }
+    if (major < 16 && args.includes('--webpack')) {
+      problems.push(
+        `next ${shownVersion} has no --webpack flag (webpack is its default before 16). Fix: ${fix(dropFlags(line, ['--webpack']))}`,
+      );
+    }
+    if (args.includes('--turbopack') && (major < 15 || (major === 15 && minor === 0 && patch === 0))) {
+      problems.push(
+        `next ${shownVersion} has no --turbopack flag; it has --turbo. Fix: ${fix(line.replace(/--turbopack(?=$|[\s;&|)])/, '--turbo'))}`,
+      );
+    }
+  }
+  const set = scriptNodeOptions(line);
+  if (set) {
+    problems.push(
+      `${label} sets NODE_OPTIONS=${set.value}, which replaces the --require that loads Lightpath's agent, so no server code is traced. Fix: ${fix(set.rest)}, then before lightpath dev run: ${envCommand('NODE_OPTIONS', set.value, platform)}`,
+    );
+  }
+  if (problems.length > 0) return { ok: false, detail: `${label} is ${line}. ${problems.join('. Also: ')}` };
+  const bundler = version ? nextBundler(version[0], args) : undefined;
+  return {
+    ok: true,
+    detail: `${label} is ${line}${bundler ? ` (${bundler === 'turbopack' ? 'Turbopack' : 'webpack'})` : ''}`,
+  };
+}
+
+/** `line` without the given flags. */
+function dropFlags(line: string, flags: readonly string[]): string {
+  return line.replace(new RegExp(`\\s+(?:${flags.join('|')})(?=$|[\\s;&|)])`, 'g'), '');
+}
+
+/**
+ * A NODE_OPTIONS a script sets for its command, which replaces the one `lightpath dev` passes in,
+ * and the script without it. Undefined when the script sets none or keeps the inherited one
+ * (`$NODE_OPTIONS`, `%NODE_OPTIONS%`).
+ */
+export function scriptNodeOptions(line: string): { value: string; rest: string } | undefined {
+  if (/\$\{?NODE_OPTIONS\b|%NODE_OPTIONS%/.test(line)) return undefined;
+  const m = /(^|\s)(?:set\s+)?NODE_OPTIONS=('[^']*'|"[^"]*"|[^\s&;|]+)(\s*&&)?\s*/.exec(line);
+  if (!m) return undefined;
+  const value = (m[2] as string).replace(/^(['"])(.*)\1$/, '$2');
+  const rest = `${line.slice(0, m.index)}${m[1]}${line.slice(m.index + m[0].length)}`
+    .trim()
+    // cross-env with nothing else to set is left out too.
+    .replace(/^(?:cross-env(?:-shell)?)\s+(?!\S+=)/, '');
+  return { value, rest };
+}
+
+/** The command that sets (or, with an empty value, removes) an env var in this OS's shells. */
+export function envCommand(name: string, value: string, platform: NodeJS.Platform): string {
+  if (platform === 'win32') {
+    return value
+      ? `$env:${name} = '${value.replace(/'/g, "''")}' (PowerShell) or set "${name}=${value}" (cmd)`
+      : `Remove-Item Env:${name} (PowerShell) or set ${name}= (cmd)`;
+  }
+  return value ? `export ${name}='${value.replace(/'/g, `'\\''`)}'` : `unset ${name}`;
+}
+
+/** NODE_OPTIONS in the shell `lightpath dev` would start from. */
+export function nodeOptionsResult(
+  value: string | undefined,
+  agentPath: string,
+  platform: NodeJS.Platform,
+): CheckResult {
+  const raw = value?.trim() ?? '';
+  if (!raw) return { ok: true, detail: 'not set' };
+  const norm = (p: string) => {
+    let s = p.replace(/^"(.*)"$/, '$1');
+    if (s.startsWith('file:')) {
+      try {
+        s = fileURLToPath(s);
+      } catch {
+        // Not a file URL Node can read; compared as text.
+      }
+    }
+    s = s.replace(/\\/g, '/');
+    return platform === 'win32' ? s.toLowerCase() : s;
+  };
+  const own = norm(agentPath);
+  const tokens = raw.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+  const keep: string[] = [];
+  const problems: string[] = [];
+  let ownLoaded = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i] as string;
+    if (/^--inspect-(?:brk|wait)(?:=|$)/.test(t)) {
+      problems.push(
+        `${t} makes every Node process it reaches (npm, next dev, its server) wait for a debugger before it runs, so the app doesn't start until one attaches`,
+      );
+      continue;
+    }
+    const m = /^(?:--require|-r|--import)(?:=(.*))?$/.exec(t);
+    const arg = m ? (m[1] ?? tokens[i + 1]) : undefined;
+    if (arg !== undefined && /node-agent\/dist\/register\.m?js$/i.test(norm(arg))) {
+      if (norm(arg) === own) {
+        ownLoaded = true;
+      } else {
+        problems.push(
+          `it loads another Lightpath agent (${arg}), and lightpath dev adds its own, so two agents would run in every Node process`,
+        );
+        if (m?.[1] === undefined) i++;
+        continue;
+      }
+    }
+    keep.push(t);
+  }
+  if (problems.length > 0) {
+    return {
+      ok: false,
+      detail: `${raw}: ${problems.join('; ')}. Fix: ${envCommand('NODE_OPTIONS', keep.join(' '), platform)}`,
+    };
+  }
+  const notes = [
+    ownLoaded ? "it already loads this CLI's agent, which lightpath dev doesn't add twice" : '',
+    tokens.some((t) => /^--inspect(?:=|$)/.test(t))
+      ? "--inspect is fine: next dev moves its server's inspector to the next port"
+      : '',
+  ].filter(Boolean);
+  return {
+    ok: true,
+    detail: `${raw} (lightpath dev adds its --require to it${notes.length ? `; ${notes.join('; ')}` : ''})`,
   };
 }
