@@ -98,10 +98,18 @@ for (const coverage of result) {
   // With the pattern `user`, keep only scripts whose map names a file of the app outside node_modules.
   if (pattern === 'user') {
     const sources = JSON.stringify(sourceMap ?? {}).match(/"sources":\[[^\]]*\]/g) ?? [];
-    const own = sources.some((s) => s.split(',').some((x) => !x.includes('node_modules') && portable(x) !== x));
+    const own = sources.some((s) =>
+      s.split(',').some((x) => !x.includes('node_modules') && portable(x) !== x),
+    );
     if (!own) continue;
   }
-  out.push({ url: info.url, sourceMapURL, coverage: { ...coverage, url: info.url }, source: scriptSource, sourceMap: strip(sourceMap) });
+  out.push({
+    url: info.url,
+    sourceMapURL,
+    coverage: { ...coverage, url: info.url },
+    source: scriptSource,
+    sourceMap: strip(sourceMap),
+  });
 }
 await browser.close();
 const file = new URL(`../test/fixtures/${name}.json`, import.meta.url);

@@ -94,7 +94,10 @@ export async function fetchExternalMap(
   if (!url) return {};
   let text: string;
   try {
-    const res = await fetchImpl(url.href, { redirect: 'error', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const res = await fetchImpl(url.href, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
     if (!res.ok) return {};
     const body = await readCapped(res);
     if (body === undefined) return { sourceMapProblem: 'map-over-cap' };
@@ -111,7 +114,9 @@ export async function fetchExternalMap(
   }
   const absolute = withAbsoluteSources(map, url);
   if (!absolute) return {};
-  return { sourceMapURL: `data:application/json;base64,${Buffer.from(JSON.stringify(absolute)).toString('base64')}` };
+  return {
+    sourceMapURL: `data:application/json;base64,${Buffer.from(JSON.stringify(absolute)).toString('base64')}`,
+  };
 }
 
 /** The body as text, or undefined once it passes MAX_MAP_BYTES (read no further than that). */

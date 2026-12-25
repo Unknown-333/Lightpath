@@ -126,7 +126,10 @@ describe('resolveFile with Next.js', () => {
     ['webpack-internal://nextjs/webpack.js', 'internal'],
     ['webpack-internal:///(app-pages-browser)/./node_modules/next/dist/client/app-index.js', 'node_modules'],
     ['about://React/Server/webpack-internal:///(rsc)/./app/page.tsx?2', 'internal'],
-    ['about://React/Server/C:%5CUsers%5Cme%5Csite%5C.next%5Cdev%5Cserver%5Cchunks%5Cssr%5Ca._.js?0', 'internal'],
+    [
+      'about://React/Server/C:%5CUsers%5Cme%5Csite%5C.next%5Cdev%5Cserver%5Cchunks%5Cssr%5Ca._.js?0',
+      'internal',
+    ],
     ['http://localhost:3000/_next/static/chunks/x.js', 'no-source-map'],
     // A /_next/ chunk of an origin with no known root is outside the roots, like any other URL.
     ['http://localhost:4000/_next/static/chunks/x.js', 'outside-workspace'],
@@ -135,12 +138,20 @@ describe('resolveFile with Next.js', () => {
   });
 
   it.each([
-    ['http://localhost:3000/_next/static/chunks/_1atjfh4i154zl._.js', '_next/static/chunks/_1atjfh4i154zl._.js'],
+    [
+      'http://localhost:3000/_next/static/chunks/_1atjfh4i154zl._.js',
+      '_next/static/chunks/_1atjfh4i154zl._.js',
+    ],
     ['http://localhost:3000/docs/_next/static/chunks/app/page.js', 'docs/_next/static/chunks/app/page.js'], // basePath
     ['file:///C:/Users/me/site/.next/dev/server/chunks/ssr/a._.js', '.next/dev/server/chunks/ssr/a._.js'],
     ['C:\\Users\\me\\site\\.next\\server\\app\\page.js', '.next/server/app/page.js'],
   ])('%s is generated output, dropped with its path', (url, path) => {
-    expect(resolveFile(url, next)).toEqual({ kind: 'dropped', reason: 'no-source-map', path, generated: true });
+    expect(resolveFile(url, next)).toEqual({
+      kind: 'dropped',
+      reason: 'no-source-map',
+      path,
+      generated: true,
+    });
   });
 
   it('drops a path that is not a file on disk when the context can check', () => {

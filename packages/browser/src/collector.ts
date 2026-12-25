@@ -328,7 +328,8 @@ export class BrowserCollector {
         sourceMapURL: s.sourceMapURL ?? '',
       });
       // External maps (Turbopack, D-176) are fetched now, so a click's delta doesn't wait.
-      if (s.sourceMapURL && !isNoiseScript(s.url)) void this.#maps.get({ ...s, sourceMapURL: s.sourceMapURL });
+      if (s.sourceMapURL && !isNoiseScript(s.url))
+        void this.#maps.get({ ...s, sourceMapURL: s.sourceMapURL });
       if (
         !this.#warnedNoWebpackMaps &&
         !s.sourceMapURL &&

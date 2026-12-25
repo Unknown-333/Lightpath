@@ -41,7 +41,9 @@ const inputs = (f: Fixture): ScriptInput[] =>
     coverage: s.coverage,
     source: s.source,
     ...(s.sourceMap ? { sourceMap: s.sourceMap } : {}),
-    ...(s.sourceMapURL && s.sourceMapURL !== 'data:' ? { sourceMapUrl: new URL(s.sourceMapURL, s.url).href } : {}),
+    ...(s.sourceMapURL && s.sourceMapURL !== 'data:'
+      ? { sourceMapUrl: new URL(s.sourceMapURL, s.url).href }
+      : {}),
   }));
 
 /** Every file the fixture's scripts map to, as runs like `10-12:0`. */
@@ -127,7 +129,10 @@ describe('Next.js scripts that cannot be mapped (D-174, D-177)', () => {
   });
 
   it('a chunk whose map was over the cap says so', () => {
-    const r = mapScript({ coverage: chunk.coverage, source: chunk.source, mapProblem: 'map-over-cap' }, ctxFor(turbo));
+    const r = mapScript(
+      { coverage: chunk.coverage, source: chunk.source, mapProblem: 'map-over-cap' },
+      ctxFor(turbo),
+    );
     expect(r.files.size).toBe(0);
     expect(r.unmapped).toEqual([{ path: chunkPath, reason: 'map-over-cap' }]);
   });
@@ -158,7 +163,9 @@ describe('Next.js scripts that cannot be mapped (D-174, D-177)', () => {
     coverage: {
       scriptId: '1',
       url,
-      functions: [{ functionName: '', isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: 9, count: 1 }] }],
+      functions: [
+        { functionName: '', isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: 9, count: 1 }] },
+      ],
     },
     source: 'run();\n//',
   });
@@ -182,7 +189,10 @@ describe('Next.js scripts that cannot be mapped (D-174, D-177)', () => {
   });
 
   it('a plain workspace script whose map was over the cap keeps its own lines and is listed', () => {
-    const r = mapScript({ ...plain(`file:///${turbo.root}/public/legacy.js`), mapProblem: 'map-over-cap' }, ctxFor(turbo));
+    const r = mapScript(
+      { ...plain(`file:///${turbo.root}/public/legacy.js`), mapProblem: 'map-over-cap' },
+      ctxFor(turbo),
+    );
     expect([...r.files.keys()]).toEqual(['public/legacy.js']);
     expect(r.unmapped).toEqual([{ path: 'public/legacy.js', reason: 'map-over-cap' }]);
   });

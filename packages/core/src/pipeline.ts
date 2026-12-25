@@ -79,7 +79,10 @@ export function mapScript(input: ScriptInput, ctx: ResolveContext): ScriptResult
   if (!input.sourceMap) {
     if (scriptTarget.kind === 'dropped') {
       drop(scriptTarget.reason);
-      unmapped(scriptTarget.path, input.mapProblem ?? (scriptTarget.generated ? 'generated' : scriptTarget.reason));
+      unmapped(
+        scriptTarget.path,
+        input.mapProblem ?? (scriptTarget.generated ? 'generated' : scriptTarget.reason),
+      );
     }
     // A webpack module's code is loader output (swc, Babel, ts-loader), not the file on disk, so
     // without a map its offsets would light the wrong lines (D-087).

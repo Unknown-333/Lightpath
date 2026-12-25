@@ -144,11 +144,15 @@ const WINDOWS_ABSOLUTE = /^[a-zA-Z]:[\\/]/;
  */
 function withWindowsSourcesAsUrls(map: SectionedSourceMapInput): SectionedSourceMapInput {
   if (map instanceof TraceMap) return map;
-  const parsed = typeof map === 'string' ? (JSON.parse(map) as Exclude<SectionedSourceMapInput, string>) : map;
+  const parsed =
+    typeof map === 'string' ? (JSON.parse(map) as Exclude<SectionedSourceMapInput, string>) : map;
   if (parsed instanceof TraceMap) return parsed;
   if ('sections' in parsed) {
     if (!Array.isArray(parsed.sections)) return parsed;
-    return { ...parsed, sections: parsed.sections.map((s) => ({ ...s, map: withWindowsSourcesAsUrls(s.map) })) };
+    return {
+      ...parsed,
+      sections: parsed.sections.map((s) => ({ ...s, map: withWindowsSourcesAsUrls(s.map) })),
+    };
   }
   const root = parsed.sourceRoot;
   const rootIsWindows = typeof root === 'string' && WINDOWS_ABSOLUTE.test(root);

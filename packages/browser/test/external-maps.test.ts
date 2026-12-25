@@ -11,10 +11,16 @@ import {
 
 const APP = 'http://localhost:3000';
 const CHUNK = `${APP}/_next/static/chunks/_1atjfh4i154zl._.js`;
-const map = (extra: object = {}) => ({ version: 3, sources: ['a.ts'], names: [], mappings: 'AAAA', ...extra });
+const map = (extra: object = {}) => ({
+  version: 3,
+  sources: ['a.ts'],
+  names: [],
+  mappings: 'AAAA',
+  ...extra,
+});
 
 /** A fetch that answers every URL with `body`, and records what it was asked. */
-function fakeFetch(body: string | Uint8Array, init: ResponseInit = {}) {
+function fakeFetch(body: BodyInit, init: ResponseInit = {}) {
   const calls: { url: string; redirect: string }[] = [];
   const fetchImpl: FetchLike = async (url, opts) => {
     calls.push({ url, redirect: opts.redirect });
@@ -61,7 +67,12 @@ describe('fetchExternalMap', () => {
 
   it('applies sourceRoot, keeps file: URLs and Windows paths, and drops sourceRoot', async () => {
     const body = map({ sourceRoot: '/src/', sources: ['a.ts', 'file:///C:/app/b.ts', 'C:\\app\\c.ts'] });
-    const answer = await fetchExternalMap(CHUNK, 'x.js.map', [APP], fakeFetch(JSON.stringify(body)).fetchImpl);
+    const answer = await fetchExternalMap(
+      CHUNK,
+      'x.js.map',
+      [APP],
+      fakeFetch(JSON.stringify(body)).fetchImpl,
+    );
     const out = decode(answer.sourceMapURL) as { sources: string[]; sourceRoot?: string };
     expect(out.sources).toEqual([`${APP}/src/a.ts`, 'file:///C:/app/b.ts', 'C:\\app\\c.ts']);
     expect(out.sourceRoot).toBeUndefined();
@@ -76,7 +87,12 @@ describe('fetchExternalMap', () => {
         { offset: { line: 9, column: 0 }, map: map({ sources: ['b.ts'] }) },
       ],
     };
-    const answer = await fetchExternalMap(CHUNK, 'x.js.map', [APP], fakeFetch(JSON.stringify(body)).fetchImpl);
+    const answer = await fetchExternalMap(
+      CHUNK,
+      'x.js.map',
+      [APP],
+      fakeFetch(JSON.stringify(body)).fetchImpl,
+    );
     const out = decode(answer.sourceMapURL) as { sections: { map: { sources: string[] } }[] };
     expect(out.sections.map((s) => s.map.sources)).toEqual([
       ['file:///C:/app/a.tsx'],
@@ -84,8 +100,13 @@ describe('fetchExternalMap', () => {
     ]);
   });
 
-  it('accepts the )]}\' prefix', async () => {
-    const answer = await fetchExternalMap(CHUNK, 'x.js.map', [APP], fakeFetch(`)]}'\n${JSON.stringify(map())}`).fetchImpl);
+  it("accepts the )]}' prefix", async () => {
+    const answer = await fetchExternalMap(
+      CHUNK,
+      'x.js.map',
+      [APP],
+      fakeFetch(`)]}'\n${JSON.stringify(map())}`).fetchImpl,
+    );
     expect(answer.sourceMapURL).toMatch(/^data:application\/json;base64,/);
   });
 
@@ -105,7 +126,10 @@ describe('fetchExternalMap', () => {
     ['not JSON', fakeFetch('<html>').fetchImpl],
     ['version 2', fakeFetch(JSON.stringify(map({ version: 2 }))).fetchImpl],
     ['no sources', fakeFetch(JSON.stringify({ version: 3, mappings: '' })).fetchImpl],
-    ['a section with a url', fakeFetch(JSON.stringify({ version: 3, sections: [{ offset: {}, url: 'b.map' }] })).fetchImpl],
+    [
+      'a section with a url',
+      fakeFetch(JSON.stringify({ version: 3, sections: [{ offset: {}, url: 'b.map' }] })).fetchImpl,
+    ],
     [
       'a fetch that fails',
       (async () => {
@@ -140,9 +164,13 @@ describe('ExternalMaps', () => {
     const maps = new ExternalMaps([APP], fetchImpl);
     const inline = 'data:application/json;base64,e30=';
     expect(await maps.get({ url: CHUNK, hash: 'h', sourceMapURL: inline })).toEqual({ sourceMapURL: inline });
-    expect(await maps.get({ url: 'about://React/Server/x?0', hash: 'h', sourceMapURL: `${APP}/__nextjs_source-map` })).toEqual(
-      {},
-    );
+    expect(
+      await maps.get({
+        url: 'about://React/Server/x?0',
+        hash: 'h',
+        sourceMapURL: `${APP}/__nextjs_source-map`,
+      }),
+    ).toEqual({});
     expect(calls).toEqual([]);
   });
 });
