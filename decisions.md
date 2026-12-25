@@ -1607,7 +1607,8 @@ The Node agent and the Python agent have no runtime dependencies on purpose (D-0
 - Proof, 0 credits: `bench/agent-suite-v2/signed-in-dry.mjs` runs the same setup functions in the same order for `with` and `without` on v01. It starts no agent and no kiro-cli. Results:
   - `with`: `lightpath dev` opened the trial's profile. A `run_action` on a target that is on no page answered `not_found` with no sign-in hint. Its closest targets were the signed-in Today page's ("Plan your day", "Inbox", "Projects"). The page's own load traced `GET /api/inbox`, and the probe recorded no trace.
   - `without`: no MCP server, the same database state as `with`, and a browser on a fresh profile landed on `/login`.
-  - Both profiles were cleared and none was left. It passed on 2026-12-24 at 15:45 UTC (log local only, `goal/s2-dry/signed-in-dry-v01.log`; to be committed under `results/`).
-- Not done: no agent trial. The owner approves a Step 6 rule and its credit cap before any run.
+  - Both profiles were cleared and none was left, and no file the run wrote holds the password.
+  - It passed on 2026-12-25 on commit `8366d7e`, with main `ddfd64d` (D-169) merged in. Log: `bench/agent-suite-v2/results/2026-12-25-signed-in-dry.log`. That run used ports 3412/8412 through a local, uncommitted port change, because other work holds 3611/8611 on that PC.
+- Not done: no agent trial. `bench/agent-suite-v2/STEP6-RULE.md` is a draft rule (v01, v04, v08; `with` and `without` only), marked not approved. The owner approves it and its credit cap before any run.
 - Alternatives: `lightpath login` itself (it waits for a person, D-163); signing in through `run_action` before the agent (the sign-in trace would sit in `list_traces` for the agent); copying a cookie from `kit.login()`'s HTTP sign-in into the profile (skips the welcome screen, and writes Chrome's cookie store by hand); making the signed-in start the default (Steps 4 and 5 would no longer reproduce).
 - Revert: delete `bench/agent-suite-v2/lib/signin.mjs`, its test, `signed-in-dry.mjs` and the D-170 blocks in `bench/agent-suite/run.mjs`, and put `kit.page()`'s steps back in place of `signInPage()`.
