@@ -51,6 +51,7 @@ interface ScriptInfo {
   hash: string; // from Debugger.scriptParsed
   length: number;
   sourceMapURL?: string; // must be a data: URL; the Node agent inlines external .map files from the workspace (the daemon never reads files)
+  unmapped?: 'no-source-map' | 'map-over-cap' | 'map-sources-outside-roots' | 'generated'; // D-174: no `source` follows; the trace names the script instead
 }
 ```
 
@@ -187,6 +188,7 @@ interface Trace {
     reason: 'node_modules' | 'outside-workspace' | 'no-source' | 'no-source-map' | 'internal' | 'ignored';
     count: number;
   }[];
+  unmapped?: { path: string; reason: ScriptInfo['unmapped'] }[]; // D-174: workspace scripts that ran but can't be mapped, once each, at most 200; answers print `[unmapped source] <path> (<reason>)`, 10 at most
   phases?: TracePhase[]; // D-116; absent from daemons before build 2
   functions?: FunctionHit[]; // outermost and nested; a function that runs in two phases appears twice
   problems?: TraceProblem[]; // D-121; at most 50

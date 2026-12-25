@@ -14,7 +14,18 @@ interface RawSourceMap {
   version?: unknown;
   sources?: unknown;
   sourceRoot?: unknown;
+  sections?: unknown;
   [key: string]: unknown;
+}
+
+interface RawSection {
+  map?: RawSourceMap;
+  [key: string]: unknown;
+}
+
+/** D-174: a map the agent found but won't forward; the script is then named, never shown as code. */
+export interface UnmappedMap {
+  unmapped: 'no-source-map' | 'map-over-cap';
 }
 
 /**
@@ -25,17 +36,20 @@ interface RawSourceMap {
  * - only `file:` maps of `file:` scripts (never the network);
  * - only maps inside the workspace roots (`inWorkspace`), so a comment can't make the agent send
  *   some other file on the machine;
- * - at most MAX_MAP_BYTES, and it must parse as a version 3 source map.
+ * - at most MAX_MAP_BYTES, and it must parse as a version 3 source map. An index map
+ *   (`sections`, which Turbopack writes) is read section by section (D-173).
  *
  * `sources` are made absolute against the map's own location (and its `sourceRoot`), so the daemon
  * resolves them correctly even when the map isn't next to the script, and webpack's are found on disk (D-172).
- * Returns `undefined` whenever any of that fails; the script is then shown as generated code.
+ * Returns `undefined` when the script or the map isn't a workspace file; the script is then shown
+ * as it is. A workspace map that is missing, broken or over the cap gives `UnmappedMap` (D-174):
+ * the script's own lines are generated code, so the answer names it instead.
  */
 export function readExternalSourceMap(
   scriptUrl: string,
   sourceMapURL: string,
   inWorkspace: (fileUrl: string) => boolean,
-): string | undefined {
+): string | UnmappedMap | undefined {
   if (!sourceMapURL || sourceMapURL.startsWith('data:') || !scriptUrl.startsWith('file:')) return undefined;
   let mapUrl: URL;
   try {
@@ -51,20 +65,44 @@ export function readExternalSourceMap(
   let map: RawSourceMap;
   try {
     const path = fileURLToPath(mapUrl);
-    if (statSync(path).size > MAX_MAP_BYTES) return undefined;
+    if (statSync(path).size > MAX_MAP_BYTES) return { unmapped: 'map-over-cap' };
     map = JSON.parse(readFileSync(path, 'utf8')) as RawSourceMap;
+  } catch {
+    return { unmapped: 'no-source-map' };
+  }
+  const sections = Array.isArray(map.sections) ? (map.sections as RawSection[]) : undefined;
+  if (map.version !== 3 || (!Array.isArray(map.sources) && !sections)) return { unmapped: 'no-source-map' };
+
+  const startDir = dirname(fileURLToPath(mapUrl));
+  for (const part of [map, ...(sections ?? []).map((s) => s?.map)]) {
+    if (!part || typeof part !== 'object' || !Array.isArray(part.sources)) continue;
+    const root = typeof part.sourceRoot === 'string' && part.sourceRoot !== '' ? part.sourceRoot : undefined;
+    const base = root ? toUrl(root.endsWith('/') || root.endsWith('\\') ? root : `${root}/`, mapUrl) : mapUrl;
+    if (!base) return { unmapped: 'no-source-map' };
+    const sources = part.sources.map((s: unknown) => (typeof s === 'string' ? (toUrl(s, base)?.href ?? s) : s));
+    part.sources = webpackSourcesToFiles(sources, startDir, inWorkspace);
+    delete part.sourceRoot;
+  }
+  return `data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`;
+}
+
+/** Every source a `data:` map names, its sections' too (D-173), or undefined when it can't be read. */
+export function mapSources(dataUrl: string): string[] | undefined {
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0) return undefined;
+  try {
+    const body = dataUrl.slice(comma + 1);
+    const json = dataUrl.slice(0, comma).endsWith(';base64')
+      ? Buffer.from(body, 'base64').toString('utf8')
+      : decodeURIComponent(body);
+    const map = JSON.parse(json) as RawSourceMap;
+    const sections = Array.isArray(map.sections) ? (map.sections as RawSection[]) : [];
+    return [map, ...sections.map((s) => s?.map)].flatMap((m) =>
+      m && Array.isArray(m.sources) ? m.sources.filter((s): s is string => typeof s === 'string') : [],
+    );
   } catch {
     return undefined;
   }
-  if (map.version !== 3 || !Array.isArray(map.sources)) return undefined;
-
-  const root = typeof map.sourceRoot === 'string' && map.sourceRoot !== '' ? map.sourceRoot : undefined;
-  const base = root ? toUrl(root.endsWith('/') || root.endsWith('\\') ? root : `${root}/`, mapUrl) : mapUrl;
-  if (!base) return undefined;
-  const sources = map.sources.map((s: unknown) => (typeof s === 'string' ? (toUrl(s, base)?.href ?? s) : s));
-  map.sources = webpackSourcesToFiles(sources, dirname(fileURLToPath(mapUrl)), inWorkspace);
-  delete map.sourceRoot;
-  return `data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`;
 }
 
 /**

@@ -1,10 +1,16 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { IngestMessage, RequestInfo, ScriptCoverage, SharedWork } from '@lightpath-dev/protocol';
+import type {
+  IngestMessage,
+  RequestInfo,
+  ScriptCoverage,
+  SharedWork,
+  UnmappedReason,
+} from '@lightpath-dev/protocol';
 import type { AgentConfig } from './config.js';
 import { normalizeRoot } from './config.js';
 import type { InspectorSession } from './inspector.js';
-import { readExternalSourceMap, webpackModule, withWebpackFiles } from './sourcemap-file.js';
+import { mapSources, readExternalSourceMap, webpackModule, withWebpackFiles } from './sourcemap-file.js';
 
 const TRACE_HEADER = 'x-lightpath-trace';
 const TRACE_ID = /^t_[a-z0-9]{12}$/;
@@ -188,20 +194,35 @@ export class Agent {
       const evalModule = webpackModule(script.url) !== undefined;
       if (!evalModule && !this.#inWorkspace(script.url)) continue;
       this.#sentHashes.add(script.hash);
-      let source: string;
-      try {
-        source = this.#session.source(scriptId);
-      } catch {
-        continue;
-      }
       const inWorkspace = (u: string) => this.#inWorkspace(u);
-      const sourceMapURL = script.sourceMapURL.startsWith('data:')
+      const map = script.sourceMapURL.startsWith('data:')
         ? withWebpackFiles(
             script.sourceMapURL,
             evalModule ? this.#entryDir : folderOf(script.url),
             inWorkspace,
           )
         : readExternalSourceMap(script.url, script.sourceMapURL, inWorkspace);
+      const sourceMapURL = typeof map === 'string' ? map : undefined;
+      // D-174: a script whose lines can't be mapped is named; its generated code is never sent.
+      let unmapped: UnmappedReason | undefined = typeof map === 'object' ? map.unmapped : undefined;
+      if (!unmapped && this.#generated(script.url)) {
+        // D-173: build output (Next's `.next/`) counts only through a map back to the user's
+        // files. The framework's own runtime and bundled packages are left out, like node_modules.
+        const kind = this.#mapKind(script.url, sourceMapURL);
+        if (kind === 'none') continue;
+        if (kind === 'outside') unmapped = 'map-sources-outside-roots';
+      }
+      const info = { scriptId, url: script.url, hash: script.hash, length: script.length };
+      if (unmapped) {
+        this.#send({ type: 'scripts', scripts: [{ ...info, unmapped }] });
+        continue;
+      }
+      let source: string;
+      try {
+        source = this.#session.source(scriptId);
+      } catch {
+        continue;
+      }
       this.#send({
         type: 'scripts',
         scripts: [
@@ -221,15 +242,59 @@ export class Agent {
   }
 
   #inWorkspace(url: string): boolean {
-    if (!url.startsWith('file://')) return false;
-    let path = decodeURIComponent(url.slice('file://'.length));
-    if (/^\/[a-zA-Z]:/.test(path)) path = path.slice(1);
-    const p = normalizeRoot(path);
-    return this.#config.roots.some((root) => p === root || p.startsWith(`${root}/`));
+    const p = normalizedPath(url);
+    return p !== undefined && this.#config.roots.some((root) => p === root || p.startsWith(`${root}/`));
+  }
+
+  /** D-173: a file in a root's `.next/` folder, Next's build output. */
+  #generated(url: string): boolean {
+    const p = normalizedPath(url);
+    return p !== undefined && this.#config.roots.some((root) => p.startsWith(`${root}/.next/`));
+  }
+
+  /**
+   * What a build-output script's map points at (D-173): `user` when a source is a workspace file
+   * outside build output and `node_modules`; else `outside` when a source is some other file; else
+   * `none` (no map, or only the framework's runtime and packages).
+   */
+  #mapKind(scriptUrl: string, sourceMapURL: string | undefined): 'user' | 'outside' | 'none' {
+    const sources = sourceMapURL ? mapSources(sourceMapURL) : undefined;
+    let outside = false;
+    for (const s of sources ?? []) {
+      // Only files count: webpack:// and turbopack:// runtime entries are the bundler's own code.
+      const url = sourceUrl(s, scriptUrl);
+      if (!url || /[\\/]node_modules[\\/]/.test(url)) continue;
+      if (!this.#inWorkspace(url)) outside = true;
+      else if (!this.#generated(url)) return 'user';
+    }
+    return outside ? 'outside' : 'none';
   }
 }
 
 /** The folder of a `file:` script, or undefined when the URL isn't a local path. */
+function normalizedPath(url: string): string | undefined {
+  if (!url.startsWith('file://')) return undefined;
+  let path = decodeURIComponent(url.slice('file://'.length));
+  if (/^\/[a-zA-Z]:/.test(path)) path = path.slice(1);
+  return normalizeRoot(path);
+}
+
+/**
+ * A map source as a `file:` URL: Windows (`C:\a.ts`, webpack writes these) and POSIX absolute
+ * paths, `file:` URLs, and paths relative to the script. Anything else (`webpack://`,
+ * `turbopack://`) gives undefined.
+ */
+function sourceUrl(source: string, scriptUrl: string): string | undefined {
+  if (/^[a-zA-Z]:[\\/]/.test(source)) return `file:///${source.replace(/\\/g, '/')}`;
+  if (source.startsWith('/')) return `file://${source}`;
+  try {
+    const url = new URL(source, scriptUrl);
+    return url.protocol === 'file:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function folderOf(fileUrl: string): string | undefined {
   try {
     return dirname(fileURLToPath(fileUrl));

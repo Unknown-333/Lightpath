@@ -175,6 +175,29 @@ describe('Correlator', () => {
     );
   });
 
+  it('names scripts the agent marked unmapped, once each and only inside the roots (D-174)', () => {
+    const { store, send } = setup();
+    send({
+      type: 'scripts',
+      scripts: [
+        { scriptId: '50', url: 'file:///repo/.next/dev/server/chunks/a.js', hash: 'u1', length: 9, unmapped: 'map-over-cap' },
+        { scriptId: '51', url: 'file:///elsewhere/b.js', hash: 'u2', length: 9, unmapped: 'no-source-map' },
+      ],
+    });
+    const coverage = [
+      { scriptId: '50', url: 'file:///repo/.next/dev/server/chunks/a.js', functions: [] },
+      { scriptId: '51', url: 'file:///elsewhere/b.js', functions: [] },
+    ];
+    send({ ...delta('t_abc123def456'), coverage } as IngestMessage);
+    send({ ...delta('t_abc123def456'), coverage } as IngestMessage);
+    expect(store.get('t_abc123def456')?.unmapped).toEqual([
+      { path: '.next/dev/server/chunks/a.js', reason: 'map-over-cap' },
+    ]);
+    // No unmapped field when nothing was unmapped (older clients see the same trace as before).
+    send(delta('t_bbbbbbbbbbbb'));
+    expect(store.get('t_bbbbbbbbbbbb')).not.toHaveProperty('unmapped');
+  });
+
   it('ignores background deltas', () => {
     const { store, send } = setup();
     send({ ...delta(), phase: 'background' } as IngestMessage);

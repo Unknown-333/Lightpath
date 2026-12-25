@@ -19,11 +19,14 @@ import {
   type IngestMessage,
   type LinesIngest,
   MAX_TRACE_PROBLEMS,
+  MAX_UNMAPPED,
   type ProblemMessage,
   type ScriptInfo,
   type Trace,
   type TraceId,
   type TracePhase,
+  type UnmappedReason,
+  type UnmappedSource,
 } from '@lightpath-dev/protocol';
 import type { Store } from './store.js';
 
@@ -255,6 +258,11 @@ export class Correlator {
     for (const coverage of delta.coverage) {
       const info = agent.scripts.get(coverage.scriptId);
       const source = info ? this.#sources.get(info.hash) : undefined;
+      if (info?.unmapped) {
+        // D-174: the agent named this script instead of sending code that can't be mapped.
+        this.#unmapped(pending, coverage.url, info.unmapped);
+        continue;
+      }
       if (source === undefined) {
         // Without the exact source V8 ran, offsets can't be turned into lines.
         const r = resolveFile(coverage.url, this.#ctx);
@@ -266,12 +274,15 @@ export class Correlator {
         sourceMap = info?.sourceMapURL ? decodeDataUrlSourceMap(info.sourceMapURL) : undefined;
       } catch {
         this.#drop(pending, 'no-source-map');
+        this.#unmapped(pending, coverage.url, 'no-source-map');
         continue;
       }
       const map = (c: typeof coverage) =>
         mapScript({ coverage: c, source, ...(sourceMap ? { sourceMap } : {}) }, this.#ctx);
-      const result = map(coverage);
+      const result: ReturnType<typeof map> & { unmapped?: UnmappedSource[] } = map(coverage);
       for (const [reason, n] of result.dropped) this.#drop(pending, reason, n);
+      // D-174: core names the workspace scripts it couldn't map (P2's pipeline result).
+      for (const u of result.unmapped ?? []) this.#addUnmapped(pending, u);
       // Lines are never removed. A file whose lit lines all come from periodic code (a timer that
       // happened to fire during the action) is marked background so clients can tone it down.
       const fg = info && !followUp ? agent.periodic.foreground(coverage, info.hash) : coverage;
@@ -551,6 +562,17 @@ export class Correlator {
 
   #drop(p: PendingTrace, reason: DropReason, n = 1): void {
     p.dropped.set(reason, (p.dropped.get(reason) ?? 0) + n);
+  }
+
+  /** D-174: names a script that ran but can't be mapped, when it is a workspace file. */
+  #unmapped(p: PendingTrace, url: string, reason: UnmappedReason): void {
+    const r = resolveFile(url, this.#ctx);
+    if (r.kind === 'workspace') this.#addUnmapped(p, { path: r.path, reason });
+  }
+
+  #addUnmapped(p: PendingTrace, u: UnmappedSource): void {
+    const list = (p.trace.unmapped ??= []);
+    if (list.length < MAX_UNMAPPED && !list.some((x) => x.path === u.path)) list.push({ ...u });
   }
 
   #publish(p: PendingTrace): void {
